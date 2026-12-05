@@ -1,0 +1,78 @@
+/* The editor uses one source, one range and one continuous conversation. */
+:root[data-theme] body .editor-shell.editor-shell{grid-template-columns:210px minmax(0,1fr);align-items:start}
+:root[data-theme] body .editor-shell.editor-shell>main{padding:14px 18px}
+:root[data-theme] body .editor-shell.editor-shell .columns{display:grid;grid-template-columns:minmax(330px,1fr) minmax(330px,1.1fr);gap:12px;align-items:start}
+:root[data-theme] body .editor-shell.editor-shell .panel{margin:0;padding:12px;border-radius:12px;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .source-panel{grid-column:1;grid-row:1 / span 2}
+:root[data-theme] body .editor-shell.editor-shell .dialogue{grid-column:2;grid-row:1}
+:root[data-theme] body .editor-shell.editor-shell .apply-card{grid-column:2;grid-row:2}
+:root[data-theme] body.has-project .import{display:none}
+:root[data-theme] body .editor-shell.editor-shell #source-video{max-height:260px}
+:root[data-theme] body .editor-shell.editor-shell h2{font-size:15px;margin:0 0 8px}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar{margin:0 0 10px}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar .actions{margin:0}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px;gap:8px;margin:10px 0 6px;align-items:start}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons{display:flex;gap:3px;margin-top:4px}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons button{width:auto;flex:1;min-width:0;margin:0;padding:4px 2px;font-size:11px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .range-quick{display:flex;justify-content:space-between;gap:8px}
+:root[data-theme] body .editor-shell.editor-shell .range-quick button{padding:4px 10px;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell :is(.source-details,.timeline-extra,#region-controls){border:0;padding:0;margin:6px 0;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell #range-status{background:none;padding:0;margin:6px 0;font-size:12px;color:var(--muted)}
+:root[data-theme] body .editor-shell.editor-shell #range-rounding{margin:4px 0;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell .generation-settings{display:grid;grid-template-columns:100px 100px minmax(0,1fr);gap:10px;align-items:start}
+:root[data-theme] body .editor-shell.editor-shell :is(.generation-mp-option,.generation-steps-option){width:auto;display:block;margin:0}
+:root[data-theme] body .editor-shell.editor-shell :is(.generation-mp-option,.generation-steps-option) input{max-width:100%;width:100%}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control{margin:0;width:100%}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice legend{float:left;font-size:13px;font-weight:400;margin:0 6px 0 0}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice label{margin:0;padding:4px 8px;gap:6px;font-size:12px;align-items:center}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice input{margin:0;width:14px;height:14px;flex-basis:14px}
+:root[data-theme] body .editor-shell.editor-shell .edit-options{display:flex;flex-wrap:wrap;gap:14px}
+:root[data-theme] body .editor-shell.editor-shell .face-option{margin:0;font-size:12px;gap:6px}
+:root[data-theme] body .editor-shell.editor-shell #generation-size{margin:6px 0;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell #prepared-prompt{font-size:12px;margin:4px 0}
+:root[data-theme] body .editor-shell.editor-shell #prepared-prompt pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:inherit}
+:root[data-theme] body .editor-shell.editor-shell #apply-block-reason{font-size:12px;margin:6px 0;padding:0}
+:root[data-theme] body .editor-shell.editor-shell #apply{margin-top:6px}
+:root[data-theme] body .editor-shell.editor-shell #apply-status{margin:8px 0 0;padding:8px;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell #messages{max-height:160px;min-height:100px;margin:6px 0 8px;overflow:auto}
+:root[data-theme] body .editor-shell.editor-shell #messages:empty::before{content:'Опишите правку — сценарист ответит здесь.';color:var(--muted);font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .bubble{padding:10px;margin:6px 0;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell #feedback{min-height:64px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell #send{margin-top:8px}
+:root[data-theme] body .editor-shell.editor-shell #chat-hint{margin:6px 0;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell .reference-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .clip-photos{box-shadow:none;border:0;padding:8px 0;margin:0;background:transparent}
+:root[data-theme] body .editor-shell.editor-shell .photo-drop{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+:root[data-theme] body .editor-shell.editor-shell .photo-empty-slot,:root[data-theme] body .editor-shell.editor-shell .photo-add-slot{aspect-ratio:auto;min-height:100px;padding:8px}
+:root[data-theme] body .editor-shell.editor-shell .photo-empty-slot strong,:root[data-theme] body .editor-shell.editor-shell .photo-add-slot strong{font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell .photo-empty-slot small,:root[data-theme] body .editor-shell.editor-shell .photo-empty-slot>span:last-child,:root[data-theme] body .editor-shell.editor-shell .photo-add-slot small{display:none}
+:root[data-theme] body .editor-shell.editor-shell .photo-slot-icon,:root[data-theme] body .editor-shell.editor-shell .photo-add-slot>span{font-size:24px}
+:root[data-theme] body .editor-shell.editor-shell .photo-icon,:root[data-theme] body .editor-shell.editor-shell .photo-badge{display:none}
+:root[data-theme] body .editor-shell.editor-shell .history-row{padding:8px;margin:4px 0}
+:root[data-theme] body .editor-shell.editor-shell .history-actions{display:flex;gap:6px}
+:root[data-theme] body .editor-shell.editor-shell .history-actions button{font-size:11px;padding:4px 7px}
+:root[data-theme] body .editor-shell.editor-shell #results{margin-top:12px}
+:root[data-theme] body .range-change-notice{position:static;transform:none;box-shadow:none;width:auto;max-width:none;padding:8px;margin:8px 0;font-size:12px}
+:root[data-theme] body .range-change-notice p{font-size:12px;margin:4px 0}
+@media(max-width:1100px){:root[data-theme] body .editor-shell.editor-shell{grid-template-columns:180px minmax(0,1fr)}:root[data-theme] body .editor-shell.editor-shell .columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}:root[data-theme] body .editor-shell.editor-shell .generation-settings{grid-template-columns:1fr 1fr}:root[data-theme] body .editor-shell.editor-shell #seed-slot{grid-column:1/-1}:root[data-theme] body .editor-shell.editor-shell .range-fields{grid-template-columns:1fr 1fr}:root[data-theme] body .editor-shell.editor-shell .duration-field{grid-column:1/-1;display:flex;align-items:center;gap:8px}:root[data-theme] body .editor-shell.editor-shell #duration{width:90px;margin:0}}
+@media(max-width:800px){:root[data-theme] body .editor-shell.editor-shell{display:block}:root[data-theme] body .editor-shell.editor-shell .editor-history{position:static;max-height:180px;margin:0 0 12px;padding:10px}:root[data-theme] body .editor-shell.editor-shell .columns{display:flex;flex-direction:column}:root[data-theme] body .editor-shell.editor-shell .panel{width:100%}:root[data-theme] body .editor-shell.editor-shell .source-panel{order:0}:root[data-theme] body .editor-shell.editor-shell .apply-card{order:1}:root[data-theme] body .editor-shell.editor-shell .dialogue{order:2}:root[data-theme] body .editor-shell.editor-shell>main{padding:10px}:root[data-theme] body .editor-shell.editor-shell .generation-settings{grid-template-columns:90px 90px minmax(0,1fr)}:root[data-theme] body .editor-shell.editor-shell #seed-slot{grid-column:auto}}
+@media(max-width:450px){:root[data-theme] body .editor-shell.editor-shell .generation-settings{grid-template-columns:1fr 1fr}:root[data-theme] body .editor-shell.editor-shell #seed-slot{grid-column:1/-1}:root[data-theme] body .editor-shell.editor-shell .photo-drop{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+:root[data-theme] body .editor-shell.editor-shell{gap:14px;padding:14px;max-width:none}
+:root[data-theme] body .editor-shell.editor-shell :is(button,input,select,textarea){padding:6px 8px;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .number-stepper{grid-template-columns:24px minmax(36px,1fr) 24px;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .number-stepper input{padding:6px 2px;min-width:36px}
+:root[data-theme] body .editor-shell.editor-shell #generation-steps{min-width:36px}
+
+:root[data-theme] body .editor-shell.editor-shell .generation-lora{margin:4px 0;padding:6px 0;border-bottom:0}
+:root[data-theme] body .editor-shell.editor-shell .generation-lora small{margin:4px 0 0;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell .generation-settings label{font-size:12px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .number-stepper button{flex:0 0 24px;padding:4px}
+:root[data-theme] body .editor-shell.editor-shell .number-stepper input{flex:1;width:36px}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:6px}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control input{margin:0}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control:has(input[hidden]){grid-template-columns:1fr}
+:root[data-theme] body .editor-shell.editor-shell details>summary{padding:3px 4px}
+
+:root:lang(en)[data-theme] body .editor-shell.editor-shell #messages:empty::before {content: "Describe your edit. The scriptwriter will reply here."}

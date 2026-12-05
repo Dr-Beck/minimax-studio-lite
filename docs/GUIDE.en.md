@@ -18,18 +18,19 @@ You do not need to install system Python, Git or ComfyUI nodes manually for the 
 
 ## Installation
 
-1. Download `MiniMax-Studio-Setup.exe`, `manifest.json` and all six installer parts from the same release.
-2. Place all eight files in one folder, preserving their names and extensions.
-3. Run `MiniMax-Studio-Setup.exe` and choose the installation location. The installer uses the parts in that folder; unpacking itself does not require internet access.
-4. Wait for it to finish, then launch `MiniMax Studio.exe` from the installation folder or the shortcut.
+Download **MiniMax-Studio-Setup.exe**. Run it, review the terms and choose the destination. It downloads and verifies three release parts (5.26 GB). For offline installation place the three parts beside the EXE.
 
-If the installer reports a missing part, check that all six files are present, correctly named and from the same release. Download a damaged part again. Do not unpack the parts manually.
+**Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
 
 ## First launch and video models
 
+In Studio choose **Install recommended INT8** for everyday use. One click installs the required components, both INT8 video models, the text encoder, VAEs and Turbo LoRAs. Studio connects the models automatically. Realism People is added to the library and applied only when selected. Allow about 64 GB for a fresh download.
+
+**Install all, including INT4** (about 119.5 GB from scratch) adds FP16 video VAE, an alternative text encoder, Maxine and two INT4 video models. **Use INT4 video only for very simple clips. Quality can be noticeably lower.** The recommended NVFP4 text encoder works with INT8 video. For an optional local writer, install Qwen 3.5 9B and its vision encoder on the Writer step. Existing writer selections are preserved.
+
 The wizard helps find models and choose a writer. If you postponed setup, open **«Настройки» → «Мастер настройки»** (Settings → Setup wizard).
 
-There are two ways to obtain video models:
+For an existing library, expand **Installed models, other downloads and existing folders**.
 
 1. If you already have ComfyUI, click **«Выбрать папку ComfyUI или Portable»** (Choose a ComfyUI or Portable folder). Select the installation itself, its parent folder or its models folder. Folder names can differ. Studio checks standard directories, their subfolders and additional paths from `extra_model_paths.yaml`.
 2. Review the names found and click **«Подключить папку»** (Connect folder). Files remain where they are. If several installations are found, choose the one you want.
@@ -37,7 +38,7 @@ There are two ways to obtain video models:
 
 Checkmarks mean files were found. A summary separately shows readiness for description-based and first/last-frame modes. This checks files; GPU and driver compatibility and engine loading are checked during use.
 
-Lite already contains small components, including acceleration LoRAs for the standard Pruned models, audio VAE and INT8 video VAE. Large H3 models and the text encoder are downloaded separately when needed. If Studio finds a suitable VAE while preparing face enhancement, it uses it. If a required file is missing, Studio offers or starts its download and shows its status in notifications.
+
 
 <a id="models"></a>
 
@@ -47,7 +48,7 @@ To get started, open the wizard and choose the recommended **Pruned INT8** set. 
 
 ### What was tested
 
-In a clean installation of Lite 1.164, the English wizard connected to an existing ComfyUI model library. A local Qwen 27B wrote the script and prepared the H3 prompt. Ref2VA Pruned INT8 with Turbo and the bundled INT8 video VAE produced a three-second clip at 736 × 416 in six steps on an RTX 4090. Playback was verified in Studio.
+In a clean installation of Lite 1.164, the English wizard connected to an existing ComfyUI model library. A local Qwen 27B wrote the script and prepared the H3 prompt. Ref2VA Pruned INT8 with Turbo and the standard INT8 video VAE produced a three-second clip at 736 × 416 in six steps on an RTX 4090. Playback was verified in Studio.
 
 With recommended Ref2VA and FL2VA Pruned INT8 and the standard accelerators, Studio 1.161 produced two three-second videos on an RTX 4090 at 0.3 MP and eight steps. Representative frames were inspected. RIFE and RTX ×2 were tested separately. For 1.163, the package contents, model paths and interface operation were checked. This validates the basic combination. Long-film quality, speed and memory use depend on the scene and hardware.
 
@@ -63,7 +64,7 @@ This is approximately **53.67 GiB** in addition to Lite if all three files are m
 
 **Why four bits?** Qwen3-VL 32B NVFP4 AWQ encodes the description for H3. It is selected by default and is needed even with a cloud writer. The file itself is not included in the Lite installer. One encoder serves both H3 modes.
 
-### Already included in Lite
+### Four additional files in the standard set
 
 | Hugging Face file | GiB |
 | --- | ---: |
@@ -185,11 +186,11 @@ Without an agent, Studio can generate and assemble the film itself. You can then
 
 ## LoRA, quality and enhancements
 
-Acceleration LoRAs enable fast generation profiles. Standard accelerators for supported Pruned models are included in Lite. Connect additional LoRAs through **«LoRA»** and select them in generation settings. Check each LoRA's compatibility with the selected model and mode.
+Acceleration LoRAs enable fast generation profiles. Standard accelerators for supported Pruned models are available in the wizard. Connect additional LoRAs through **«LoRA»** and select them in generation settings. Check each LoRA's compatibility with the selected model and mode.
 
 **«Улучшение лица»** (Face enhancement) processes the result after main generation. It can require additional components and a VAE. Availability depends on the mode and source material.
 
-**RTX ×2 and RIFE are included in Lite.** Enable either or both in the video panel. RTX ×2 doubles frame width and height, for example from 960×540 to 1920×1080. It requires a compatible NVIDIA RTX GPU and driver. RIFE adds intermediate frames for smoother motion; choose the target frame rate in the same panel. Processing takes additional time. Automatic color and lighting correction is enabled where supported and can be turned off in general settings. Watch the final file after processing.
+**Setup downloads RTX ×2. Lite includes RIFE.** Enable either or both in the video panel. RTX ×2 doubles frame width and height, for example from 960×540 to 1920×1080. It requires a compatible NVIDIA RTX GPU and driver. RIFE adds intermediate frames for smoother motion; choose the target frame rate in the same panel. Processing takes additional time. Automatic color and lighting correction is enabled where supported and can be turned off in general settings. Watch the final file after processing.
 
 <a id="editor"></a>
 
@@ -218,6 +219,8 @@ Suppose you have a 40-minute recording. From 12:18 to 12:26 the presenter shows 
 - **Large recordings.** The video stream and timestamps must be supported. There must be enough disk space for intermediate files and the complete new version. If the source cannot be read, save a compatible copy and keep the original.
 
 ![The editor and edit boundary selection](images/editor-en.png)
+
+*Example video generated with MiniMax H3.*
 
 ### Full HD source example
 

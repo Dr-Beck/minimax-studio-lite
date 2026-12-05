@@ -2,6 +2,8 @@
 
 # MiniMax Studio Lite
 
+Independent community software for MiniMax H3. Unaffiliated with MiniMax or NVIDIA.
+
 **Change footage with words. Create entire films on your own GPU.**
 
 Long-form video with continuation · Description-based editing · Speech and sound · Kimodo · OpenClaw and MCP
@@ -14,9 +16,18 @@ Windows x64 · NVIDIA RTX · MiniMax H3 · Version 1.164
 
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
 
-*The motion is set up in Kimodo on the left; the MiniMax H3 result is shown on the right. You can open this example in Studio.*
+*Left — motion in Kimodo. The video on the right was generated with MiniMax H3. Open this example in Studio.*
 
 </div>
+
+Independent project · [Studio source](source/README-RU.md) · [AGPL-3.0](LICENSE) · [Third-party notices](licenses/THIRD-PARTY-NOTICES.md)
+
+Powered by MiniMax H3 · [H3](MiniMax-H3-Community-LICENSE.txt) · [NVIDIA RTX Video SDK](licenses/NVIDIA_RTX_Video_SDK_License.pdf) · [Issues](https://github.com/Dr-Beck/minimax-studio-lite/issues/new)
+
+**Before using H3.** This is an independent application supporting MiniMax H3. MiniMax does not publish this build. The demo video was generated with MiniMax H3. Model weights download separately. The H3 community license excludes the EU, UK, Republic of Korea and US. Check your authorization to use the model and share outputs wherever they will be accessible. The restrictions also cover previously installed models. [Full terms and acceptable use policy](MiniMax-H3-Community-LICENSE.txt) · [Report misuse](https://github.com/Dr-Beck/minimax-studio-lite/issues/new).
+
+Setup asks you to read and accept the terms. If running from source or without the installer, open H3 terms in Studio. Acceptance stays local. Share the clean installer so each recipient can review the terms independently.
+
 
 **Interface language** is selected from Windows. Change it in the setup wizard or under **Settings → Appearance → Language**. Save any edits before reloading. Your prompts, dialogue and projects stay in their original language.
 
@@ -35,6 +46,8 @@ Imagine you have filmed a mountain trip. You like the video, but want to change 
 > Replace the yellow jacket with the blue windbreaker in the photo. When the person raises their arms, the sleeves should move with them. Preserve the face, gestures, mountains in the background and camera movement. Keep the original audio.
 
 ![Studio AI video editor: the source video and time selection on the left, and the edit description, references and audio settings on the right.](docs/images/editor-en.png)
+
+*Example video generated with MiniMax H3.*
 
 **The result is the full video with the selected passage changed.** You keep the original. There is no need to cut the video in advance, adjust its resolution by hand, build a ComfyUI workflow or join clips in another editor.
 
@@ -98,15 +111,19 @@ The writer prepares text for generation. Autonomous review and retakes require a
 
 ## Installation
 
-**Lite** includes the application, its own ComfyUI environment, Python, both standard Turbo LoRAs, INT8 video VAE, audio VAE, **RTX ×2** upscaler and **RIFE** motion smoothing. Connect large models from disk or download them in the wizard. You do not need Git or a ComfyUI graph to install it.
+Download **MiniMax-Studio-Setup.exe**. Run it, review the terms and choose the destination. It downloads and verifies three release parts (5.26 GB). For offline installation place the three parts beside the EXE.
 
-A new machine needs around 11 GB for the installer and its parts. The standard download of two H3 INT8 models and the text encoder adds around 58 GB. If you already have these models, point the wizard to their folder.
+**Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
+
+In Studio choose **Install recommended INT8** for everyday use. One click installs the required components, both INT8 video models, the text encoder, VAEs and Turbo LoRAs. Studio connects the models automatically. Realism People is added to the library and applied only when selected. Allow about 64 GB for a fresh download.
+
+**Install all, including INT4** (about 119.5 GB from scratch) adds FP16 video VAE, an alternative text encoder, Maxine and two INT4 video models. **Use INT4 video only for very simple clips. Quality can be noticeably lower.** The recommended NVFP4 text encoder works with INT8 video. For an optional local writer, install Qwen 3.5 9B and its vision encoder on the Writer step. Existing writer selections are preserved.
 
 Before downloading, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt), including territorial restrictions.
 
 | If you are… | What to do |
 | --- | --- |
-| Installing for the first time | In the [release assets](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164), download **MiniMax-Studio-Setup.exe**, **manifest.json** and all six **lite.zip.part0001–0006** parts into one folder. Keep the instructions, license and NOTICE as well. Run the installer; it checks and joins the parts. |
+| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Already using models with ComfyUI | Select your ComfyUI, Portable or models folder in the wizard. Review the files found and connect the folder. Studio shows what is missing. |
 
@@ -125,7 +142,7 @@ The **Source code** and **Code → Download ZIP** links contain this repository'
 | Description and reference generation | [H3 Ref2VA Pruned INT8](https://huggingface.co/Comfy-Org/MiniMax-H3) | The wizard connects local weights or downloads them |
 | First and last frame, video beginning and end | [H3 FL2VA Pruned INT8](https://huggingface.co/Comfy-Org/MiniMax-H3) | Same |
 | Text encoder for both H3 models | **Qwen3-VL 32B NVFP4 AWQ**, 14.61 GiB | Selected by default and downloaded with the basic set if missing |
-| Acceleration and video/audio encoding | Two standard Turbo LoRAs, INT8 video VAE and audio VAE | Already included in Lite |
+| Acceleration and video/audio encoding | Two standard Turbo LoRAs, INT8 video VAE and audio VAE | Setup wizard |
 | Local writer for complex scenes | [Unsloth Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) with a vision encoder | Installed separately from the writer catalog |
 | Lighter writer for simple scenes | [Unsloth Qwen3.5 9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) or [Heretic build](https://huggingface.co/llmfan46/Qwen3.5-9B-Ultra-Uncensored-Heretic-GGUF) | Installed separately from the writer catalog |
 

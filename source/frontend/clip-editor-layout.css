@@ -1,0 +1,234 @@
+:root[data-theme] body .editor-shell.editor-shell{grid-template-columns:210px minmax(0,1fr);gap:0;padding:0}
+:root[data-theme] body .editor-shell.editor-shell>main{padding:18px 22px}
+:root[data-theme] body .editor-shell.editor-shell .columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 24px}
+:root[data-theme] body .editor-shell.editor-shell .source-panel{grid-row:1 / span 2}
+:root[data-theme] body .editor-shell.editor-shell #source-video{width:100%;height:min(58vh,600px);max-height:none;object-fit:contain;background:#09090b;border-radius:12px}
+:root[data-theme] body .editor-shell.editor-shell .panel{padding:14px}
+:root[data-theme] body .editor-shell.editor-shell #messages{max-height:300px;min-height:140px}
+:root[data-theme] body .editor-shell.editor-shell #feedback{min-height:100px}
+:root[data-theme] body .editor-shell.editor-shell #send{float:right}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{grid-template-columns:1fr 1fr;gap:6px}
+:root[data-theme] body .editor-shell.editor-shell .duration-field{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+:root[data-theme] body .editor-shell.editor-shell .duration-field input{width:85px}
+:root[data-theme] body .editor-shell.editor-shell .time-field{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+:root[data-theme] body .editor-shell.editor-shell .time-field label{width:100%}
+:root[data-theme] body .editor-shell.editor-shell .time-field input{width:88px;flex:0 0 88px}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons{margin:0;flex:1;min-width:150px}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons button{padding:4px 2px}
+:root[data-theme] body .editor-shell.editor-shell .history-row{position:relative;padding-right:36px}
+:root[data-theme] body .editor-shell.editor-shell .history-actions{position:absolute;right:5px;top:6px}
+:root[data-theme] body .editor-shell.editor-shell .history-actions button.preview-trash{font-size:19px;line-height:1;padding:3px 6px;border:0;background:transparent;box-shadow:none}
+:root[data-theme] body .editor-shell.editor-shell .reference-details{clear:both}
+:root[data-theme] body .editor-shell.editor-shell #apply{width:100%;min-height:48px;font-size:16px}
+@media(max-width:1000px){:root[data-theme] body .editor-shell.editor-shell .time-field input{flex-basis:100%}}
+@media(max-width:800px){:root[data-theme] body .editor-shell.editor-shell{display:block}:root[data-theme] body .editor-shell.editor-shell .columns{display:flex;flex-direction:column}:root[data-theme] body .editor-shell.editor-shell .source-panel{order:0}:root[data-theme] body .editor-shell.editor-shell .dialogue{order:1}:root[data-theme] body .editor-shell.editor-shell .apply-card{order:2}:root[data-theme] body .editor-shell.editor-shell #source-video{height:min(55vh,500px)}}
+
+:root[data-theme] body.has-project .editor-shell.editor-shell .import{display:none!important}
+
+
+:root[data-theme] body .editor-shell.editor-shell .time-buttons{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons button{display:inline-block;flex:1 1 0;width:auto;min-width:0}
+
+:root[data-theme] body .editor-shell.editor-shell>main{padding:8px 16px}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar{min-height:32px;margin:0 0 4px}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar h2{margin:0}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar .actions{margin:0}
+:root[data-theme] body .editor-shell.editor-shell .columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+:root[data-theme] body .editor-shell.editor-shell .source-panel{grid-column:1;grid-row:1}
+:root[data-theme] body .editor-shell.editor-shell .preview-right{grid-column:2;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+:root[data-theme] body .editor-shell.editor-shell .preview-right .dialogue,:root[data-theme] body .editor-shell.editor-shell .preview-right .apply-card{width:100%;padding:9px 12px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .source-panel{padding:8px 10px}
+:root[data-theme] body .editor-shell.editor-shell .source-panel>h2{font-size:13px;margin:0 0 4px}
+:root[data-theme] body .editor-shell.editor-shell #source-video{height:clamp(300px,calc(100vh - 355px),550px);max-height:none}
+:root[data-theme] body .editor-shell.editor-shell #messages{min-height:60px;max-height:160px;margin:3px 0 6px}
+:root[data-theme] body .editor-shell.editor-shell .bubble{padding:7px 9px;margin:4px 0;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell #feedback{height:60px;min-height:60px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell #chat-hint{margin:3px 0;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell .reference-details{margin:4px 0;padding:0;border:0}
+:root[data-theme] body .editor-shell.editor-shell #send{float:none;margin:4px 0 0}
+:root[data-theme] body .editor-shell.editor-shell .generation-settings{grid-template-columns:minmax(80px,1fr) minmax(80px,1fr);gap:5px 10px}
+:root[data-theme] body .editor-shell.editor-shell #seed-slot{grid-column:1 / -1}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice{margin:4px 0;gap:5px}
+:root[data-theme] body .editor-shell.editor-shell .generation-lora{margin:0;padding:0}
+:root[data-theme] body .editor-shell.editor-shell #generation-size{margin:3px 0;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell .preview-advanced{margin:3px 0;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell #apply{min-height:40px;margin-top:4px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{margin:5px 0 3px}
+:root[data-theme] body .editor-shell.editor-shell .range-quick button{padding:3px 8px}
+@media(max-width:800px){:root[data-theme] body .editor-shell.editor-shell .columns{display:flex;flex-direction:column}:root[data-theme] body .editor-shell.editor-shell .preview-right{width:100%;order:1}:root[data-theme] body .editor-shell.editor-shell #source-video{height:clamp(260px,45vh,450px)}}
+:root[data-theme] body .editor-shell.editor-shell #source-video{height:min(48vh,500px);min-height:300px}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control{display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control label{display:flex!important;align-items:center;gap:8px;flex:1 1 50%;margin:0;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control select{margin:0;min-width:0;flex:1}
+:root[data-theme] body .editor-shell.editor-shell .studio-seed-control input:not([hidden]){display:block!important;flex:1 1 50%;width:0;min-width:0;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice{display:block!important;padding:0;border:0;margin:4px 0!important;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice legend{float:left;display:block;margin:0 8px 0 0;padding:5px 0;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice label{display:inline-flex!important;vertical-align:middle;align-items:center;gap:5px;min-height:0!important;margin:0 8px 0 0!important;padding:4px!important;border:0!important;background:transparent!important;font-size:13px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice label input{display:inline-block!important;flex:0 0 14px!important;width:14px!important;height:14px!important;margin:0!important;padding:0!important}
+:root[data-theme] body .editor-shell.editor-shell .time-field label,:root[data-theme] body .editor-shell.editor-shell .generation-settings label{font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell #range-status{font-size:13px}
+@media(max-height:760px){:root[data-theme] body .editor-shell.editor-shell #source-video{height:300px;min-height:0}:root[data-theme] body .editor-shell.editor-shell #messages{max-height:100px;min-height:40px}:root[data-theme] body .editor-shell.editor-shell #feedback{height:52px;min-height:52px}}
+:root[data-theme] body .editor-shell.editor-shell .preview-reference-actions{display:flex;flex-direction:column;align-items:stretch;gap:8px;clear:both}
+:root[data-theme] body .editor-shell.editor-shell .preview-reference-actions .reference-details{width:100%;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .preview-reference-actions #send{align-self:flex-end;max-width:100%}
+@media(max-height:760px){
+:root[data-theme] body .editor-shell.editor-shell>main{padding:4px 10px}
+:root[data-theme] body .editor-shell.editor-shell .workspace-toolbar{min-height:26px;margin:0 0 2px}
+:root[data-theme] body .editor-shell.editor-shell .source-panel,:root[data-theme] body .editor-shell.editor-shell .preview-right .dialogue,:root[data-theme] body .editor-shell.editor-shell .preview-right .apply-card{padding:5px 8px}
+:root[data-theme] body .editor-shell.editor-shell .preview-right{gap:4px}
+:root[data-theme] body .editor-shell.editor-shell .dialogue>h2{margin:0;font-size:14px}
+:root[data-theme] body .editor-shell.editor-shell #messages{max-height:80px;min-height:30px;margin:2px 0 4px}
+:root[data-theme] body .editor-shell.editor-shell #feedback{height:44px;min-height:44px}
+:root[data-theme] body .editor-shell.editor-shell .bubble{padding:5px 8px;margin:2px 0}
+:root[data-theme] body .editor-shell.editor-shell .generation-settings{gap:3px 8px}
+:root[data-theme] body .editor-shell.editor-shell .generation-settings :is(input,select){padding:3px 6px;margin-top:2px;min-height:0}
+:root[data-theme] body .editor-shell.editor-shell .audio-choice{margin:2px 0!important}
+:root[data-theme] body .editor-shell.editor-shell #generation-size{margin:0}
+:root[data-theme] body .editor-shell.editor-shell #apply{min-height:36px;margin-top:2px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{grid-template-columns:1fr;gap:3px;margin:4px 0}
+:root[data-theme] body .editor-shell.editor-shell .time-field{display:flex;flex-wrap:nowrap;gap:4px}
+:root[data-theme] body .editor-shell.editor-shell .time-field label{width:55px;flex:0 0 55px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .time-field input{flex:0 0 85px;width:85px;margin:0;padding:4px}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons{flex:1;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons button{font-size:12px;padding:4px 1px}
+:root[data-theme] body .editor-shell.editor-shell .duration-field{grid-column:1;gap:8px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .duration-field input{width:72px;margin:0;padding:3px}
+:root[data-theme] body .editor-shell.editor-shell .range-quick{margin:2px 0}
+}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:8px 0}
+:root[data-theme] body .editor-shell.editor-shell .time-field{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-width:0;flex:1 1 205px}
+:root[data-theme] body .editor-shell.editor-shell .time-field label{width:auto;flex:0 0 auto;font-size:12px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .time-field input{width:92px;flex:0 0 92px;margin:0;padding:4px;font-size:13px;font-variant-numeric:tabular-nums}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons{display:flex;flex:1 1 130px;min-width:120px;gap:2px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .time-buttons button{min-width:0;white-space:nowrap;font-size:11px;padding:4px 1px}
+:root[data-theme] body .editor-shell.editor-shell .duration-field{display:flex;flex:0 0 auto;align-items:center;gap:3px;font-size:12px;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .duration-field input{width:52px;margin:0;padding:4px}
+:root[data-theme] body .editor-shell.editor-shell .range-quick{justify-content:flex-start;margin:2px 0}
+:root[data-theme] body .editor-shell.editor-shell .preview-filmstrip{display:flex;gap:10px;align-items:flex-end;margin:8px 4px 10px}
+:root[data-theme] body .editor-shell.editor-shell .preview-filmstrip #preview-range{flex:0 0 100px;white-space:normal;padding:6px;font-size:12px;min-height:46px}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-body{position:relative;flex:1;min-width:0;padding-top:17px}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-labels{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;font-size:10px;line-height:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-canvas{display:block;width:100%;height:46px;object-fit:fill;background:#29232b;border-radius:5px}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail{position:absolute;left:0;right:0;bottom:0;height:46px;padding:0;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail .selection-rail{height:46px;background:transparent!important;overflow:visible;border:0;border-radius:0}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail #selected-bar{background:color-mix(in srgb,var(--accent) 40%,transparent)!important;border:2px solid var(--accent)!important;height:46px;min-width:3px}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail :is(#range-start-handle,#range-end-handle){top:0;width:8px;height:46px;padding:0!important;color:transparent;background:var(--accent)!important;border:0;border-radius:3px;z-index:2}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail #range-start-handle{transform:translateX(-50%)}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail #range-end-handle{transform:translateX(-50%)}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-rail #timeline-playhead{z-index:3}
+@media(max-height:760px){:root[data-theme] body .editor-shell.editor-shell #source-video{height:260px;min-height:0}:root[data-theme] body .editor-shell.editor-shell .preview-filmstrip{margin:4px 4px 5px}:root[data-theme] body .editor-shell.editor-shell .range-fields{margin:4px 0}:root[data-theme] body .editor-shell.editor-shell .time-field label{width:auto;flex:0 0 auto}:root[data-theme] body .editor-shell.editor-shell .time-field input{flex:0 0 92px;width:92px}}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-tools{flex:0 0 100px;display:flex;flex-direction:column;gap:3px}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-tools #preview-range{flex:none;min-height:35px;width:100%;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-tools button{padding:3px 5px;font-size:11px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field{flex:1 1 200px;display:grid;grid-template-columns:auto 86px minmax(64px,1fr);align-items:center;gap:2px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field label{width:auto;white-space:nowrap;font-size:11px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field input{width:86px;min-width:0;padding:4px 2px;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-buttons{display:grid;grid-template-columns:1fr 1fr;gap:1px;min-width:0;margin:0}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-buttons button{min-height:0;min-width:0;font-size:10px;line-height:1.2;padding:2px 1px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-field{flex:0 0 auto;display:flex;gap:3px;font-size:11px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-field input{width:47px;min-width:0;padding:3px 1px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-presets{display:flex;flex:0 0 auto;gap:2px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-presets button{padding:3px 4px;font-size:11px;white-space:nowrap}
+:root[data-theme] body .editor-shell.editor-shell .source-panel #range-change-notice{position:static!important;inset:auto!important;transform:none!important;z-index:auto!important;width:auto!important;max-width:none!important;margin:8px 0!important;padding:8px 10px!important;box-shadow:none!important}
+:root[data-theme] body .editor-shell.editor-shell .source-panel #range-change-notice p{margin:4px 0;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell .source-panel #range-change-notice .actions{margin:5px 0;gap:5px}
+:root[data-theme] body .editor-shell.editor-shell .columns{grid-template-columns:minmax(0,var(--preview-left-width,calc((100% - 16px) / 2))) 16px minmax(0,1fr);column-gap:0}
+:root[data-theme] body .editor-shell.editor-shell .preview-right{grid-column:3}
+:root[data-theme] body .editor-shell.editor-shell .preview-splitter{grid-column:2;grid-row:1;align-self:stretch;min-width:16px;min-height:160px;cursor:col-resize;touch-action:none;position:relative;border-radius:8px;outline-offset:-2px}
+:root[data-theme] body .editor-shell.editor-shell .preview-splitter::after{content:'';position:absolute;left:6px;top:50%;transform:translateY(-50%);width:4px;height:58px;border-radius:5px;background:var(--line)}
+:root[data-theme] body .editor-shell.editor-shell .preview-splitter:hover::after,:root[data-theme] body .editor-shell.editor-shell .preview-splitter.dragging::after,:root[data-theme] body .editor-shell.editor-shell .preview-splitter:focus-visible::after{background:var(--accent)}
+@media(max-width:800px){:root[data-theme] body .editor-shell.editor-shell .preview-splitter{display:none}:root[data-theme] body .editor-shell.editor-shell .preview-right{grid-column:auto}}
+/* Header meters are moved out of the progress panel; keep light-theme values legible. */
+:root[data-theme=light] body>header.studio-header .gpu-vessel{background:var(--surface);color:var(--ink)}
+:root[data-theme=light] body>header.studio-header .gpu-vessel :is(span,small){color:var(--ink);text-shadow:none}
+/* The same sidebar and width control as Video, with the editor workspace alongside. */
+:root[data-theme] body.editor-page .editor-shell.editor-shell{grid-template-columns:var(--sidebar-width,230px) minmax(0,1fr);gap:20px;padding:20px 24px;align-items:start}
+:root[data-theme] body.editor-page .editor-shell.editor-shell>main{padding:0}
+:root[data-theme] body.editor-page .sidebar{display:flex;flex-direction:column}
+:root[data-theme] body.editor-page .sidebar #projects{display:grid;grid-auto-rows:max-content;align-content:start;overflow:auto}
+:root[data-theme] body.editor-page .sidebar .history-actions{display:flex;flex-direction:column;gap:3px}
+:root[data-theme] body.editor-page .sidebar .history-actions button{font-size:11px;padding:4px}
+@media(max-width:800px){:root[data-theme] body.editor-page .editor-shell.editor-shell{display:block;padding:10px}:root[data-theme] body.editor-page .sidebar{position:relative;max-height:260px;height:auto;margin:0 0 12px}:root[data-theme] body.editor-page .sidebar-resizer{display:none}}
+/* Corresponds to Video's .idea-first project row and add button rules. */
+:root[data-theme] body.editor-page .sidebar .project-row>button:first-child{border:0;border-radius:0;background:transparent}
+:root[data-theme] body.editor-page .sidebar #new-project{font-size:24px}
+:root[data-theme] body.editor-page .sidebar #open-trash{margin-top:auto}
+:root[data-theme] body.editor-page .sidebar .sidebar-foot{margin-top:0;padding:0}
+/* Keep time labels readable when the source column is narrow; tick positions stay linear. */
+:root[data-theme] body .editor-shell.editor-shell .preview-strip-body{container-type:inline-size}
+@container (max-width:400px){.preview-strip-labels span:nth-child(even){visibility:hidden}}
+.clip-extension-modes { margin: .5rem 0; }
+.clip-extension { margin: .35rem 0; padding: .55rem .75rem !important; }
+.clip-extension textarea { width: 100%; min-height: 3rem; }
+.clip-extension-modes button[aria-pressed="true"] { background: var(--accent) !important; color: var(--accent-ink) !important; }
+.clip-extension .actions { align-items: center; gap: .6rem; }
+.clip-extension .actions label { display: inline-flex !important; align-items: center; gap: .4rem; margin: 0; }
+.clip-extension .actions input[type="checkbox"] { width: auto !important; margin: 0; }
+.clip-extension .actions input[type="number"] { width: 5.5rem; }
+.clip-extension p { margin: .3rem 0; }
+.clip-extension-result video { display: block; max-width: 100%; max-height: 24rem; }
+.extension-mode .range-fields, .extension-mode .range-quick, .extension-mode #duration-help,
+.extension-mode #range-status, .extension-mode #preview-mode, .extension-mode .timeline-extra,
+.extension-mode .preview-filmstrip, .extension-mode #region-controls,
+.extension-mode .dialogue > :not(.preview-reference-actions),
+.extension-mode .preview-reference-actions > :not(.reference-details),
+.extension-mode .audio-choice,
+.extension-mode .apply-card > :not(.generation-settings):not(.generation-lora):not(.clip-characters), .extension-mode #results { display: none !important; }
+:root[data-theme] body .editor-shell.editor-shell .extension-mode .audio-choice { display: none !important; }
+@media(max-width:800px){:root[data-theme] body.editor-page .editor-shell.editor-shell>.sidebar{top:auto !important}}
+.clip-characters{margin:.4rem 0;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+#clip-character-list{display:flex;flex-wrap:wrap;gap:.35rem}
+#clip-character-list:empty{display:none}
+.scene-character-chip{padding:4px 8px;background:var(--surface);color:var(--ink);border-radius:1rem;overflow-wrap:anywhere}
+#clip-character-dialog{width:min(780px,calc(100vw - 32px));max-height:90vh;overflow:auto;box-sizing:border-box}
+#clip-character-options{display:grid;gap:.5rem;margin:.75rem 0}
+#clip-character-dialog .scene-character-option{border:1px solid var(--line);border-radius:8px;padding:.6rem;background:var(--panel);color:var(--ink)}
+#clip-character-dialog .scene-character-option>label{display:flex;align-items:center;gap:.7rem}
+#clip-character-dialog .scene-character-option>label input{width:auto}
+#clip-character-dialog .scene-character-option img{width:56px;height:64px;object-fit:contain;border-radius:6px}
+#clip-character-dialog .scene-character-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.6rem}
+#clip-character-dialog .scene-character-fields input{display:block;width:100%;box-sizing:border-box}
+.clip-character-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+@media(max-width:650px){
+  :root[data-theme] body.editor-page .sidebar #projects{min-height:0;max-height:110px;flex:0 1 auto}
+}
+#editor-projects-toggle{display:none}
+@media(max-width:800px){
+  :root[data-theme] body.editor-page #editor-projects-toggle{display:inline-flex;margin:0 0 10px}
+  :root[data-theme] body.editor-page .editor-shell.editor-shell>.sidebar:not(.mobile-open){display:none}
+}
+:root[data-theme] #clip-first-run-note{max-width:590px;margin:4px auto 0;font-weight:600;color:var(--ink)}
+:root[data-theme] #clip-first-run-note[hidden],:root[data-theme] #clip-existing-help[hidden]{display:none!important}
+/* Keep project actions inside the card and make frame controls readable. */
+:root[data-theme] body.editor-page .sidebar #projects .project-row{position:relative;display:flex;align-items:center;box-sizing:border-box;min-width:0;width:100%;overflow:hidden}
+:root[data-theme] body.editor-page .sidebar #projects .project-row>button:first-child{flex:1 1 0;min-width:0;width:auto;max-width:none;padding-right:4px}
+:root[data-theme] body.editor-page .sidebar #projects .project-row>.project-delete{position:static;inset:auto;flex:0 0 32px;width:32px;min-width:32px;margin:0 4px 0 0;padding:6px 2px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field label{flex:0 0 100%;font-size:12px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-field input{flex:0 0 100%;width:100%;box-sizing:border-box;font-size:13px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-buttons{display:flex;flex:0 0 100%;gap:4px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .time-buttons button{flex:1 1 0;min-width:0;min-height:30px;font-size:11px;padding:4px 2px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-field{grid-column:1/-1;font-size:12px;gap:8px}
+:root[data-theme] body .editor-shell.editor-shell .range-fields .duration-field input{width:72px;padding:4px}
+@media(max-width:450px){:root[data-theme] body .editor-shell.editor-shell .range-fields{grid-template-columns:1fr}}
+/* Align help with the controls it describes. */
+:root[data-theme] body .editor-shell.editor-shell .generation-settings{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+:root[data-theme] body .editor-shell.editor-shell .generation-mp-option>label{display:inline-block;vertical-align:middle;margin-right:6px}
+:root[data-theme] body .editor-shell.editor-shell .generation-mp-option>studio-help{display:inline-block;vertical-align:middle}
+:root[data-theme] body .editor-shell.editor-shell .generation-mp-option>input{display:block}
+:root[data-theme] body .editor-shell.editor-shell #seed-slot{grid-column:1/-1}
+:root[data-theme] body .editor-shell.editor-shell .editor-audio-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+:root[data-theme] body .editor-shell.editor-shell .editor-audio-row .audio-choice{flex:0 1 auto}
+:root[data-theme] body .editor-shell.editor-shell .generation-lora .lora-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+:root[data-theme] body .editor-shell.editor-shell .generation-steps-option>label{display:flex;align-items:center;min-height:28px;margin:0}
+
+/* Leave room below the sticky header for the status strip and workspace gutters. */
+@media(min-width:801px) {
+  :root[data-theme] body.editor-page .editor-shell.editor-shell > .sidebar {
+    max-height:max(240px, calc(100dvh - var(--studio-sticky-top,144px) - 64px)) !important;
+  }
+  :root[data-theme] body.editor-page .sidebar #projects {min-height:0}
+  :root[data-theme] body.editor-page .sidebar > .flowers-corner {flex-shrink:0}
+}

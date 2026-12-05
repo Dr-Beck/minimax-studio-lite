@@ -1,0 +1,40 @@
+.writer-picker{width:min(560px,calc(100vw - 32px));max-height:85vh;overflow:auto;padding:22px}.writer-picker .button-row input{min-width:0;flex:1}.writer-models{display:grid;gap:6px;margin:12px 0;max-height:42vh;overflow:auto}.writer-model{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--surface)}.writer-model:has(input:checked){border-color:var(--accent);background:var(--panel)}.writer-model input{width:18px;flex:none}.writer-model span{min-width:0}.writer-model strong{display:block;font-size:13px;overflow-wrap:anywhere}.writer-model small{display:block;color:var(--muted);font-size:11px;margin-top:4px}.writer-picker details{margin:14px 0}.writer-picker details[open]>label{margin-top:12px}.writer-picker .check-inline{display:flex;align-items:center;gap:10px}.writer-picker input[type=checkbox]{width:18px}.writer-error{color:var(--danger)}#local-writer-choice{max-width:min(480px,45vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}#local-writer-choice.active-writer:before{content:'●';margin-right:8px;color:var(--muted)}#local-writer-choice[data-status=ready]:before{color:var(--success)}#local-writer-choice[data-status=loading]:before{color:var(--ink)}#local-writer-choice[data-status=error]:before{color:var(--danger)}
+.writer-picker label,.writer-picker summary{color:var(--ink)}
+.writer-picker .writer-model{margin:0}
+.writer-picker .check-inline{margin:12px 0}
+:is(#settings-form,.writer-picker #settings-form) #writer-image-consent:not([hidden]){display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:10px}
+:is(#settings-form,.writer-picker #settings-form) #writer-image-consent input[type=checkbox]{width:18px;height:18px;min-width:18px;margin:2px 0 0}
+#writer-image-consent>span{display:block;min-width:0}
+#writer-image-consent small{display:block;margin-top:5px;color:var(--muted);font-weight:400;line-height:1.4}
+.writer-picker .section-heading{position:sticky;top:0;z-index:2;background:var(--panel);margin:0 0 12px;padding:6px 0}
+.writer-picker h2{margin:0;font-size:20px}
+.writer-picker input[type=radio],.writer-picker input[type=checkbox]{width:18px;height:18px;padding:0;margin:0}
+.writer-picker .section-heading,.writer-picker>.button-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.writer-picker .section-heading button,.writer-picker>.button-row button{flex:none;width:auto}
+@media(max-width:650px){.writer-picker{padding:14px}.writer-model{padding:10px}.writer-picker details{margin:10px 0}.writer-picker .section-heading{padding:0}.writer-models{max-height:46vh}}
+.writer-picker{width:min(680px,calc(100vw - 32px))}.writer-tabs{display:flex;gap:6px;flex-wrap:wrap}.writer-tabs [aria-selected=true]{background:var(--accent);color:var(--accent-ink)}.writer-picker [role=tabpanel]>p{color:var(--muted)}.writer-picker #settings-form{padding:0}.writer-picker #settings-form .engine-settings:not(#chatgpt-panel){display:none}.writer-picker #settings-form>label{display:block;margin:14px 0}.writer-picker #settings-form :is(input,select){width:100%}.writer-models h3{font-size:13px;margin:12px 0 0}.writer-picker .writer-model{color:var(--ink)}
+.writer-reasoning-controls{padding:10px 0 14px;border-bottom:1px solid var(--line);margin-bottom:14px}.writer-reasoning-controls label{display:block;margin:0 0 6px}.writer-reasoning-controls select{display:block;max-width:300px;margin-top:6px}.writer-reasoning-controls small{display:block;max-width:560px}body>header.studio-header #writer-reasoning{max-width:185px;font:inherit;padding:9px 12px}
+body #lw-loaded-status{padding:12px;border:2px solid var(--line);border-radius:10px;font-size:17px;font-weight:600;color:var(--ink);background:var(--surface)}
+body #lw-loaded-status[data-status=ready],body .writer-model[data-status=ready]{border-color:var(--success);color:var(--success)}
+body #lw-loaded-status[data-status=error]{border-color:var(--danger);color:var(--danger)}
+:root:is([data-theme=light],[data-theme=flowers],[data-theme=kawaii]) #lw-loaded-status[data-status=ready],:root:is([data-theme=light],[data-theme=flowers],[data-theme=kawaii]) .writer-model[data-status=ready]{color:var(--success);border-color:var(--line)}
+
+.writer-picker #lw-manual{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.writer-picker #lw-manual summary{cursor:pointer;font-weight:600}.writer-picker #lw-manual input{width:100%;box-sizing:border-box}.writer-picker #lw-server-status{margin:.5rem 0}.writer-picker .writer-reasoning-controls{border-top:1px solid var(--line);border-bottom:0;margin:14px 0 0;padding:10px 0}.writer-picker .writer-reasoning-controls summary{cursor:pointer}
+.writer-picker #lw-builtin .button-row:has(#lw-search){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
+.writer-picker #lw-builtin .button-row:has(#lw-search)>*{min-width:0;height:42px;box-sizing:border-box;margin:0}
+.writer-picker #lw-builtin .button-row:has(#lw-search)>button{width:42px;padding:0}
+.writer-picker #lw-advanced>label{display:block;margin:14px 0 6px}
+.writer-picker #lw-advanced>.studio-help-field{margin:14px 0 6px}
+.writer-picker #lw-advanced>.button-row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.writer-picker #lw-folder{display:block;width:100%;box-sizing:border-box;margin-top:6px}
+.writer-picker #lw-add-folder{margin-top:8px}
+.writer-picker .writer-text-models{margin:8px 0}
+.writer-picker .writer-text-models>small{display:block;margin:6px 0 10px;color:var(--muted)}
+.writer-picker .writer-text-models .writer-model{margin:6px 0}
+
+/* Keep the selected model readable above the sticky save action. */
+.openrouter-settings{padding-bottom:64px}.openrouter-settings #or-selected{overflow-wrap:anywhere}
+
+.writer-picker .section-heading::before{content:"";position:absolute;left:0;right:0;top:-22px;height:22px;background:var(--panel)}
+@media(max-width:650px){.writer-picker .section-heading::before{top:-14px;height:14px}}
+.writer-source-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

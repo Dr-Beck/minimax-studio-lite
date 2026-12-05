@@ -1,0 +1,226 @@
+/* Approved floral layout. No layout overrides escape this theme. */
+#flowers-writer,.flowers-corner,.flowers-rail-title{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]){--bg:#fff8fb;--panel:#fffdfd;--surface:#fcf0f5;--line:#ebccdb;--ink:#492039;--muted:#80566e;--accent:#a63268;--accent-ink:#fff;--success:#267e48}
+:root:is([data-theme=flowers],[data-theme=blossom]) body{background:var(--bg);font-family:"Segoe UI",system-ui,sans-serif}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{padding:16px 24px;min-height:82px;gap:20px;flex-wrap:nowrap;background:#fffafd;border-color:var(--line)}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand{font-family:Georgia,"Times New Roman",serif;font-size:29px;font-weight:700;letter-spacing:-.6px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .top-actions{flex:1;min-width:0;gap:10px;flex-wrap:nowrap;justify-content:flex-end}
+:root:is([data-theme=flowers],[data-theme=blossom]) #writer-inline{margin-right:auto;min-width:0;position:relative;flex-wrap:wrap;max-width:440px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #local-writer-choice,:root:is([data-theme=flowers],[data-theme=blossom]) .engine-header{display:none!important}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer{display:block;position:relative;min-width:0;max-width:100%;border:0;margin:0;padding:0;background:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer>summary{margin:0;border:1px solid var(--line);border-radius:10px;padding:11px 14px;background:var(--panel);font-size:13px;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer>summary[data-status=ready]{border-color:#97bfa7}
+:root:is([data-theme=flowers],[data-theme=blossom]) :is(.flowers-writer-panel,.flowers-gpu-panel){position:absolute;top:calc(100% + 9px);left:0;width:310px;max-width:calc(100vw - 28px);padding:18px;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 12px 32px #61254024;z-index:200}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-writer-panel label{display:block;margin:0 0 14px;font-size:12px;color:var(--muted)}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .flowers-writer-panel :is(select,#writer-reasoning){display:block;width:100%;max-width:100%;margin-top:6px;font-size:13px;padding:10px;min-width:0;color:var(--ink)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-writer-panel small{display:block;font-size:12px;margin-bottom:12px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-writer-panel button{width:100%;font-size:13px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer .flowers-writer-panel{left:auto;right:0;max-height:calc(100dvh - var(--studio-header-height,124px) - 24px);overflow:auto}
+:root:is([data-theme=flowers],[data-theme=blossom]) #writer-saving:empty{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header #writer-inline #writer-saving.flowers-idle-hint{display:none!important}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer>summary[data-status=ready]::marker{color:var(--success)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-rail-title{display:block;padding-bottom:12px;border-bottom:1px solid var(--line)}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu{position:relative;border:0;padding:0;margin:0;flex:0 0 auto}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu>summary{list-style:none;padding:0;margin:0;cursor:pointer}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu>summary::-webkit-details-marker{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu .flowers-gpu-panel{left:auto;right:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu .gpu-picker{display:grid;gap:8px;font-size:12px;margin:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu .gpu-picker select{width:100%;min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu .gpu-picker small{font-size:11px;line-height:1.5}
+:root:is([data-theme=flowers],[data-theme=blossom]) #job-gpu{display:flex!important;gap:12px;padding:0;border:0;margin:0;flex-wrap:wrap}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-mini-card>small{display:block;font-size:10px;line-height:1.3;margin:0 0 3px;color:var(--muted)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-mini-meters{display:flex;gap:3px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-vessel{position:relative;box-sizing:border-box;width:35px;height:31px;overflow:hidden;border:1px solid #d7adc1;border-radius:5px;background:#f9e8f0;text-align:center;color:var(--ink)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-vessel i{position:absolute;bottom:0;left:0;width:100%;background:#e9b4cc;transition:height .6s ease}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-vessel:nth-child(2) i{background:#d3c5e9}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-vessel :is(span,small){position:relative;z-index:1;display:block;margin:0;font:10px/14px "Segoe UI",sans-serif;color:var(--ink);text-shadow:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-vessel small{font-size:8px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav{padding:0 24px;gap:22px;background:#fffafd;border-color:var(--line)}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a{padding:16px 12px;background:transparent;font-size:14px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a[aria-current=page]{background:transparent;font-weight:700}
+:root:is([data-theme=flowers],[data-theme=blossom]) #studio-progress.is-idle{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #studio-progress:not(.is-idle){position:static;padding:12px 24px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .shell{grid-template-columns:var(--sidebar-width,280px) minmax(0,1fr)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar{padding:20px 18px 0;background:transparent;border-color:var(--line);overflow:hidden;position:sticky;top:0;min-width:0;height:calc(100vh - 145px);max-height:calc(100vh - 145px);gap:10px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar>.section-heading{font-size:17px;letter-spacing:0;text-transform:none;margin:0 0 8px;flex-shrink:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #project-search{background:var(--panel);padding:11px 12px;font-size:13px;border-radius:10px;margin:0 0 8px;flex-shrink:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar #projects{display:grid;grid-auto-rows:max-content;align-content:start;max-height:45vh;overflow-y:auto;overflow-x:hidden;gap:10px;flex:1 1 auto;min-height:100px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row{border-radius:12px;background:var(--panel);box-shadow:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row>button:first-child{padding:14px 30px 14px 14px;min-height:74px;background:transparent}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy strong{font-weight:700;font-size:15px;line-height:1.4}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy small{font-size:12px;margin-top:5px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row:has([aria-current=true]){background:#94315e;border-color:#94315e;box-shadow:0 5px 14px #9839681a}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row:has([aria-current=true]) :is(button,strong,small){color:#fff;background:transparent}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar #projects .project-row>button.active{background:#94315e;color:#fff}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row[hidden]+.flowers-scenes{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes{border-left:1px solid #d9a9bf;margin:-4px 0 4px 13px;padding:10px 0 0 16px;min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes .scenes-heading{font-size:12px;text-transform:none;letter-spacing:0;color:var(--muted);margin:0 0 9px;padding:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes{min-height:0;max-height:32vh;gap:7px;padding:0;display:grid;overflow-y:auto;overflow-x:hidden}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button{padding:9px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line);width:100%;min-width:0;min-height:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button.active{background:#fcebf3;border-color:#d49ab6}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes strong{font-size:12px;font-weight:600;line-height:1.35}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes small{font-size:10px;margin-top:4px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes .muted{font-size:12px;padding:0;margin:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar-foot{background:#fff8fbeb;border:0;margin:0;padding:0;position:relative;z-index:1;flex-shrink:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-corner{display:block;pointer-events:none;background:url('/theme-flower-corner.png') left bottom/contain no-repeat;width:280px;height:clamp(130px,21vh,240px);flex:0 0 clamp(130px,21vh,240px);margin:0 0 0 -18px;max-width:calc(100% + 36px)}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>.flowers-corner{position:fixed;bottom:0;left:0;z-index:-1;margin:0;width:260px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body.idea-first main{max-width:1400px;padding:24px 24px 40px;min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) body.idea-first.has-creation-options main{padding-right:270px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .workspace-heading{margin:0 0 16px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .workspace-heading h1{font-size:20px;font-weight:600}
+:root:is([data-theme=flowers],[data-theme=blossom]) .steps{margin-bottom:10px;padding-bottom:8px;gap:16px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .steps button{font-size:12px;padding:6px 0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .studio-page-actions{min-height:0;margin:0 0 8px;font-size:11px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .idea-panel{background:var(--panel);border-radius:14px;padding:24px;box-shadow:0 8px 25px #a8567c08}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>label:not([hidden]){font-size:21px;font-weight:650;gap:16px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea{font-size:15px;font-weight:400;min-height:175px;background:#fffdfd;border-color:#dfb6ca;padding:15px;border-radius:10px;margin-top:12px;line-height:1.6}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>.form-grid{grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1.1fr);gap:14px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>.form-grid :is(label,select,input){min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) :is(#idea-form,#creation-options) label{font-size:13px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .resolution-control input[type=range]{accent-color:var(--accent);background:var(--surface)}
+:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-thumb{background:var(--accent);border-color:var(--accent)}
+:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-runnable-track{background:#efd8e4;border-color:#efd8e4;height:6px;border-radius:8px}
+:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-thumb{margin-top:-5px;width:16px;height:16px;border-radius:50%}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{top:24px;background:var(--panel);border-color:var(--line);border-radius:14px;padding:18px;gap:20px;box-shadow:0 8px 25px #a8567c08}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options h2{font-size:16px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-choose{width:100%;padding:11px;font-size:13px;text-align:left}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-create{font-size:11px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .primary{box-shadow:0 5px 14px #a6326820}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form .form-footer{padding-top:18px;margin-top:16px;border-top:1px solid var(--line)}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form .form-footer button{padding:13px 27px;border-radius:10px;font-size:15px}
+:root:is([data-theme=flowers],[data-theme=blossom]) :is(#multiple-scenes,#idea-media-options)>summary{font-size:12px;color:var(--muted)}
+:root:is([data-theme=flowers],[data-theme=blossom]) summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:root:is([data-theme=flowers],[data-theme=blossom]) [hidden]{display:none!important}
+@media(min-width:1500px){:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>.form-grid{grid-template-columns:1fr 1fr 1.3fr}}
+@media(max-width:1150px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{flex-wrap:wrap;gap:12px;padding:12px 18px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand{font-size:25px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #writer-inline{max-width:280px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer>summary{max-width:240px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .shell{grid-template-columns:var(--sidebar-width,240px) minmax(0,1fr)}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body.idea-first.has-creation-options main{padding-right:218px;padding-left:16px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{width:190px;padding:14px;right:14px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .idea-panel{padding:18px}
+}
+@media(max-width:760px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .top-actions{flex-wrap:wrap}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu{margin-left:auto}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body.idea-first.has-creation-options main{padding:16px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{position:static;width:auto;padding:14px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #idea{min-height:160px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav{gap:0;padding:0 8px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a{padding:12px 8px;font-size:12px}
+}
+@media(max-width:650px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) .shell{grid-template-columns:minmax(0,1fr)}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .top-actions{flex-basis:100%}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #writer-inline{max-width:100%;flex-basis:100%}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .sidebar{padding:14px;height:auto;max-height:none;position:relative}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .sidebar #projects{display:grid;grid-template-columns:1fr}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row{max-width:none;flex:none;width:100%}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .sidebar #projects button{min-width:0}
+ :root:is([data-theme=flowers],[data-theme=blossom]) .flowers-corner{display:none}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>label:not([hidden]){font-size:19px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>.form-grid{grid-template-columns:1fr 1fr;gap:12px}
+}
+
+
+/* Tabler 3.46 icons, locally shipped under MIT; match the approved visual. */
+.flowers-face-help,.flowers-face-note{display:none}
+.flowers-lora-menu{border:0;padding:0;margin:0;background:none}
+.flowers-lora-menu>summary{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{width:220px;padding:20px 16px 28px;gap:14px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-rail-title{font-size:17px;padding-bottom:13px;margin:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-generation-method{width:100%;height:36px;padding:7px 10px;margin-top:0;border-radius:8px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters{display:grid;gap:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters .button-row{display:block;margin:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-create{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-choose,:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-lora-menu>summary{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;min-height:44px;padding:10px 13px;margin:0;border:1px solid #edc8d9;border-radius:8px;background:#fceef4;font-size:14px;font-weight:400;line-height:22px;text-align:left;color:var(--ink);list-style:none;cursor:pointer}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-lora-menu>summary::-webkit-details-marker{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-lora-menu{position:relative;margin:0;padding:0;border:0;background:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-lora-panel{padding:14px 0 0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-lora-panel .lora-inline{grid-template-columns:minmax(0,1fr)}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .face-option{margin-top:10px;font-size:14px;gap:9px;flex-wrap:wrap}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .face-option input{width:21px;height:21px;flex-basis:21px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-face-help{display:inline-flex!important;align-items:center;justify-content:center;border:0!important;background:none!important;box-shadow:none!important;padding:0!important;width:20px;height:22px;min-height:0;color:#a07e94;margin:0 0 0 auto}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-face-note:not([hidden]){display:block;color:var(--muted);font-size:12px;line-height:1.5}
+:root:is([data-theme=flowers],[data-theme=blossom]) :is(#scene-characters-choose,.flowers-lora-menu>summary,.flowers-face-help,.brand,#output-folder-open,#studio-settings-open,#idea-form .primary,.project-row>button:first-child,.flowers-scenes #scenes button)::before{content:'';display:inline-block;flex:0 0 24px;width:24px;height:24px;background:var(--accent);mask:var(--flower-icon) center/contain no-repeat;-webkit-mask:var(--flower-icon) center/contain no-repeat}
+:root:is([data-theme=flowers],[data-theme=blossom]) #scene-characters-choose{--flower-icon:url('/flower-icon-user.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-lora-menu>summary{--flower-icon:url('/flower-icon-palette.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-face-help{--flower-icon:url('/flower-icon-help-circle.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-face-help::before{width:18px;height:18px;flex-basis:18px;background:currentColor}
+:root:is([data-theme=flowers],[data-theme=blossom]) .brand{display:flex;align-items:center;gap:12px;--flower-icon:url('/flower-icon-flower.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) .brand::before{width:35px;height:35px;flex-basis:35px;background:#da83ae}
+:root:is([data-theme=flowers],[data-theme=blossom]) #output-folder-open{--flower-icon:url('/flower-icon-video.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) #studio-settings-open{--flower-icon:url('/flower-icon-settings.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) :is(#output-folder-open,#studio-settings-open){display:inline-flex;align-items:center;gap:9px;background:none;border-color:transparent;font-size:14px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form .primary{--flower-icon:url('/flower-icon-sparkles.svg');display:inline-flex;align-items:center;gap:12px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form .primary::before{background:white}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row>button:first-child{display:flex;align-items:center;gap:13px;padding:15px 28px 15px 16px;--flower-icon:url('/flower-icon-movie.svg');min-height:82px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row>button:first-child::before{width:28px;height:28px;flex-basis:28px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row:has([aria-current=true])>button:first-child::before{background:white}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy strong{font-size:17px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button{display:flex;align-items:flex-start;gap:10px;padding:13px 10px;--flower-icon:url('/flower-icon-movie.svg')}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button::before{width:22px;height:22px;flex-basis:22px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button strong{font-size:14px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #project-search{background-image:url('/flower-icon-search.svg');background-repeat:no-repeat;background-position:12px center;background-size:19px;padding-left:38px}
+@media(max-width:1150px){:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{width:190px;padding:16px 12px 22px}:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .face-option{font-size:12px}}
+@media(max-width:760px){:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{width:auto;grid-template-columns:minmax(0,1fr);gap:12px}:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .face-option{font-size:14px}}
+.flowers-create-character{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-create-character{display:inline-block;margin-right:auto}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-list:empty{display:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters .button-row{padding:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-choose{justify-content:flex-start}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-rail-title{font-family:inherit;font-weight:650;font-size:17px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .project-row:has([aria-current=true])>button:first-child::before{background:#fff!important}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy strong{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy{min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-face-help::before{background:#a07e94}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form button[type=submit]{display:inline-flex;align-items:center;gap:12px}
+:root:is([data-theme=flowers],[data-theme=blossom]) #idea-form button[type=submit]::before{content:'';display:inline-block;width:22px;height:22px;background:white;mask:url('/flower-icon-sparkles.svg') center/contain no-repeat;-webkit-mask:url('/flower-icon-sparkles.svg') center/contain no-repeat}
+
+/* The same header geometry before/after provider and GPU responses. */
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{display:grid;grid-template-columns:250px minmax(0,1fr) 164px;grid-template-rows:48px;align-content:center;height:82px;min-height:82px;padding:16px 24px;gap:20px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .top-actions{width:100%;min-width:0;flex-wrap:nowrap}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header :is(#output-folder-open,#studio-settings-open){flex:0 0 auto;height:42px;padding:9px 12px;line-height:20px;white-space:nowrap}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header #writer-inline{flex:1 1 0;min-width:0;max-width:none}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer{width:100%}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-writer>summary{box-sizing:border-box;width:100%;max-width:none;height:42px;line-height:18px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header #writer-saving{position:static;max-width:100%;white-space:normal}
+:root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu{width:164px;min-height:48px;margin:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) #job-gpu{flex-wrap:nowrap;overflow:hidden;width:164px;min-height:48px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-mini-card{flex:0 0 73px;min-width:0}
+:root:is([data-theme=flowers],[data-theme=blossom]) .gpu-mini-card>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav{height:56px;min-height:56px}
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a,:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a[aria-current=page]{font-weight:600}
+@media(max-width:1150px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{grid-template-columns:230px minmax(0,1fr) 164px;padding:12px 18px;gap:12px}
+}
+@media(max-width:900px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{grid-template-columns:minmax(0,1fr) 164px;grid-template-rows:42px 42px;height:122px;min-height:122px;gap:10px 12px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand{grid-column:1;grid-row:1}
+ :root:is([data-theme=flowers],[data-theme=blossom]) #flowers-gpu{grid-column:2;grid-row:1}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .top-actions{grid-column:1/-1;grid-row:2;flex-wrap:nowrap}
+}
+@media(max-width:480px){
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header{padding:12px;grid-template-columns:minmax(0,1fr) 164px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand{font-size:15px;gap:6px;white-space:nowrap}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand::before{width:22px;height:22px;flex-basis:22px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header :is(#output-folder-open,#studio-settings-open){font-size:12px;padding:6px;gap:4px}
+ :root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header :is(#output-folder-open,#studio-settings-open)::before{width:18px;height:18px;flex-basis:18px}
+}
+
+:root:is([data-theme=flowers],[data-theme=blossom]) body>header.studio-header .brand{white-space:nowrap}
+
+:root:is([data-theme=flowers],[data-theme=blossom]) body>nav.studio-nav a{flex:0 0 auto;min-width:0}
+
+/* A project contains its scenes; the two levels must never look like peers. */
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes{margin:8px 0 12px 18px;padding:10px 0 0 12px;border-top:0;border-left:2px solid var(--line)}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes .scenes-heading{font:600 11px/1.5 "Segoe UI",sans-serif;text-transform:none;letter-spacing:0;margin:0 0 8px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button{min-height:44px;padding:8px;border-radius:12px;gap:8px}
+:root:is([data-theme=flowers],[data-theme=blossom]) .flowers-scenes #scenes button strong{font-size:12px;font-weight:600}
+:root:is([data-theme=flowers],[data-theme=blossom]) .sidebar .project-row .nav-copy strong{font-size:16px;font-weight:800}
+
+/* Keep pending controls inside the closed writer disclosure. */
+:root:is([data-theme=flowers],[data-theme=blossom]) #writer-inline>:is(select,button,#writer-saving,#writer-caption){display:none!important}
+:root:is([data-theme=flowers],[data-theme=blossom]) #creation-options .flowers-lora-panel .lora-inline{grid-template-columns:minmax(0,1fr) 60px 28px}

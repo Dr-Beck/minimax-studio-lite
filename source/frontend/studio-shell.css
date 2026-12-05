@@ -1,0 +1,179 @@
+/* Global controls use the same metrics and colors in every workspace. */
+body > header.studio-header {
+  box-sizing:border-box;min-height:92px;padding:14px 24px;gap:20px;
+  color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif;
+}
+body > header.studio-header .top-actions{display:flex;flex:1 1 760px;flex-direction:row;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;min-width:0}
+body > header.studio-header :is(#settings-open,#connections-open,#header-engine-start,#writer-stop,#quick-model,#quick-effort){box-sizing:border-box;display:block;margin:0;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--panel);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif;letter-spacing:0;text-transform:none;cursor:pointer}
+body > header.studio-header #writer-inline select{background:var(--panel);border-color:var(--line);font:14px/1.4 "Segoe UI",system-ui,sans-serif;padding:9px 24px 9px 12px}
+body > header.studio-header :is(#settings-open,#connections-open,#header-engine-start,#writer-stop):hover,body > header.studio-header #writer-inline select:hover{background:var(--panel);border-color:var(--accent)}
+body > header.studio-header :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+body > header.studio-header :is(button,select):disabled{opacity:.55;cursor:not-allowed}
+body > header.studio-header #writer-inline{display:flex;align-items:center;flex:1 1 300px;flex-wrap:wrap;min-width:0;max-width:530px;gap:8px}
+body > header.studio-header #quick-model{flex:1 1 170px;width:auto;min-width:140px;max-width:100%;padding-right:24px}
+body > header.studio-header #writer-inline #quick-effort{flex:0 0 108px;width:108px;min-width:108px;max-width:100%;padding-right:22px}
+body > header.studio-header #writer-saving{display:block;flex:1 1 100%;font:12px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--muted);white-space:normal}
+body > header.studio-header #writer-saving:empty{display:none}
+body > header.studio-header #writer-stop{font-size:12px;min-height:34px;padding:6px 10px}
+body > header.studio-header .engine-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+body > header.studio-header #connection{display:inline;font:12px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--ink);max-width:150px}
+body > header.studio-header #connection.online{color:var(--accent)}
+body > header.studio-header #connection::before{content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--panel);vertical-align:middle}
+body > header.studio-header #connection.online::before{background:var(--panel)}
+#studio-progress #job-gpu{display:flex;flex:0 0 auto;width:auto;gap:12px;align-items:center;flex-wrap:wrap;max-width:100%}
+#studio-progress .gpu-mini-card>small{display:block;font:10px/1.3 "Segoe UI",system-ui,sans-serif;color:var(--muted);margin:0 0 3px}
+#studio-progress .gpu-mini-meters{display:flex;gap:4px}
+#studio-progress .gpu-vessel{position:relative;box-sizing:border-box;width:38px;height:36px;overflow:hidden;border:1px solid #647467;border-radius:5px;background:#17201b;text-align:center;color:#fff}
+#studio-progress .gpu-vessel i{position:absolute;bottom:0;left:0;width:100%;background:#427d51;transition:height .6s ease}
+#studio-progress .gpu-vessel:nth-child(2) i{background:#386a91}
+#studio-progress .gpu-vessel span,#studio-progress .gpu-vessel small{position:relative;z-index:1;display:block;margin:0;font:11px/17px "Segoe UI",system-ui,sans-serif;text-shadow:0 1px 2px #000}
+#studio-progress .gpu-vessel small{font-size:9px}
+#studio-progress #job-gpu>small{font-size:11px;color:var(--muted);max-width:170px}
+#shell-message{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 24px;background:var(--surface);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+#shell-message button{color:inherit;background:transparent;border:0;font-size:22px;cursor:pointer}
+.studio-page-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.studio-dialog{box-sizing:border-box;width:min(650px,calc(100vw - 28px));max-width:none;max-height:90dvh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;overscroll-behavior:contain}
+.studio-dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
+.studio-dialog form{text-align:left;margin:0}
+.studio-dialog :is(h2,h3,h4){font-family:inherit;letter-spacing:0;margin:12px 0}
+.studio-dialog h2{font-size:24px}.studio-dialog h3{font-size:18px}.studio-dialog h4{font-size:15px;overflow-wrap:anywhere}
+.studio-dialog p{margin:10px 0;line-height:1.6}
+.studio-dialog .muted,.studio-dialog .eyebrow{font-size:13px;color:var(--muted)}
+.studio-dialog label{display:block;margin:14px 0;font-size:14px;color:var(--ink)}
+.studio-dialog :is(input,select){box-sizing:border-box;display:block;width:100%;min-width:0;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.studio-dialog button{display:inline-block;width:auto;min-height:40px;padding:9px 13px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.studio-dialog button:hover{background:var(--surface)}.studio-dialog button:disabled{opacity:.5;cursor:not-allowed}
+.studio-dialog .primary{background:var(--accent);color:var(--accent-ink)}.studio-dialog .primary:hover{background:var(--accent)}.studio-dialog .full{width:100%}
+.studio-dialog .button-row,.studio-dialog .section-heading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.studio-dialog .section-heading{justify-content:space-between}
+.studio-dialog .section-heading{position:sticky;top:-24px;z-index:20;background:var(--panel);padding:10px 0;border-bottom:1px solid var(--line)}
+.studio-dialog .engine-settings{border-top:1px solid var(--line);margin-top:20px;padding-top:14px}
+.studio-dialog details{margin:18px 0;border-top:1px solid var(--line);padding-top:14px}.studio-dialog summary{cursor:pointer;color:var(--accent)}
+.studio-dialog .settings-dismiss-bar{position:sticky;top:-24px;z-index:20;display:flex;justify-content:flex-end;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--line)}
+.studio-dialog .settings-feedback{color:var(--danger);font-size:13px}
+#connections-dialog.studio-dialog{width:min(920px,calc(100vw - 28px));max-height:90dvh}
+.studio-dialog .connection-card{border:1px solid var(--line);padding:14px;border-radius:8px;margin:12px 0}
+.studio-dialog .connection-card button{margin:5px 8px 5px 0}.studio-dialog .connection-card ul{padding-left:20px;line-height:1.7}
+.studio-dialog .connection-path{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.studio-dialog .connection-path label{flex:1;min-width:210px;margin:0}
+.studio-dialog .missing-model{color:var(--ink);overflow-wrap:anywhere;font-size:13px}
+.studio-dialog .auto-search{display:flex;gap:8px;align-items:center;margin:0}.studio-dialog .auto-search input{width:auto;margin:0}
+.studio-dialog #connections-status{padding:10px;background:var(--surface)}.studio-dialog #download-plan-files{overflow-wrap:anywhere}
+.studio-dialog #h3-folders{overflow-wrap:anywhere;font-family:monospace;font-size:12px}.studio-dialog #h3-models-status{padding:10px;background:var(--surface)}.studio-dialog #h3-models-form select{max-width:100%}
+.studio-dialog a{color:var(--accent);overflow-wrap:anywhere}.studio-dialog :is(button,input,select,a,summary):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:650px){
+  body > header.studio-header{padding:12px 14px;gap:12px}
+  body > header.studio-header .top-actions{flex-basis:100%;justify-content:flex-start;gap:12px}
+  body > header.studio-header #writer-inline{flex-basis:100%;max-width:none;order:1}
+  body > header.studio-header .engine-header{flex:1 1 140px}
+  body > header.studio-header button{font-size:13px}
+  .studio-dialog{padding:18px}.studio-dialog .settings-dismiss-bar,.studio-dialog .section-heading{top:-18px}
+}
+#studio-progress{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;padding:12px max(24px,calc((100vw - 1352px)/2));background:var(--panel);border-bottom:1px solid var(--line);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:0 4px 12px #0003}#studio-progress.error{background:var(--surface);border-color:var(--line)}#studio-progress p{margin:3px 0}#studio-progress p:empty{display:none}.studio-progress-copy{flex:1;min-width:0;overflow-wrap:anywhere}#studio-progress-title{font-size:15px}#studio-progress-detail{color:var(--muted);font-variant-numeric:tabular-nums}#studio-progress-bar{display:block;width:100%;max-width:760px;height:8px;margin:8px 0 0;accent-color:var(--accent)}#studio-progress [hidden]{display:none!important}.studio-progress-actions{display:flex;gap:8px;align-items:center}#studio-progress button,#studio-progress select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}#studio-progress-technical{font-size:12px;margin-top:6px}.studio-shared-progress #job-panel,.studio-shared-progress #job,.studio-shared-progress #apply-status,.studio-shared-progress #apply-progress,.studio-shared-progress #writer-stop{display:none!important}@media(max-width:650px){#studio-progress{padding:10px 14px;gap:10px;flex-wrap:wrap}.studio-progress-actions{width:100%}}
+
+/* Keep hardware meters beside execution status, including after page scroll. */
+#studio-progress{flex-wrap:wrap}
+#studio-progress .studio-progress-copy{flex:1 1 300px}
+#studio-progress #job-gpu{gap:14px;padding:0 18px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
+#studio-progress .gpu-mini-card{flex:0 0 auto}
+#studio-progress .studio-progress-actions{flex-wrap:wrap;max-width:100%}
+#studio-progress .studio-progress-actions:not(:has(> :not([hidden]))){display:none}
+@media(max-width:650px){
+  #studio-progress .studio-progress-copy{flex-basis:100%}
+  #studio-progress #job-gpu{padding:0;border:0;gap:12px;flex:1 1 auto}
+  #studio-progress .studio-progress-actions{width:auto;flex:0 1 auto;margin-left:auto}
+}
+
+
+#studio-progress #studio-progress-technical{margin:6px 0 0;padding:0;border:0}
+#studio-progress #studio-progress-technical summary{margin:0;padding:0;font-size:12px}
+
+/* Readable form hints on all three dark workspaces. */
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+input[type="range"],input[type="checkbox"]{accent-color:var(--accent)}
+input[type="file"]::file-selector-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;margin-right:10px}
+#studio-settings-links{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}#studio-settings-links button{flex:1 1 130px}#studio-settings-dialog{width:min(640px,calc(100vw - 28px))}#studio-settings-dialog .engine-settings{margin-top:20px}#data-cleanup-open{border-color:var(--line);color:var(--danger)}
+#studio-progress-generation{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#studio-progress-features{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}
+#studio-progress-vae-download{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#studio-progress-downloads .studio-download-row{margin:4px 0;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#studio-progress-downloads progress{display:block;width:100%;max-width:760px;height:7px;accent-color:var(--accent)}
+.job-feature{position:relative;display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border:1px solid var(--line,#60734b);border-radius:6px;color:var(--muted,#c5d6b8);background:var(--surface,#29352a);font:600 10px/1.3 "Segoe UI",sans-serif;cursor:help}
+.job-feature svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.job-feature[data-state=active],.job-feature[data-state=done]{color:var(--accent,#b7d390);border-color:currentColor}
+.job-feature[data-state=pending]{border-style:dashed}
+.job-feature[data-state=skipped],.job-feature[data-state=unknown]{color:var(--muted,#c5d6b8);text-decoration:line-through;text-decoration-thickness:1px}
+.job-feature-hint{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:min(260px,70vw);box-sizing:border-box;padding:9px 11px;border:1px solid var(--line,#60734b);border-radius:8px;background:var(--panel,#1c271c);color:var(--ink,#e8edde);font:12px/1.45 "Segoe UI",sans-serif;box-shadow:0 4px 14px #0003;text-decoration:none}
+.job-feature:hover .job-feature-hint,.job-feature:focus .job-feature-hint{display:block}
+.job-feature:focus-visible{outline:2px solid var(--accent,#b7d390);outline-offset:2px}
+.gpu-picker{display:flex;flex:1 1 260px;gap:8px;align-items:center;font-size:12px;margin:0;min-width:0}
+.gpu-picker select{width:auto;min-width:150px;max-width:300px;padding:6px 8px;margin:0}
+.gpu-picker small{max-width:240px;font-size:11px;color:var(--muted)}
+.studio-dialog.lora-library{width:min(880px,calc(100vw - 28px))}
+.lora-library .lora-selection,.lora-library .lora-card,.lora-library #lora-download-plan{border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+.lora-library .lora-selection{background:var(--surface)}
+.lora-library .lora-card h4{font-size:19px;margin-top:0}
+.lora-library :is(.lora-path,#lora-download-plan p){overflow-wrap:anywhere}
+.lora-library .lora-path{font-size:12px;color:var(--muted)}
+.lora-library .lora-compatibility{border-left:3px solid var(--line);padding-left:12px;color:var(--ink)}
+.lora-library textarea{box-sizing:border-box;display:block;width:100%;max-width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical}
+.lora-library textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lora-library [role=status]:not(:empty){padding:10px;background:var(--surface);border-radius:6px;overflow-wrap:anywhere}
+.lora-library progress{display:block;width:100%;accent-color:var(--accent);margin:12px 0}
+.lora-library [hidden]{display:none!important}
+.lora-library .engine-settings .section-heading{position:static}
+@media(max-width:760px){.gpu-picker{flex-wrap:wrap}.gpu-picker small{flex-basis:100%;max-width:none}.gpu-picker select{max-width:calc(100vw - 130px)}}
+
+#lora-active-panel{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1440px;margin:8px auto;padding:8px 20px;box-sizing:border-box;color:var(--ink);font-size:13px}#lora-active-summary{flex:1 1 280px;margin:0;overflow-wrap:anywhere}#lora-active-panel button{flex:0 0 auto}
+
+.lora-library .lora-auto-trigger{display:flex;align-items:center;gap:10px;margin:14px 0}.lora-library .lora-auto-trigger input{width:auto;min-width:0;margin:0;flex:0 0 auto}
+
+/* Page-specific button fonts must not resize the shared header. */
+body>header.studio-header :is(#local-writer-choice,#writer-reasoning,#output-folder-open,#studio-settings-open){font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+.studio-nav #unload-all-models{margin-left:8px;flex:0 0 auto;white-space:nowrap;font:inherit;font-size:12px;padding:7px 10px}
+.studio-nav .engine-ready-label{margin-left:auto;font-size:11px;color:var(--muted);max-width:240px;white-space:normal;flex-shrink:1}
+.memory-release-status{font-size:11px;max-width:240px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.memory-release-status:empty{display:none}
+
+
+
+:root .take-recipe-dialog{width:min(850px,90vw);max-height:85vh;overflow:auto;background:var(--panel,#fff);color:var(--ink,#222);border:1px solid var(--line,#ccc);border-radius:16px;padding:24px}
+:root .take-recipe-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}
+:root .take-recipe-dialog::backdrop{background:#0008}
+
+:root body #flowers-gpu>summary{display:flex;align-items:center;gap:6px}
+:root body #flowers-gpu #job-gpu{width:auto;flex:1;min-width:0}
+:root body #flowers-gpu .gpu-mini-card{flex:1 1 0;min-width:0}
+:root body #unload-all-models{flex:0 0 28px;width:28px;height:30px;padding:0;font-size:16px;line-height:1}
+
+/* Show the existing feature row even before an applicable job starts. */
+:root[data-theme] body #studio-progress.is-idle:is(.has-color-setting,.has-download-status){display:flex;position:static;padding:4px 24px;box-shadow:none}
+:root[data-theme] body #studio-progress.is-idle:is(.has-color-setting,.has-download-status) :is(#studio-progress-title,#studio-progress-message,#studio-progress-detail,#studio-progress-technical,#job-gpu,#generation-gpu-status){display:none}
+:root[data-theme] body #studio-progress.is-idle.has-color-setting #studio-progress-features{margin:0}
+:root .idea-first #studio-progress.is-idle.has-color-setting #studio-progress-features{display:flex}
+.job-feature[data-key=color][data-state=pending]{color:var(--accent);border-color:currentColor}
+.job-feature[data-key=color]{font-size:12px;padding:4px 8px}
+/* Status always includes a check mark and text, with contrast for each theme. */
+:root[data-theme] #connections-dialog .wizard-ok{color:var(--model-ready);font-weight:600}
+:root[data-theme] #connections-dialog .wizard-int4-mark{color:var(--model-limited)}
+:root[data-theme] #connections-dialog .wizard-ok studio-help{margin-left:5px}
+:root[data-theme] #connections-dialog :is(#model-source-model-list,.wizard-model-list){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 18px;align-items:start}
+:root[data-theme] #connections-dialog .wizard-model{font-size:inherit;min-width:0;overflow-wrap:anywhere}
+:root[data-theme] #connections-dialog .wizard-model-list>span:not(.wizard-model){grid-column:1/-1}
+@media(max-width:600px){:root[data-theme] #connections-dialog :is(#model-source-model-list,.wizard-model-list){grid-template-columns:minmax(0,1fr)}}
+:root[data-theme] #connections-dialog .wizard-step-ready:not([aria-current=step]){border-color:#37855c}
+
+.interface-language {display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:12px 0}
+.interface-language label {display:grid;gap:5px;max-width:100%}
+.interface-language select {min-width:0;width:100%}
+.interface-language small:not(:empty) {flex-basis:100%}
+.interface-language small:empty,.interface-language [hidden] {display:none!important}
+
+.studio-dialog .theme-settings {border-bottom:0;padding-bottom:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:12px 16px;align-items:start}
+.theme-settings h3 {grid-column:1/-1}
+.theme-settings .interface-language {margin:0}
+.theme-settings .interface-language label,.theme-settings > label {display:grid;gap:5px;width:100%;min-width:0;margin:0}
+.theme-settings label select {width:100%;max-width:none;margin:0}
+#connections-dialog .section-heading:has(#setup-language) {flex-wrap:wrap;align-items:center;gap:10px}
+#connections-dialog .interface-language {margin:0 0 0 auto;max-width:100%;justify-content:flex-end}
+#connections-dialog .interface-language label {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0}
+#connections-dialog .interface-language select {width:auto;max-width:100%;margin:0}
+#connections-dialog .interface-language small {text-align:right}

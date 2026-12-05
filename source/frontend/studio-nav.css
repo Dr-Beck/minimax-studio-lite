@@ -1,0 +1,59 @@
+/* Shared application navigation; project steps remain inside the video workspace. */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:none;opacity:1}
+::view-transition-new(root){animation:none;opacity:0}
+:root{color-scheme:dark}
+select{color-scheme:dark}
+select option,select optgroup{background-color:var(--surface);color:var(--ink)}
+select option:disabled{color:var(--ink)}
+select option:checked{background-color:var(--surface);color:var(--ink)}
+body > header.studio-header{position:relative;height:auto;min-height:76px;padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);font-family:"Segoe UI",system-ui,sans-serif}
+body > header.studio-header .brand{flex:0 0 auto;font:600 20px/1.3 "Segoe UI",system-ui,sans-serif;color:var(--ink);text-decoration:none;letter-spacing:0}
+.studio-header h1{font-size:16px;font-weight:500;color:var(--ink)}
+.studio-header .studio-version{display:inline-flex;align-items:center;color:var(--muted);font-size:14px;line-height:1.2;white-space:nowrap}
+body > nav.studio-nav{display:flex;align-items:stretch;gap:6px;width:100%;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;font:500 14px/1.4 "Segoe UI",system-ui,sans-serif}
+body > nav.studio-nav a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 20px;border-bottom:3px solid transparent;color:var(--accent);text-decoration:none;white-space:nowrap}
+body > nav.studio-nav a:hover{background:var(--panel);color:var(--accent)}
+body > nav.studio-nav a[aria-current="page"]{border-bottom-color:var(--line);color:var(--ink);background:var(--panel)}
+body > nav.studio-nav a:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+@media(max-width:650px){body > header.studio-header{padding:12px 14px;gap:10px}body > nav.studio-nav{padding:0 8px;gap:0}body > nav.studio-nav a{flex:1;padding:12px 10px}}
+
+/* Reserve shared chrome before deferred scripts, on every workspace. */
+html{scrollbar-gutter:stable;overflow-y:auto}
+body>nav.studio-nav{min-height:55px;box-sizing:border-box}
+body>nav.studio-nav a,body>nav.studio-nav a[aria-current=page]{box-sizing:border-box;font-weight:600}
+body>header.studio-header *,body>header.studio-header *::before,body>header.studio-header *::after{box-sizing:border-box}
+/* The server paints the complete chrome; deferred scripts only enhance it. */
+.blossom-brand-mark{display:none}
+#flowers-gpu{display:block}
+
+/* Reusable, theme-aware inline help. */
+studio-help{display:inline-flex;vertical-align:middle;flex:none}
+/* Workspace button rules must not override the shared control's geometry. */
+studio-help .studio-help-button{display:inline-grid!important;place-items:center!important;box-sizing:border-box!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;border:1px solid var(--accent);border-radius:50%!important;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;line-height:1!important;cursor:pointer}
+studio-help .studio-help-button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:is(studio-help .studio-help-panel,.studio-help-panel[data-help-portal]){position:fixed;z-index:10000;inset:auto;margin:0;box-sizing:border-box;display:grid;gap:6px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:400 13px/1.45 "Segoe UI",sans-serif;box-shadow:0 6px 24px #0003;white-space:normal;overflow-wrap:anywhere}
+:is(studio-help .studio-help-panel,.studio-help-panel[data-help-portal])[hidden]{display:none!important}
+
+.studio-help-field{display:flex;align-items:flex-start;gap:8px}.studio-help-field>label{flex:1;min-width:0}.studio-help-field>studio-help{margin-top:0}
+
+.studio-header .studio-version.has-update{flex-direction:column;align-items:flex-start;gap:4px;white-space:normal;max-width:min(300px,90vw)}
+.studio-update-line{color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
+.studio-version progress{width:100%;height:6px}
+.studio-update-notice:popover-open{position:fixed;inset:auto 16px 18px auto;margin:0;max-width:min(390px,calc(100vw - 36px));padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:0 4px 24px #0002;pointer-events:none;overflow-wrap:anywhere}
+
+/* Keep all workspaces visible when the engine status no longer fits beside them. */
+@media (min-width:651px) and (max-width:1100px) {
+  html:root[data-theme] body > nav.studio-nav {
+    flex-wrap:wrap;
+    height:auto;
+    min-height:0;
+    gap:4px;
+    padding:6px 12px;
+  }
+  html:root[data-theme] body > nav.studio-nav a {
+    margin:0;
+    padding:0 10px;
+    font-size:13px;
+  }
+}

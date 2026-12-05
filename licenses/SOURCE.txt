@@ -1,0 +1,9 @@
+MiniMax Studio Lite 1.164 | 2026-12-05 | SPDX-License-Identifier: AGPL-3.0-only
+Original Studio code including the setup program is free software under GNU AGPL version 3, without warranty. See LICENSE. Other authors' code, media, models, marks and SDKs retain their own terms. No endorsement is implied.
+Код авторов Studio и установщика доступен по GNU AGPL версии 3 без гарантий. Сторонние компоненты сохраняют свои условия.
+Source / Исходники: https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164
+MiniMax-Studio-Lite-1.164-source.zip (Studio, launcher, installer, Ultralytics)
+ComfyUI-0.36.0-Lite-sources.zip
+FFmpeg-N-125299-corresponding-source-candidate.zip
+Notices: https://github.com/Dr-Beck/minimax-studio-lite/tree/v1.164/licenses
+If you serve a modified AGPL version over a network, offer its users the corresponding source as required by section 13.

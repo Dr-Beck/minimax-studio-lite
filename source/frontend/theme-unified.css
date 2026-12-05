@@ -1,0 +1,81 @@
+/* Shared Kawaii component structure, with each palette supplied by its theme. */
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body{font-family:Nunito,"Segoe UI",sans-serif;line-height:1.5}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(button,input,select,textarea){font-family:Nunito,"Segoe UI",sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(h1,h2,.flowers-rail-title,.sidebar>.section-heading,.workspace-heading h1,.library-heading h1,.flowers-scenes .scenes-heading){font-family:Comfortaa,Nunito,"Segoe UI",sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a::before{content:'';width:16px;height:16px;flex:0 0 16px;background:currentColor;mask:var(--nav-icon) center/contain no-repeat;-webkit-mask:var(--nav-icon) center/contain no-repeat}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/"]{--nav-icon:url('/blossom-icon-movie.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/clip-editor.html"]{--nav-icon:url('/blossom-icon-wand.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/audio.html"]{--nav-icon:url('/blossom-icon-music.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/characters.html"]{--nav-icon:url('/blossom-icon-users.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/loras.html"]{--nav-icon:url('/blossom-icon-sparkles.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[href="/motion.html"]{--nav-icon:url('/blossom-icon-user.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>nav.studio-nav a[aria-current=page]{border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:800}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first #creation-options :is(#scene-characters-choose,.flowers-lora-menu>summary){display:block;position:relative;min-height:48px;height:48px;padding:12px 12px 12px 48px;border:2px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:800 13px/20px Nunito,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first #creation-options :is(#scene-characters-choose,.flowers-lora-menu>summary)::before{content:'';position:absolute;left:12px;top:10px;width:24px;height:24px;background:var(--accent);mask:var(--flower-icon) center/contain no-repeat;-webkit-mask:var(--flower-icon) center/contain no-repeat}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) #scene-characters-choose{--flower-icon:url('/blossom-icon-user.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .flowers-lora-menu>summary{--flower-icon:url('/blossom-icon-palette.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .sidebar .project-row>button:first-child::before,:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .flowers-scenes #scenes button::before{content:'';display:block;width:28px;height:28px;flex:0 0 28px;background:var(--accent);mask:url('/blossom-icon-film.svg') center/contain no-repeat;-webkit-mask:url('/blossom-icon-film.svg') center/contain no-repeat}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .flowers-scenes #scenes button::before{mask-image:url('/blossom-icon-scroll.svg');-webkit-mask-image:url('/blossom-icon-scroll.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .sidebar .project-row>button:first-child,:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .flowers-scenes #scenes button{display:flex;align-items:center;gap:10px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(.panel,.sidebar,#creation-options,.viewer,dialog){border-radius:18px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(button,input,select,textarea,.button){border-radius:12px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(button,input,select,textarea,a,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button::before{content:'';height:14px;width:14px;flex:0 0 14px;background:currentColor;mask:var(--step-icon) center/contain no-repeat;-webkit-mask:var(--step-icon) center/contain no-repeat}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button[data-tab=idea]{--step-icon:url('/blossom-icon-lightbulb.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button[data-tab=plan]{--step-icon:url('/blossom-icon-scroll.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button[data-tab=scenes]{--step-icon:url('/blossom-icon-video.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button[data-tab=film]{--step-icon:url('/blossom-icon-film.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .steps button.active{border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:800}
+:root[data-theme] :is(body.idea-first,body.editor-page) .sidebar .project-row .nav-copy strong{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first .steps button{display:inline-flex;align-items:center;gap:6px;height:36px;min-height:36px;padding:0 14px;margin:0;font:800 12px/1 Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first h1{font:700 27px/1.3 Comfortaa,Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first .sidebar .project-row .nav-copy strong{font:800 15px/1.35 Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first .sidebar .project-row .nav-copy small{font:600 12px/1.4 Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first .flowers-scenes #scenes button{min-height:44px;padding:8px;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);text-align:left}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first .flowers-scenes #scenes button.active{border:2px solid var(--accent);background:var(--surface);color:var(--ink)}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first #project-search{height:44px;min-height:44px;padding:0 12px 0 40px;margin:0;border:2px solid var(--line);border-radius:16px;text-align:left;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23785b70' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3C/svg%3E") 12px center/16px no-repeat;font:600 16px/1.4 Nunito,sans-serif}
+:root[data-theme=dark] body.idea-first #project-search,:root[data-theme=ocean] body.idea-first #project-search{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9d8ea' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3C/svg%3E")}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body.idea-first #creation-options :is(#scene-characters-choose,.flowers-lora-menu>summary){text-align:left}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) #flowers-writer>summary,:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header :is(#output-folder-open,#studio-settings-open){border:1.5px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:800 13px/1.3 Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) .gpu-mini-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:5px 8px}
+/* The save status is part of the navigation row, so it cannot cover tabs. */
+:root[data-theme] body.idea-first .steps{flex-wrap:wrap;align-items:center}
+:root[data-theme] body.idea-first .steps>.studio-page-actions{position:static!important;top:auto;right:auto;display:flex;flex:0 1 auto;min-width:0;max-width:100%;margin:0 0 0 auto;align-items:center;gap:6px}
+:root[data-theme] body.idea-first .steps>.studio-page-actions button{height:auto;min-height:0;margin:0;padding:5px 10px}
+@media(max-width:650px){:root[data-theme] body.idea-first .steps>.studio-page-actions{flex-basis:100%;justify-content:flex-start;margin:4px 0 0}}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header .brand{font:700 24px/1 Comfortaa,Nunito,sans-serif;letter-spacing:0;gap:12px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header :is(#output-folder-open,#studio-settings-open){height:44px;min-height:44px;padding:0 14px;gap:8px;font:800 13px/1.3 Nunito,sans-serif}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(#output-folder-open,#studio-settings-open)::before{content:'';display:inline-block;width:16px;height:16px;flex:0 0 16px;background:currentColor;mask:var(--header-icon) center/contain no-repeat;-webkit-mask:var(--header-icon) center/contain no-repeat}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) #output-folder-open{--header-icon:url('/blossom-icon-video.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) #studio-settings-open{--header-icon:url('/blossom-icon-settings.svg')}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header .gpu-mini-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:5px 8px}
+:root[data-theme] body.idea-first :is(.sidebar,.shell>main,#creation-options)::-webkit-scrollbar{width:10px;height:10px}
+@media(max-width:650px){
+ :root[data-theme] body>header.studio-header{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;height:auto;min-height:0;padding:10px 12px}
+ :root[data-theme] body>header.studio-header .brand{order:1;flex:1 1 100%;min-width:0;max-width:100%;font-size:14px;white-space:nowrap}
+ :root[data-theme] body>header.studio-header #flowers-gpu{order:2;position:relative;flex:1 1 100%;width:100%;min-width:0;max-width:100%;margin:0}
+ :root[data-theme] body>header.studio-header #job-gpu{width:100%;min-width:0;max-width:100%;overflow:hidden}
+ :root[data-theme] body>header.studio-header .gpu-mini-card{flex:1 1 0;min-width:0;overflow:hidden}
+ :root[data-theme] body>header.studio-header .gpu-mini-card>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ :root[data-theme] body>header.studio-header .top-actions{order:3;display:flex;flex:1 1 100%;width:100%;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-start;gap:6px}
+ :root[data-theme] body>header.studio-header .top-actions>*{min-width:0;max-width:100%}
+ :root[data-theme] body>header.studio-header #writer-inline{flex:1 1 100%;width:100%;max-width:100%}
+ :root[data-theme] body>header.studio-header :is(#output-folder-open,#input-folder-open,#studio-settings-open){flex:0 1 auto;white-space:normal;min-width:0;max-width:100%;height:auto;min-height:38px;padding:6px 9px;line-height:1.2}
+ :root[data-theme] body>nav.studio-nav{position:relative;top:auto;display:flex;flex-wrap:wrap;justify-content:flex-start;width:100%;height:auto;min-height:0;padding:4px 8px;gap:2px;overflow:visible}
+ :root[data-theme] body>nav.studio-nav a{flex:1 1 auto;height:auto;min-height:38px;margin:0;padding:8px;font-size:12px;white-space:normal}
+}
+:root[data-theme=blossom] body>nav.studio-nav a:hover:not([aria-current=page]){color:#8b2454}
+:root[data-theme]::-webkit-scrollbar{width:10px;height:10px}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(#flowers-writer,#flowers-gpu){border:0;margin:0;padding:0;background:transparent}
+:root:not([data-theme=blossom]):not([data-theme=blossom-dark]) :is(body.idea-first,body.editor-page) .sidebar{border:1px solid var(--line);border-radius:28px}
+/* Keep the same root scrollbar allocation in every theme. */
+:root[data-theme]{scrollbar-color:auto}
+@media(max-width:650px){
+ :root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header .brand{font-size:14px;line-height:1}
+}
+@media(max-width:650px){
+ :root:not([data-theme=blossom]):not([data-theme=blossom-dark]) body>header.studio-header :is(#output-folder-open,#studio-settings-open){height:auto;min-height:38px;padding:6px 9px}
+}
+
+:root {--model-ready:#16643e;--model-limited:#68716d}
+:root:is([data-theme=dark],[data-theme=ocean],[data-theme=blossom-dark]) {--model-ready:#91e3ac;--model-limited:#b1b8b4}

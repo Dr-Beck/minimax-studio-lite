@@ -1,0 +1,22 @@
+<header class="studio-header">
+  <a class="brand" href="/" aria-label="MiniMax Studio — Видео"><span class="blossom-brand-mark" aria-hidden="true">🌸</span>MiniMax Studio</a>
+  <div class="top-actions">
+    <div id="writer-inline" role="group" aria-label="Быстрый выбор сценариста">
+      <span id="writer-caption">Сценарист</span>
+      <details id="flowers-writer"><summary aria-label="Сценарист: модель и глубина размышления"><span class="writer-model-name">Выбрать сценариста</span><span class="writer-effort-chip" hidden></span></summary><div class="flowers-writer-panel"></div></details>
+      <select id="quick-model" aria-label="Модель сценариста" aria-describedby="writer-saving" disabled hidden><option>Выбрать сценариста</option></select>
+      <select id="quick-effort" aria-label="Мышление сценариста" aria-describedby="writer-saving" disabled hidden><option>low</option></select>
+      <button id="writer-stop" type="button" hidden>Остановить</button><span id="writer-saving" role="status"></span>
+    </div>
+    <div class="engine-header"><span id="connection" role="status">Подключение…</span></div>
+    <button id="output-folder-open" type="button" title="Готовые видео рядом с EXE">Мои видео</button>
+    <button id="input-folder-open" type="button" title="Общая библиотека загруженных фото, видео и аудио">Input</button>
+    <button id="settings-open" type="button" hidden>Сценарист</button>
+    <!--studio-version-->
+    <button id="studio-settings-open" type="button" aria-haspopup="dialog">Настройки</button>
+  </div>
+  <details id="flowers-gpu"><summary aria-label="Показатели и выбор видеокарт"><section id="job-gpu" class="gpu-mini-cards gpu-header" aria-label="Видеокарты компьютера"><small class="gpu-loading">Видеокарты…</small></section></summary><div class="flowers-gpu-panel"></div></details>
+</header>
+<nav class="studio-nav" aria-label="Разделы студии"><!--studio-links--></nav>
+<script src="/chrome-state.js"></script>
+<link rel="stylesheet" href="/input-library.css?v=1"><script src="/input-library.js?v=1"></script>

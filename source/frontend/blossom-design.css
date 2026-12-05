@@ -1,0 +1,185 @@
+/* Kawaii theme per user reference (docs/дизайн): blossom palette, glass surfaces, dreamy animations.
+   Layout geometry is shared with the flowers theme; only colors, fonts and decoration differ. */
+/* Variable woff2 are vendored under frontend/fonts; until files exist, fallbacks render. */
+@font-face{font-display:swap;font-family:Nunito;font-style:normal;font-weight:300 900;src:url('/fonts/nunito-cyrillic.woff2') format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-display:swap;font-family:Nunito;font-style:normal;font-weight:300 900;src:url('/fonts/nunito-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-display:swap;font-family:Comfortaa;font-style:normal;font-weight:300 700;src:url('/fonts/comfortaa-cyrillic.woff2') format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-display:swap;font-family:Comfortaa;font-style:normal;font-weight:300 700;src:url('/fonts/comfortaa-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-theme=blossom]{--bg:#fff5f9;--panel:#fffdfd;--surface:#fdeef5;--line:#ffc9dc;--ink:#6b2d48;--muted:#87516c;--accent:#f96ba4;--accent-ink:#fff;--danger:#e8508e;--success:#267e48;color-scheme:light;scrollbar-color:#f2a0c2 #ffe4ee}
+:root[data-theme=blossom] body{background-color:#fff5f9;background-image:linear-gradient(155deg,#fff3f8 0%,#fdeffb 30%,#eef4ff 65%,#fff4ec 100%);background-attachment:fixed;background-size:cover;color:#6b2d48;font-family:Nunito,"Comic Sans MS",system-ui,sans-serif}
+:root[data-theme=blossom] :is(body>header.studio-header .brand,body>header.studio-header .brand b,h1,h2,.flowers-rail-title,.sidebar>.section-heading,.workspace-heading h1,.library-heading h1,.flowers-scenes .scenes-heading){font-family:Comfortaa,Nunito,"Comic Sans MS",sans-serif}
+:root[data-theme=blossom] ::selection{background:#ffc9dc;color:#6b2d48}
+:root[data-theme=blossom] ::-webkit-scrollbar{width:10px;height:10px}
+:root[data-theme=blossom] ::-webkit-scrollbar-track{background:#ffe4ee;border-radius:999px}
+:root[data-theme=blossom] ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#ffa7c5,#c09af6);border-radius:999px;border:2px solid #ffe4ee}
+:root[data-theme=blossom] ::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#ff8bb4,#a97ae8)}
+:root[data-theme=blossom] body :is(input,textarea,select):focus-visible{outline:none;border-color:#ff8bb4;box-shadow:0 0 0 3px #ff8bb440,0 4px 14px #f96ba426}
+
+/* Glass surfaces like the reference glass-card */
+:root[data-theme=blossom] :is(body>header.studio-header,body>nav.studio-nav){background:#ffffffa6;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:#ffc9dcb3}
+:root[data-theme=blossom] :is(.panel,.card,.character-panel,.apply-card,.source-panel,.clip-photos,.idea-panel,#creation-options,#flowers-writer>summary,.flowers-writer-panel,.flowers-gpu-panel,.library-heading,.editor-history){background:linear-gradient(150deg,#ffffffd1 0%,#fff0f7b8 55%,#f3e9ffa6 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1.5px solid #ffa7c573;border-radius:18px;box-shadow:0 10px 30px #f96ba418,0 2px 8px #a97ae814,inset 0 1px 0 #fffd}
+:root[data-theme=blossom] .sidebar{background:transparent}
+:root[data-theme=blossom] .shell>main{background:#ffffffcc;border-radius:18px}
+:root[data-theme=blossom] dialog{background:#fffafc;border:1.5px solid #ffc9dc;border-radius:18px}
+:root[data-theme=blossom] dialog::backdrop{background:#6b2d4866;backdrop-filter:blur(5px)}
+
+/* Header, brand and nav pills */
+:root[data-theme=blossom] body>header.studio-header .brand{color:#6b2d48;font-weight:700}
+:root[data-theme=blossom] body>header.studio-header .brand::before{background:linear-gradient(135deg,#ff8bb4,#a97ae8)}
+:root[data-theme=blossom] body>header.studio-header .brand::after{content:'🎀';font-size:20px;line-height:1;animation:blossom-heartbeat 1.8s ease-in-out infinite}
+:root[data-theme=blossom] body>nav.studio-nav{padding:0 18px;gap:6px}
+:root[data-theme=blossom] body>nav.studio-nav a{margin:9px 2px;padding:9px 16px;border-radius:999px;color:#87516c;font-weight:700;background:transparent}
+:root[data-theme=blossom] body>nav.studio-nav a:hover{background:#ffe4ee;color:#e8508e}
+:root[data-theme=blossom] body>nav.studio-nav a[aria-current=page]{background:linear-gradient(135deg,#f96ba4,#a97ae8);color:#fff;font-weight:800}
+
+/* Buttons and controls */
+:root[data-theme=blossom] .primary{position:relative;overflow:hidden;background:linear-gradient(135deg,#f96ba4,#c09af6);border-color:transparent;color:#fff;border-radius:999px;font-weight:800;box-shadow:0 6px 18px #f96ba433}
+:root[data-theme=blossom] .primary:hover:not(:disabled){background:linear-gradient(135deg,#e8508e,#a97ae8)}
+:root[data-theme=blossom] .primary::after{content:'';position:absolute;top:0;left:0;width:45%;height:100%;background:linear-gradient(100deg,transparent 0%,rgba(255,255,255,.55) 50%,transparent 100%);transform:translateX(-160%) skewX(-18deg);animation:none;pointer-events:none}
+:root[data-theme=blossom] :where(input,textarea,select,button,.button):where(:not(.primary):not(.quiet):not(.icon-button)){border-radius:12px;background:#fffd}
+:root[data-theme=blossom] #project-search{border-radius:999px;border:1.5px solid #ffc9dcb3;background-color:#fffc}
+:root[data-theme=blossom] body button:hover:not(:disabled){border-color:#ff8bb4;background:#ffe4eeb3}
+:root[data-theme=blossom] input[type=range]{accent-color:#f96ba4}
+:root[data-theme=blossom] input[type=range]::-webkit-slider-runnable-track{background:#ffd3e4;border-color:#ffd3e4}
+:root[data-theme=blossom] input[type=range]::-webkit-slider-thumb{background:linear-gradient(135deg,#f96ba4,#a97ae8);border-color:#fff}
+:root[data-theme=blossom] progress{accent-color:#f96ba4}
+:root[data-theme=blossom] body a{color:#e8508e}
+
+/* Projects, scenes, rail */
+:root[data-theme=blossom] .project-row{border:1.5px solid #ffc9dcb3;border-radius:18px;background:#ffffffc9;box-shadow:0 4px 14px #f96ba40f}
+:root[data-theme=blossom] .project-row:has([aria-current=true]){background:#ffe4ee;border-color:#f96ba4;box-shadow:0 6px 16px #f96ba426}
+:root[data-theme=blossom] .sidebar .project-row:has([aria-current=true]) :is(button,strong,small){color:#6b2d48;background:transparent}
+:root[data-theme=blossom] .sidebar #projects .project-row>button.active{background:#ffe4ee;color:#6b2d48}
+:root[data-theme=blossom] .project-row:has([aria-current=true])>button:first-child::before{background:#e8508e!important}
+:root[data-theme=blossom] .sidebar .project-row>button:first-child::before{background:#f96ba4}
+:root[data-theme=blossom] .flowers-scenes{border-left-color:#f4b9d0}
+:root[data-theme=blossom] .flowers-scenes #scenes button{background:#fffc;border-color:#ffd3e4}
+:root[data-theme=blossom] .flowers-scenes #scenes button.active{background:#ffe4ee;border-color:#f96ba4}
+:root[data-theme=blossom] .flowers-rail-title{color:#6b2d48}
+:root[data-theme=blossom] #creation-options #scene-characters-choose,:root[data-theme=blossom] #creation-options .flowers-lora-menu>summary{background:#fff0f7;border-color:#ffd3e4}
+:root[data-theme=blossom] #idea{background:#fffd;border-color:#ffd3e4;border-radius:14px}
+:root[data-theme=blossom] .sidebar-foot{background:transparent}
+
+/* GPU meters in blossom/lavender */
+:root[data-theme=blossom] .gpu-vessel{border-color:#ffc9dc;background:#fff0f6;color:#6b2d48}
+:root[data-theme=blossom] .gpu-vessel i{background:linear-gradient(180deg,#ff8bb4,#f96ba4)}
+:root[data-theme=blossom] .gpu-vessel:nth-child(2) i{background:linear-gradient(180deg,#c09af6,#a97ae8)}
+:root[data-theme=blossom] .gpu-vessel :is(span,small){color:#6b2d48}
+
+/* Library and content pages */
+:root[data-theme=blossom] .lora-tile{background:#ffffffc9;border:1.5px solid #ffc9dcb3;border-radius:18px;box-shadow:0 6px 18px #f96ba41a}
+:root[data-theme=blossom] .lora-art{background:linear-gradient(135deg,#ffe4ee,#e6d4ff);color:#c93a76}
+:root[data-theme=blossom] .viewer{background:#fffdfd;border-color:#ffc9dc}
+:root[data-theme=blossom] .viewer video{background:#2a1626}
+:root[data-theme=blossom] .video-empty{background:radial-gradient(ellipse at center,#ffe9f3 0%,#fff5f9 70%)}
+:root[data-theme=blossom] .video-empty .frame-symbol{border-color:#ffc9dc;color:#e8508e}
+:root[data-theme=blossom] details>summary{color:#6b2d48}
+:root[data-theme=blossom] .steps button.active{color:#e8508e;font-weight:800}
+:root[data-theme=blossom] #studio-progress{border-radius:14px}
+
+/* Corner art becomes floating blossoms instead of the flowers PNG */
+:root[data-theme=blossom] .flowers-corner{position:relative;background:none}
+:root[data-theme=blossom] .flowers-corner::before{content:'🌸';position:absolute;left:20px;bottom:8px;font-size:52px;animation:blossom-floaty 5s ease-in-out infinite}
+:root[data-theme=blossom] .flowers-corner::after{content:'🌺';position:absolute;left:112px;bottom:16px;font-size:34px;animation:blossom-floaty 7.5s ease-in-out infinite}
+
+/* Dreamy backdrop built by blossom-design.js */
+:root[data-theme=blossom] .blossom-backdrop{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+:root[data-theme=blossom] .blossom-cloud{position:absolute;border-radius:50%;filter:blur(70px)}
+:root[data-theme=blossom] .blossom-sparkle{position:absolute;color:#ffa7c5;line-height:1;animation:blossom-twinkle 2.4s ease-in-out var(--delay,0s) infinite}
+:root[data-theme=blossom] .blossom-petal{position:absolute;top:-8vh;line-height:1;user-select:none;opacity:0;animation:blossom-petal-fall var(--dur,16s) linear var(--delay,0s) infinite}
+:root[data-theme=blossom] .blossom-bursts{position:fixed;inset:0;z-index:999;pointer-events:none;overflow:hidden}
+:root[data-theme=blossom] .blossom-heart{position:absolute;pointer-events:none;line-height:1;animation:blossom-heart-rise 1.6s ease-out forwards}
+
+/* Keyframes from the approved reference */
+@keyframes blossom-petal-fall{
+ 0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}
+ 8%{opacity:var(--petal-opacity,.7)}
+ 50%{transform:translate3d(var(--petal-sway,30px),52vh,0) rotate(calc(var(--petal-spin,180deg)/2))}
+ 92%{opacity:var(--petal-opacity,.7)}
+ 100%{transform:translate3d(calc(var(--petal-sway,30px)*-.6),108vh,0) rotate(var(--petal-spin,180deg));opacity:0}
+}
+@keyframes blossom-twinkle{0%,100%{opacity:.25;transform:scale(.75) rotate(0deg)}50%{opacity:1;transform:scale(1.15) rotate(20deg)}}
+@keyframes blossom-floaty{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+@keyframes blossom-heartbeat{0%,100%{transform:scale(1)}14%{transform:scale(1.14)}28%{transform:scale(1)}42%{transform:scale(1.14)}70%{transform:scale(1)}}
+@keyframes blossom-shine{0%{transform:translateX(-160%) skewX(-18deg)}55%,100%{transform:translateX(320%) skewX(-18deg)}}
+@keyframes blossom-heart-rise{0%{transform:translate(0,0) scale(.6);opacity:1}100%{transform:translate(var(--dx,0),var(--dy,-90px)) scale(1.15);opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ :root[data-theme=blossom] :is(.blossom-petal,.blossom-sparkle,.blossom-heart,.primary::after,body>header.studio-header .brand::after,.flowers-corner::before,.flowers-corner::after){animation:none}
+ :root[data-theme=blossom] .blossom-petal{display:none}
+}
+
+/* Reference polish stays scoped to this theme; shared geometry stays intact. */
+:root[data-theme=blossom]{--muted:#86516c;--accent:#bb3979}
+:root[data-theme=blossom] body{font-family:Nunito,"Segoe UI",sans-serif}
+:root[data-theme=blossom] body>header.studio-header .brand{font-size:23px;letter-spacing:-.7px;gap:9px}
+:root[data-theme=blossom] body>header.studio-header .brand::after{font-size:16px}
+:root[data-theme=blossom] body>header.studio-header :is(#output-folder-open,#studio-settings-open){border-radius:16px;font-family:Nunito,"Segoe UI",sans-serif;font-weight:800}
+:root[data-theme=blossom] body>header.studio-header #studio-settings-open{background:#e4f8f0!important;border-color:#8cddbf!important;color:#176b53!important}
+:root[data-theme=blossom] #flowers-writer>summary{border-radius:999px;font-family:Nunito,"Segoe UI",sans-serif;font-weight:700}
+:root[data-theme=blossom] body>nav.studio-nav{overflow-y:hidden;align-items:center}
+:root[data-theme=blossom] body>nav.studio-nav a{height:38px;min-height:38px;margin:0 2px;border:0;gap:8px;font-weight:700;font-family:Nunito,"Segoe UI",sans-serif}
+:root[data-theme=blossom] body>nav.studio-nav a[aria-current=page]{font-weight:700;background:linear-gradient(135deg,#bd3c7b,#8755b8)}
+:root[data-theme=blossom] body>nav.studio-nav a::before{content:'';width:16px;height:16px;flex:0 0 16px;background:currentColor;mask:var(--nav-icon) center/contain no-repeat}
+:root[data-theme=blossom] body>nav.studio-nav a[href="/"]{--nav-icon:url('/flower-icon-movie.svg')}
+:root[data-theme=blossom] body>nav.studio-nav a[href="/clip-editor.html"]{--nav-icon:url('/flower-icon-sparkles.svg')}
+:root[data-theme=blossom] body>nav.studio-nav a[href="/audio.html"]{--nav-icon:url('/flower-icon-music.svg')}
+:root[data-theme=blossom] body>nav.studio-nav a[href="/characters.html"]{--nav-icon:url('/flower-icon-user.svg')}
+:root[data-theme=blossom] body>nav.studio-nav a[href="/loras.html"]{--nav-icon:url('/flower-icon-palette.svg')}
+:root[data-theme=blossom] .sidebar{margin:18px 8px 18px 18px;padding:18px 16px 0;border:1px solid #ffc9dc;border-radius:26px;background:linear-gradient(155deg,#fffafddd,#fff0f9bb,#f2eaffbb);box-shadow:0 8px 24px #bc47801a;height:calc(100vh - 174px);max-height:calc(100vh - 174px)}
+:root[data-theme=blossom] .sidebar>.section-heading{font-size:14px;letter-spacing:2px;color:#6b2d48}
+:root[data-theme=blossom] #new-project{border:0;border-radius:50%;background:linear-gradient(135deg,#bd3c7b,#8755b8);color:white;width:36px;height:36px}
+:root[data-theme=blossom] .sidebar #projects{flex:0 1 auto;min-height:80px}
+:root[data-theme=blossom] .project-row:has([aria-current=true]){background:linear-gradient(135deg,#bd3c7b,#8755b8);border-color:transparent}
+:root[data-theme=blossom] .sidebar #projects .project-row>button.active,:root[data-theme=blossom] .sidebar .project-row:has([aria-current=true]) :is(button,strong,small){background:transparent;color:white}
+:root[data-theme=blossom] .sidebar .project-row:has([aria-current=true])>button:first-child::before{background:white!important}
+:root[data-theme=blossom] .sidebar .project-row .nav-copy strong{font-size:14px}
+:root[data-theme=blossom] .sidebar .project-row>button:first-child{min-height:64px;padding:12px 28px 12px 12px;gap:9px}
+:root[data-theme=blossom] .flowers-scenes{border-left:0;border-top:1px dashed #edbad1;margin:8px 0;padding:14px 0 0}
+:root[data-theme=blossom] .flowers-corner{margin-top:auto;flex-basis:100px;height:100px}
+:root[data-theme=blossom] .shell>main{background:transparent}
+:root[data-theme=blossom] .idea-panel{border-radius:26px}
+:root[data-theme=blossom] #idea{border-radius:22px}
+:root[data-theme=blossom] .steps{border:0;gap:8px}
+:root[data-theme=blossom] .steps button{border-radius:999px;padding:8px 12px;margin-right:0;font-weight:700}
+:root[data-theme=blossom] .steps button.active{background:linear-gradient(135deg,#bd3c7b,#8755b8);color:white}
+:root[data-theme=blossom] #creation-options{border-radius:26px}
+:root[data-theme=blossom] #creation-options .face-option{background:#fffafc;border-radius:14px;padding:10px 6px}
+:root[data-theme=blossom] body .primary,:root[data-theme=blossom] body .primary:hover:not(:disabled){background:linear-gradient(135deg,#bd3c7b,#8755b8);color:#fff}
+:root[data-theme=blossom] ::placeholder{color:#86516c;opacity:1}
+@media(max-width:900px){:root[data-theme=blossom] .sidebar{margin:12px;height:auto;max-height:none}}
+@media(max-width:480px){:root[data-theme=blossom] body>header.studio-header .brand{font-size:14px;gap:5px}:root[data-theme=blossom] body>header.studio-header .brand::after{display:none}:root[data-theme=blossom] body>nav.studio-nav a{font-size:12px;padding:8px}:root[data-theme=blossom] body>nav.studio-nav a::before{width:14px;height:14px;flex-basis:14px}}
+
+@media(min-width:1100px){
+ :root[data-theme=blossom] body>header.studio-header{height:72px;min-height:72px;padding-top:12px;padding-bottom:12px}
+ :root[data-theme=blossom] .studio-page-actions{position:absolute;top:24px;right:270px;margin:0;max-width:160px}
+ :root[data-theme=blossom] .steps{padding-right:140px}
+}
+
+@media(min-width:1100px){
+ :root[data-theme=blossom] .shell{grid-template-columns:var(--sidebar-width,310px) minmax(0,1fr)}
+ :root[data-theme=blossom] .sidebar{height:calc(100vh - 164px);max-height:calc(100vh - 164px)}
+ :root[data-theme=blossom] .flowers-corner{flex-basis:60px;height:60px}
+}
+
+/* Little moments of delight: decoration moves, form geometry never does. */
+@media(prefers-reduced-motion:no-preference){
+ :root[data-theme=blossom] .blossom-cloud{animation:blossom-cloud-drift 24s ease-in-out infinite alternate}
+ :root[data-theme=blossom] .blossom-cloud:nth-child(even){animation-duration:31s;animation-direction:alternate-reverse}
+
+ :root[data-theme=blossom] :is(#new-project,button.primary){transition:scale .18s ease,box-shadow .25s ease}
+ :root[data-theme=blossom] :is(#new-project,button.primary):active:not(:disabled){scale:.97}
+ :root[data-theme=blossom] body>nav.studio-nav a:is(:hover,:focus-visible)::before,
+ :root[data-theme=blossom] #scene-characters-choose:is(:hover,:focus-visible)::before,
+ :root[data-theme=blossom] .flowers-lora-menu>summary:is(:hover,:focus-visible)::before{animation:blossom-hello .65s ease-in-out}
+ :root[data-theme=blossom] #new-project:is(:hover,:focus-visible){animation:blossom-hello .65s ease-in-out}
+ :root[data-theme=blossom] button.primary:is(:hover,:focus-visible)::before{animation:blossom-star-turn .7s ease-in-out}
+ :root[data-theme=blossom] .project-row{transition:box-shadow .25s ease,border-color .25s ease}
+ :root[data-theme=blossom] .project-row:hover{box-shadow:0 5px 20px #d36da233,0 0 0 2px #ffd9e866}
+}
+@keyframes blossom-cloud-drift{from{transform:translate3d(-12px,8px,0) scale(.97)}to{transform:translate3d(22px,-18px,0) scale(1.04)}}
+@keyframes blossom-soft-glow{0%,100%{box-shadow:0 5px 16px #bb39792b,0 0 0 0 #f5a6ce00}50%{box-shadow:0 7px 23px #bb397940,0 0 0 5px #f5a6ce20}}
+@keyframes blossom-hello{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-12deg)}55%{transform:rotate(10deg)}80%{transform:rotate(-4deg)}}
+@keyframes blossom-star-turn{0%,100%{transform:rotate(0deg) scale(1)}50%{transform:rotate(25deg) scale(1.15)}}
+@media(prefers-reduced-motion:reduce){
+ :root[data-theme=blossom] .blossom-bursts{display:none}
+}

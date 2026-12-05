@@ -1,0 +1,17 @@
+MiniMax Studio Lite 1.164 · Powered by MiniMax H3 · NVIDIA RTX Video SDK
+Независимый проект. Условия ниже относятся к указанным компонентам. Код авторов Studio доступен по GNU AGPL версии 3. Вы можете получить его отдельно без установки сторонних компонентов.
+
+Получая доступ к H3, вы обязуетесь перед распространителем Studio соблюдать полное соглашение MiniMax H3, включая раздел V и приложение A. Это касается скачанных и ранее установленных моделей, производных и результатов. Обычная лицензия исключает ЕС, Великобританию, Республику Корея и США. При отсутствии применимого разрешения не получайте доступ к H3. Соблюдайте права людей, ограничения на использование результатов и предусмотренные меры защиты. Предоставляйте доступ другим только на условиях соглашения.
+Для компонентов RTX Video вы обязуетесь перед распространителем соблюдать приложенную лицензию NVIDIA вместе с дополнением. Используйте их в составе приложения в разрешённых пределах. Сохраняйте уведомления и права NVIDIA. Соблюдайте ограничения на передачу, отдельную раздачу, изменение, обратную разработку и обход защит. Для принятия от лица организации нужны полномочия, для несовершеннолетних действует правило согласия законного представителя.
+Полные оригиналы MiniMax-H3-Community-LICENSE.txt и NVIDIA_RTX_Video_SDK_License.pdf включены в эти условия и имеют приоритет перед кратким описанием. Они открываются из установщика и сохраняются в Studio-Licenses. У прочих компонентов свои лицензии. Ограничения SDK и модели не меняют права на код Studio по AGPL.
+
+By accessing H3 you agree with the Studio distributor to comply with the full MiniMax H3 agreement, including Section V and Exhibit A, for downloaded or existing models, derivatives and outputs. The community license excludes the EU, UK, Republic of Korea and US. Access H3 only with applicable authorization. Respect third-party rights, safeguards and downstream obligations.
+For the RTX Video components you agree with the distributor to comply with the included NVIDIA SDK license and supplement in full. Use the components within the application as permitted. Respect notices, intellectual property, transfer, reverse engineering and technical restrictions. Ensure authority to act for an organization and any required guardian consent. Both original agreements are incorporated here and control over this summary. They do not limit the AGPL rights in Studio code.
+
+Сообщения о нарушениях / Report misuse: https://github.com/Dr-Beck/minimax-studio-lite/issues/new
+Укажите версию и суть проблемы. Не публикуйте личные данные, ключи и чужие материалы.
+Describe the issue and version. Keep personal information, credentials and private media out of public reports.
+
+
+Модуль RTX Video скачивается непосредственно из выпуска Enhancer v7.0 на устройстве пользователя. В установочных частях этого модуля нет. Отдельные условия H3 и RTX относятся к соответствующим компонентам.
+The wizard retrieves the RTX Video module directly from Enhancer v7.0 on the recipient’s device. The installation parts omit the module. H3 and RTX terms apply to their respective components.
