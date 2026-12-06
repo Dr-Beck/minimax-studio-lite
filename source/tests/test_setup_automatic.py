@@ -113,6 +113,14 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(setup.status()['video']['status'],'waiting')
         self.assertEqual([m.starts for m in (self.runtime,self.maxine,self.models,self.writer)], [1,1,0,0])
 
+    def test_patched_original_lite_has_no_installer_flag(self):
+        setup = self.guided()
+        with patch('studio.setup_automatic.metadata', return_value=('1.165',dict(edition='lite'))):
+            setup.prepare_on_open()
+            self.assertEqual(self.wait()['status'], 'completed')
+            setup.tasks['discovery'].join(2)
+        self.assertEqual([m.starts for m in (self.runtime,self.maxine,self.models,self.writer)], [1,1,0,0])
+
     def test_video_can_finish_while_components_install(self):
         setup = self.guided()
         started = threading.Event()

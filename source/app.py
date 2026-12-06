@@ -73,7 +73,7 @@ def main():
             try:
                 from studio.storage import read_json
                 build = read_json(ROOT / 'BUILD.json', {})
-                if build.get('guided_setup') and build.get('edition') == 'lite':
+                if build.get('edition') == 'lite':
                     with server.setup_admission_lock:
                         server.automatic_setup.prepare_on_open()
                     # The successful setup worker also handles Resume after a pause.

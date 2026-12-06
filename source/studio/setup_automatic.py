@@ -392,7 +392,7 @@ class AutomaticSetup(_PackageInstaller):
     def prepare_on_open(self):
         root = self.service.store.root
         _, build = metadata(root)
-        if (build.get('edition') != 'lite' or not build.get('guided_setup') or not accepted(root)
+        if (build.get('edition') != 'lite' or not accepted(root)
                 or getattr(self.service, 'agent_mode', False)
                 or any(j.get('status') in ('queued','running','cancelling') for j in self.service.jobs.values())):
             return self.status()
@@ -647,5 +647,3 @@ class AutomaticSetup(_PackageInstaller):
         finally:
             with self.lock:
                 self.connecting = False
-
-

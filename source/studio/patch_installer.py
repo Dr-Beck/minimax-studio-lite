@@ -263,6 +263,8 @@ def apply_cumulative(package, root, patch, *, on_backup=None):
     edition = build.get('edition')
     if edition not in ('full', 'lite'):
         raise ValueError('Не удалось определить тип сборки Full/Lite.')
+    if edition not in patch.get('editions', ['lite', 'full']):
+        raise ValueError('Обновление предназначено для другой редакции Studio.')
     rows = [row for row in all_rows if edition in row.get('editions', ['full', 'lite'])]
     old = {r['path']: r for r in manifest['files']}
     work = []
