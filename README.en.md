@@ -1,18 +1,16 @@
 <div align="center">
 
-# MiniMax Studio Lite
+<a name="start"></a>
 
-Independent community software for MiniMax H3. Unaffiliated with MiniMax or NVIDIA.
+# MiniMax Studio Lite
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Long-form video with continuation · Description-based editing · Speech and sound · Kimodo · OpenClaw and MCP
+Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · Version 1.164
+**[Download for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
-[Русская версия](README.md)
-
-**[Download Studio 1.164](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)** · [Getting started](docs/GUIDE.en.md) · [MCP and API control](docs/AGENTS.en.md) · [Help](TESTING.en.md)
+[Video editor](#editor) · [Long films](#long-video) · [Models](#models) · [Features](#features) · [OpenClaw and MCP](#agents) · [Guide](docs/GUIDE.en.md) · [Help](TESTING.en.md)
 
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
 
@@ -28,16 +26,13 @@ Powered by MiniMax H3 · [H3](MiniMax-H3-Community-LICENSE.txt) · [NVIDIA RTX V
 
 Setup asks you to read and accept the terms. If running from source or without the installer, open H3 terms in Studio. Acceptance stays local. Share the clean installer so each recipient can review the terms independently.
 
-
 **Interface language** is selected from Windows. Change it in the setup wizard or under **Settings → Appearance → Language**. Save any edits before reloading. Your prompts, dialogue and projects stay in their original language.
 
 You can enter an idea in English. In 1.164 the writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
 
 **MiniMax Studio** turns an idea, a photograph or a short clip into a film with sound. Work by hand, let Studio handle the process from script to assembly, or ask your AI agent to make the film. Video generation runs locally on an NVIDIA RTX GPU.
 
-[AI video editor](#editor) · [Long films](#long-video) · [OpenClaw and MCP](#agents) · [Models](#models) · [Installation](#installation) · [Features](#features) · [Guide](docs/GUIDE.en.md)
-
-<a id="editor"></a>
+<a name="editor"></a>
 
 ## AI video editor · change any moment in a finished video
 
@@ -71,7 +66,9 @@ Imagine you have filmed a mountain trip. You like the video, but want to change 
 
 [Step-by-step editor guide: regions, audio and versions](docs/GUIDE.en.md#editor)
 
-<a id="long-video"></a>
+[↑ Back to top](#start)
+
+<a name="long-video"></a>
 
 ## “Infinite video” with continuation
 
@@ -93,7 +90,9 @@ You can plan up to **14 minutes** in one run. After that, use **«Продолж
 
 [How to make a long film, review it and fix an individual take](docs/GUIDE.en.md#long-video)
 
-<a id="agents"></a>
+[↑ Back to top](#start)
+
+<a name="agents"></a>
 
 ## OpenClaw and the built-in MCP server
 
@@ -107,19 +106,30 @@ The writer prepares text for generation. Autonomous review and retakes require a
 
 [Connecting, commands, reviewing takes and managing jobs](docs/AGENTS.en.md)
 
-<a id="installation"></a>
+[↑ Back to top](#start)
+
+<a name="installation"></a>
 
 ## Installation
 
-Download **MiniMax-Studio-Setup.exe**. Run it, review the terms and choose the destination. It downloads and verifies three release parts (5.26 GB). For offline installation place the three parts beside the EXE.
+Windows x64 · NVIDIA RTX · About 120 GB free with models
+
+First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt).
+
+1. Download and run **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)**.
+2. Review the terms and choose a folder. Setup downloads and verifies three parts (5.26 GB).
+3. Open the new `MiniMax Studio` folder and run **`MiniMax Studio.exe`**.
+4. In the wizard, choose **Install recommended INT8**. Studio downloads and connects the models and components automatically (about 64 GB more on a fresh installation).
+
+**[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
+
+If you already have the three release parts, place them beside the installer. Setup extracts them automatically.
+
+The recommended setup includes both INT8 models, the text encoder, VAEs and both Turbo LoRAs. Realism People is available in the library and can be enabled when needed.
 
 **Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
 
-In Studio choose **Install recommended INT8** for everyday use. One click installs the required components, both INT8 video models, the text encoder, VAEs and Turbo LoRAs. Studio connects the models automatically. Realism People is added to the library and applied only when selected. Allow about 64 GB for a fresh download.
-
 **Install all, including INT4** (about 119.5 GB from scratch) adds FP16 video VAE, an alternative text encoder, Maxine and two INT4 video models. **Use INT4 video only for very simple clips. Quality can be noticeably lower.** The recommended NVFP4 text encoder works with INT8 video. For an optional local writer, install Qwen 3.5 9B and its vision encoder on the Writer step. Existing writer selections are preserved.
-
-Before downloading, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt), including territorial restrictions.
 
 | If you are… | What to do |
 | --- | --- |
@@ -131,7 +141,9 @@ After installation, Studio checks for new releases. The header shows download pe
 
 The **Source code** and **Code → Download ZIP** links contain this repository's contents. The application is under **Releases → Assets**.
 
-<a id="models"></a>
+[↑ Back to top](#start)
+
+<a name="models"></a>
 
 ## Which models should I choose?
 
@@ -150,6 +162,10 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 [Exact filenames, sizes, vision encoders, Heretic variants and test results](docs/GUIDE.en.md#models)
 
+[↑ Back to top](#start)
+
+<a name="first-video"></a>
+
 ## Your first video
 
 1. Open **MiniMax Studio.exe**. The wizard offers to connect models. For a first installation, the recommended **INT8** set is a good starting point.
@@ -160,7 +176,9 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 4. Start video creation. You can compare takes within the scene. The complete assembled video opens on **«Фильм»** (Film).
 
-<a id="features"></a>
+[↑ Back to top](#start)
+
+<a name="features"></a>
 
 ## Features
 
@@ -180,12 +198,20 @@ On **«Аудио»** (Audio), enter a phrase or describe an effect, such as foo
 
 ![Creating speech and sound effects in Studio's light theme](docs/images/audio-en.png)
 
+[↑ Back to top](#start)
+
+<a name="writer"></a>
+
 ## Writer and memory
 
 - **Built-in GGUF model.** In **«Авто»** (Auto) mode, Studio first tries CUDA with MTP patches and falls back to official llama.cpp if startup fails. Supported Bonsai weights use PrismML. If a recognized model lacks its vision encoder, Studio offers to download it.
 - **Your own server.** Start LM Studio, vLLM or a compatible server with an image-capable model and click **«Поиск серверов»** (Find servers).
 - **Cloud API.** For frame analysis, check the recipient and permission to send images. Text requests are available without that permission.
 - **Low VRAM.** The built-in writer offers a four-bit KV cache; the default is eight-bit. This is separate from H3 video model quantization.
+
+[↑ Back to top](#start)
+
+<a name="connect"></a>
 
 ## Connect an agent
 
@@ -204,3 +230,4 @@ The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring 
 ---
 
 Powered by MiniMax H3 · [Model license](MiniMax-H3-Community-LICENSE.txt) · [NOTICE](NOTICE) · [Report an issue](https://github.com/Dr-Beck/minimax-studio-lite/issues/new)
+[↑ Back to top](#start)
