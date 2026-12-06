@@ -6,9 +6,11 @@
 
 **Меняйте отснятое видео словами. Создавайте целые фильмы на своей видеокарте.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · MiniMax H3 · v1.164
 
-**[Скачать для Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** · **[Установка](#installation)** · [Первый ролик](#first-video) · [English](README.en.md)
+**Скачивание временно приостановлено.** Мы проверяем срабатывание Malwarebytes и исправляем зависание установщика. Если вы уже скачали EXE версии 1.164, пока не запускайте его. Не отключайте защиту Windows. Здесь появится ссылка на проверенную сборку.
+
+**[Установка](#installation)** · [Первый ролик](#first-video) · [English](README.en.md)
 
 [Видеоредактор](#editor) · [Длинные фильмы](#long-video) · [Модели](#models) · [Возможности](#features) · [OpenClaw и MCP](#agents) · [Руководство](docs/GUIDE.md) · [Помощь](TESTING.md)
 
@@ -116,7 +118,11 @@ Windows x64 · NVIDIA RTX · Около 120 ГБ свободного места
 
 Для первой настройки нужен интернет. Перед установкой проверьте [требования](docs/GUIDE.md#что-потребуется) и [условия MiniMax H3](MiniMax-H3-Community-LICENSE.txt).
 
-1. Скачайте и запустите **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)**.
+**Скачивание временно приостановлено.** Мы проверяем срабатывание Malwarebytes и исправляем зависание установщика. Если вы уже скачали EXE версии 1.164, пока не запускайте его. Не отключайте защиту Windows. Здесь появится ссылка на проверенную сборку.
+
+После возобновления скачивания
+
+1. Скачайте и запустите новый установщик.
 2. Прочитайте условия и выберите папку. Установщик сам скачает и проверит три части программы (5,26 ГБ).
 3. Откройте созданную папку `MiniMax Studio` и запустите **`MiniMax Studio.exe`**.
 4. В мастере нажмите **«Установить рекомендуемый INT8»**. Studio сама скачает и подключит модели и компоненты (ещё около 64 ГБ с нуля).
@@ -133,7 +139,7 @@ Windows x64 · NVIDIA RTX · Около 120 ГБ свободного места
 
 | Если вы… | Что сделать |
 | --- | --- |
-| Первая установка | [Скачать установщик](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
+| Первая установка | Скачивание приостановлено |
 | Следующие обновления | Патчи будут появляться отдельно в [выпусках Studio](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Уже скачивали модели для ComfyUI | В мастере выберите папку ComfyUI, Portable или моделей. Проверьте найденные файлы и подключите папку. Studio покажет, чего не хватает. |
 
