@@ -6,15 +6,15 @@
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.168](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.169](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 ## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-**Installer 1.168.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+**Installer 1.169.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
-**Already installed Studio?** Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
+**Already installed Studio?** On eligible systems, Studio can recover from a CUDA 13 startup failure by installing CUDA 12.8. Allow about 12 GB for this step. Existing model files are reused. Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
 
 **If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
 
@@ -132,7 +132,7 @@ First setup requires internet access. Before installing, check the [requirements
 
    **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
 
-2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies three parts (5.26 GB). You can minimize the window.
+2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies the selected package. You can minimize the window.
 3. Select **Launch Studio**. For later launches, open `MiniMax Studio.exe` in the installed folder.
 4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
    - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
@@ -142,7 +142,7 @@ First setup requires internet access. Before installing, check the [requirements
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
 
-If you already have the three release parts, place them beside the installer. Setup extracts them automatically.
+If you already have all parts of the selected package, place them beside the installer. Setup extracts them automatically.
 
 **The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
 

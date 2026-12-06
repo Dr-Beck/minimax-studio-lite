@@ -11,14 +11,14 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.168.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.169.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
 
 ## Installation
 
-Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. First launch requires internet access for missing components and models.
+Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all parts of the matching package from this release beside the EXE. First launch requires internet access for missing components and models.
 
 Setup shows the transfer rate and amount received. An estimated time appears when the speed settles. You can browse tips, copy example prompts or minimize the window.
 
@@ -26,7 +26,7 @@ Setup shows the transfer rate and amount received. An estimated time appears whe
 
 Setup keeps a local bookmark for this release under `%LOCALAPPDATA%\MiniMaxStudio\Setup`. Leave the `.minimax-download-…` directory in the selected folder until installation finishes. **Resume setup** keeps your progress. You can choose another drive or select **Start over** to discard this installation's cached downloads after confirmation. Select **Launch Studio** after extraction.
 
-If one connection slows down, setup can reconnect that block and keep its received bytes. When network adapters change, setup reopens connections. With Wi-Fi and Ethernet available, it can try the cable and return to Wi-Fi if throughput drops. Windows routing, proxies and VPN rules still apply. Servers without byte ranges use a single connection and may require restarting a part. This applies to the three Lite files. The model wizard runs separately.
+If one connection slows down, setup can reconnect that block and keep its received bytes. When network adapters change, setup reopens connections. With Wi-Fi and Ethernet available, it can try the cable and return to Wi-Fi if throughput drops. Windows routing, proxies and VPN rules still apply. Servers without byte ranges use a single connection and may require restarting a part. This applies to the Lite setup files. The model wizard runs separately.
 
 ### Windows SmartScreen
 
@@ -55,7 +55,7 @@ If the release is active, you trust it and Windows only reports an unrecognized 
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-**Already installed Studio?** Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
+**Already installed Studio?** On eligible systems, Studio can recover from a CUDA 13 startup failure by installing CUDA 12.8. Allow about 12 GB for this step. Existing model files are reused. Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
 
 **If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
 
