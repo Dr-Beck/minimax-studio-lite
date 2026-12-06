@@ -84,6 +84,10 @@ class Diagnosis(unittest.TestCase):
                 sys.modules.pop('torch',None)
                 previous = list(sys.meta_path)
                 cuda.watch_torch([])
+                # cuda_malloc reads the package location before choosing the
+                # allocator. Finding the spec must not consume the observer.
+                self.assertEqual(Path(importlib.util.find_spec('torch').origin),root/'torch.py')
+                probe.assert_not_called()
                 self.assertNotIn('torch',sys.modules)
                 os.environ['PYTORCH_ALLOC_CONF']='backend:cudaMallocAsync'
                 torch = importlib.import_module('torch')
@@ -202,6 +206,7 @@ class Attention(unittest.TestCase):
             sys.modules.pop('sageattention',None)
             sys.modules['torch']=NS(version=NS(cuda=None))
             cuda.watch_torch([])
+            self.assertIsNotNone(importlib.util.find_spec('sageattention'))
             self.assertNotIn('sageattention',sys.modules)
             sage=importlib.import_module('sageattention')
             self.assertEqual(sage.sageattn(tensor_layout='NHD'),dict(pv_accum_dtype='fp32',tensor_layout='NHD'))

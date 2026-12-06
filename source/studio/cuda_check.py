@@ -217,7 +217,6 @@ def _on_import(name, callback):
         def find_spec(self, fullname, path=None, target=None):
             if fullname != name:
                 return None
-            sys.meta_path.remove(self)
             spec = PathFinder.find_spec(fullname, path, target)
             if spec and isinstance(spec.loader, SourceFileLoader):
                 self.original = spec.loader
@@ -228,6 +227,9 @@ def _on_import(name, callback):
             return self.original.create_module(spec)
 
         def exec_module(self, module):
+            # Comfy's cuda_malloc probes find_spec("torch") to choose the
+            # allocator. Only the subsequent real import consumes this hook.
+            sys.meta_path.remove(self)
             module.__loader__ = module.__spec__.loader = self.original
             self.original.exec_module(module)
             callback(module)
