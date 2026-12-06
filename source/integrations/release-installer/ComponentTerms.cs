@@ -241,6 +241,7 @@ internal sealed class SetupWindow : SetupPage {
     public event Action BrowseRequested, InstallRequested, CancelRequested, LaunchRequested;
     public Func<string,long> SavedBytes;
     public Func<string,string> FindInstalled;
+    public Func<string,Installer.ExistingAction> InstalledAction;
     public void SetDestination(string folder) { path.Text=folder; FitPath(); }
     public bool FreshStart { get; private set; }
     readonly Button restart;
@@ -250,7 +251,7 @@ internal sealed class SetupWindow : SetupPage {
     readonly TextBox parent, path, details;
     readonly Panel picker, meter;
     readonly CandyMeter bar;
-    readonly LinkLabel openFolder;
+    readonly Button openFolder;
     readonly Label space;
     readonly Timer spaceDelay=new Timer { Interval=280 };
     readonly Timer rotate=new Timer { Interval=10500 };
@@ -362,12 +363,15 @@ internal sealed class SetupWindow : SetupPage {
         space=Paragraph("",9);
         space.ForeColor=Muted;
         spaceDelay.Tick+=delegate { spaceDelay.Stop(); ReadSpace(pathVersion,path.Text); };
-        openFolder=new LinkLabel { Text=T("Открыть папку","Open folder"), AutoSize=true, LinkColor=Green, ActiveLinkColor=Ink };
-        openFolder.LinkClicked+=delegate {
+        openFolder=MakeButton("openFolder",T("Открыть папку","Open folder"),false);
+        openFolder.Width=Px(176);
+        openFolder.Click+=delegate {
             try { Process.Start(new ProcessStartInfo(path.Text){UseShellExecute=true}); }
             catch(Exception ex) { MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
         };
         Row(openFolder,12);
+        openFolder.Dock=DockStyle.None;
+        openFolder.Anchor=AnchorStyles.Top | AnchorStyles.Left;
         restart=MakeButton("restart",T("Начать заново…","Start over…"),false);
         restart.Width=Px(155);
         restart.Visible=false;
@@ -499,6 +503,7 @@ internal sealed class SetupWindow : SetupPage {
                     "{0:N1} GB free. Allow about 110 GB for setup."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
                 string installed=FindInstalled==null ? null : FindInstalled(Path.GetDirectoryName(target));
+                var action=installed!=null && InstalledAction!=null ? InstalledAction(installed) : Installer.ExistingAction.Update;
                 long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
                 if(exists) msg=T("Эта папка уже существует. Выберите другое место, чтобы сохранить прежнюю установку.",
                                 "This folder already exists. Choose a different location to keep the existing installation.");
@@ -515,6 +520,15 @@ internal sealed class SetupWindow : SetupPage {
                         space.Text=T("Модели, проекты и настройки сохранятся. Повторно скачивать Studio не нужно.",
                                      "Models, projects and settings are kept. No need to download Studio again.");
                         space.ForeColor=Green;
+                        if(action!=Installer.ExistingAction.Update) {
+                            bool shortcuts=action==Installer.ExistingAction.Shortcuts;
+                            Primary.Width=Px(218);
+                            Primary.Text=shortcuts ? T("Восстановить ярлыки","Restore shortcuts") : T("Продолжить","Continue");
+                            hint.Text=shortcuts
+                                ? T("Можно вернуть ярлыки на рабочий стол и в меню «Пуск».","Restore shortcuts on the desktop and in the Start menu.")
+                                : T("Откройте Studio, чтобы получить обновления автоматически.","Open Studio to receive updates automatically.");
+                            space.Text=T("Файлы программы останутся на месте.","Your installation will stay in place.");
+                        }
                         return;
                     }
                     space.Text=msg;
@@ -571,6 +585,8 @@ internal sealed class SetupWindow : SetupPage {
         hint.Visible=explanation.Length!=0 && value!=ScreenState.Installing;
         picker.Visible=folder;
         openFolder.Visible=done;
+        space.Visible=folder;
+        if(done) FitPath();
         operation.Visible=metrics.Visible=false;
         meter.Visible=active;
         details.Parent.Visible=value==ScreenState.Error;

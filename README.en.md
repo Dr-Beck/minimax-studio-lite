@@ -6,13 +6,13 @@
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.166](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 ## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-**Installer 1.164.5.** Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+**Installer 1.166.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
 **Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.166 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
 
@@ -38,7 +38,7 @@ Setup asks you to read and accept the terms. If running from source or without t
 
 **Interface language** is selected from Windows. Change it in the setup wizard or under **Settings → Appearance → Language**. Save any edits before reloading. Your prompts, dialogue and projects stay in their original language.
 
-You can enter an idea in English. In 1.164 the writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
+You can enter an idea in English. The writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
 
 **MiniMax Studio** turns an idea, a photograph or a short clip into a film with sound. Work by hand, let Studio handle the process from script to assembly, or ask your AI agent to make the film. Video generation runs locally on an NVIDIA RTX GPU.
 

@@ -4,14 +4,14 @@
 
 MiniMax Studio creates video and sound on your computer with MiniMax H3. You can prepare a script, add references, generate several variants and assemble scenes into a film. This guide covers installation and the main workflows. Studio 1.164 supports English and Russian. Setup follows the Windows display language and defaults to English outside Russian Windows. You can override it in the first-run wizard or under **Settings → Appearance → Language**. Save your edits, then use the switch button to reload. Some technical diagnostics retain their source language. The Russian labels in this guide also help users of older builds.
 
-You can enter an idea in English. In 1.164 the writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
+You can enter an idea in English. The writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
 
 <a id="requirements"></a>
 
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.164.5.** Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.166.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.

@@ -26,6 +26,76 @@ internal static partial class Installer {
         using (var input = SafeCacheFile(path, FileAccess.Read, FileMode.Open)) return HashChecked(input);
     }
 
+    // Only the original 1.164 files are eligible for the bundled overlay.
+    // Newer installations receive patches in Studio, never from an older EXE.
+    internal enum ExistingAction { Update, Shortcuts, Open }
+    static ExistingAction CheckInstalled(string root) {
+        var json = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength=4*1024*1024 };
+        var build = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(root,"BUILD.json")));
+        object edition, version;
+        Version current, fileVersion;
+        if (!build.TryGetValue("edition",out edition) || (edition as string)!="lite" ||
+            !build.TryGetValue("version",out version) || !Version.TryParse(version as string,out current) ||
+            !Version.TryParse(File.ReadAllText(Path.Combine(root,"VERSION")).Trim(),out fileVersion))
+            throw new IOException(LabelFor("Выберите папку установленной MiniMax Studio Lite.",
+                "Choose the folder containing your installed MiniMax Studio Lite."));
+        if (current == new Version(1,164) && fileVersion <= new Version(1,166)) return ExistingAction.Update;
+        if (current == new Version(1,166) && fileVersion == current) return ExistingAction.Shortcuts;
+        return ExistingAction.Open;
+    }
+
+    static string FinishSetup(string root, bool existing) {
+        if (existing) {
+            ExistingAction action = CheckInstalled(root);
+            if (action == ExistingAction.Update) ApplyWizard(root,true);
+            else {
+                lock (stateLock) { CheckCancelled(); committed=true; }
+                if (action == ExistingAction.Open)
+                    return LabelFor("Запустите Studio. Она сама проверит обновления. Существующая установка сохранена.",
+                        "Launch Studio to check for updates. Your installation is unchanged.");
+            }
+        }
+        ShowStatus(LabelFor("Создаём ярлыки…","Creating shortcuts…"));
+        if (InstallShortcuts(root))
+            return LabelFor("Теперь MiniMax Studio можно открывать с рабочего стола или через меню «Пуск».",
+                "Open MiniMax Studio from your desktop or the Start menu.");
+        return LabelFor("Не удалось создать все ярлыки. Запустите Studio здесь или откройте MiniMax Studio.exe в папке ниже.",
+            "Some shortcuts could not be created. Launch Studio here or open MiniMax Studio.exe in the folder below.");
+    }
+
+    static bool InstallShortcuts(string root) {
+        // The interpreter is part of the fixed 1.164 base archive. Never run
+        // an arbitrary helper found in a folder selected by the user.
+        const string pythonHash="ef8f51028ac5329641985112f8efb1c2d4c47c86b8011ddf7e6fae21e2b4e5a1";
+        var dirs=new List<SafeFileHandle>();
+        try {
+            string python=Path.Combine(root,@"runtime\python\python.exe");
+            string script=Path.Combine(root,@"studio\desktop_shortcut.py");
+            if (!HasWizard() || !File.Exists(python) || !File.Exists(script)) return false;
+            HoldDirectories(Path.GetDirectoryName(python),dirs);
+            HoldDirectories(Path.GetDirectoryName(script),dirs);
+            using (var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("wizard.zip"))
+            using (var zip=new ZipArchive(input,ZipArchiveMode.Read))
+            using (var embedded=zip.GetEntry("studio/desktop_shortcut.py").Open())
+            using (var helper=new FileStream(OpenSafe(script,ReadAccess,1,3,false),FileAccess.Read))
+            using (var runtime=new FileStream(OpenSafe(python,ReadAccess,1,3,false),FileAccess.Read)) {
+                if (HashChecked(helper)!=HashChecked(embedded) || HashChecked(runtime)!=pythonHash) return false;
+                var start=new System.Diagnostics.ProcessStartInfo(python,@"-I -B studio\desktop_shortcut.py --install") {
+                    WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true,
+                    WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden
+                };
+                using (var process=System.Diagnostics.Process.Start(start)) {
+                    if (process.WaitForExit(35000)) return process.ExitCode==0;
+                    process.Kill();
+                }
+            }
+        } catch (Exception) {
+            // The application is already committed. Keep it usable if the
+            // desktop is read-only, redirected, or unavailable.
+        } finally { foreach (var dir in dirs) dir.Dispose(); }
+        return false;
+    }
+
     // Only the exact original Lite or a partially applied copy is eligible.
     // Check everything before committing. Each replacement keeps its own rollback file.
     static void ApplyWizard(string root, bool existing) {
@@ -55,7 +125,7 @@ internal static partial class Installer {
                     int nameEnd = boundary > 0 ? lines[i].LastIndexOf(' ', boundary - 1) : -1;
                     if (nameEnd < 1) throw new InvalidDataException();
                     string[] row = {lines[i].Substring(0,nameEnd), lines[i].Substring(nameEnd+1,boundary-nameEnd-1), lines[i].Substring(boundary+1)};
-                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_]+\.py|app\.py|frontend/h3-models\.js|frontend/setup-(wizard\.js|guided\.css|cat\.png)|BUILD\.json|bundle-manifest\.json)$"))
+                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_]+\.py|app\.py|frontend/h3-models\.js|frontend/setup-(wizard\.js|guided\.css|cat\.png)|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);

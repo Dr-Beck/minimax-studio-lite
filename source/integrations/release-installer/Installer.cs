@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.164.5.0")]
-[assembly: AssemblyFileVersion("1.164.5.0")]
+[assembly: AssemblyVersion("1.166.0.0")]
+[assembly: AssemblyFileVersion("1.166.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -502,8 +502,11 @@ internal static partial class Installer {
             }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             if (automatic) {
-                if (updateOnly) ApplyWizard(ExistingLite(parent) ?? parent, true);
-                else Install(manifest, parent, manifestHash);
+                if (updateOnly) FinishSetup(ExistingLite(parent) ?? Path.GetFullPath(parent), true);
+                else {
+                    Install(manifest, parent, manifestHash);
+                    FinishSetup(Path.Combine(Path.GetFullPath(parent),"MiniMax Studio"),false);
+                }
             } else {
                 var saved=Bookmark.Find(manifestHash);
                 if((saved==null || !saved.Accepted) && !ComponentTerms.Confirm()) return 1;
@@ -516,6 +519,7 @@ internal static partial class Installer {
                     };
                     window.BrowseRequested += browse;
                     window.FindInstalled=ExistingLite;
+                    window.InstalledAction=CheckInstalled;
                     window.SavedBytes=delegate(string folder) { return Bookmark.Saved(folder,manifestHash); };
                     window.Shown += delegate {
                         if(saved==null) window.BeginInvoke(browse);
@@ -540,20 +544,29 @@ internal static partial class Installer {
                         if (String.IsNullOrWhiteSpace(selected)) { window.ShowError(LabelFor("Выберите папку для установки.", "Choose a folder for installation.")); return; }
                         lock (stateLock) { cancelled = false; committed = false; committing = false; cacheSaved = false; resumed = false; latestStatus = ""; stagePercent = -1; downloading = false; downloadBase = downloadCurrent = downloadTotal = networkBytes = lastBytes = 0; lastSample = DateTime.UtcNow; smoothedSpeed = 0; steadySamples = 0; }
                         string update;
-                        try { update = ExistingLite(selected); }
+                        ExistingAction action=ExistingAction.Update;
+                        try {
+                            update = ExistingLite(selected);
+                            if (update!=null) action=CheckInstalled(update);
+                        }
                         catch (Exception ex) { window.ShowError(ex.Message); return; }
-                        if (update != null && MessageBox.Show(window, LabelFor(
+                        if (update != null && action==ExistingAction.Update && MessageBox.Show(window, LabelFor(
                             "Обновить мастер в установленной Lite 1.164? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
                             "Update the setup wizard in Lite 1.164? Close Studio first. Models, projects and settings will be kept.")
                             + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
                         if (update != null) window.SetDestination(update);
                         busy = true; window.SetBusy(true);
-                        window.ShowProgress(update != null ? LabelFor("Обновляем мастер Lite…", "Updating the Lite wizard…") : LabelFor("Подготовка к установке…", "Preparing installation…"), -1);
+                        window.ShowProgress(update != null ? LabelFor("Проверяем установку…", "Checking installation…") : LabelFor("Подготовка к установке…", "Preparing installation…"), -1);
                         timer.Start();
                         ThreadPool.QueueUserWorkItem(delegate {
                             Exception failure = null;
-                            try { if (update != null) ApplyWizard(update, true); else Install(manifest, selected, manifestHash,true,fresh); }
+                            string result=null, folder=null;
+                            try {
+                                folder=update ?? Path.Combine(Path.GetFullPath(selected),"MiniMax Studio");
+                                if (update==null) Install(manifest, selected, manifestHash,true,fresh);
+                                result=FinishSetup(folder,update!=null);
+                            }
                             catch (Exception ex) { failure = ex; }
                             window.BeginInvoke((MethodInvoker)delegate {
                                 timer.Stop(); busy = false;
@@ -566,8 +579,9 @@ internal static partial class Installer {
                                 else if (failure is OperationCanceledException) window.ShowCancelled(LabelFor("Можно выбрать папку и запустить установку снова.", "Choose a folder and start setup again."));
                                 else if (failure != null) window.ShowError(failure.Message + (cacheSaved ? LabelFor("\nЗагруженные части сохранены. Повторите установку в ту же папку, чтобы продолжить.", "\nDownloaded parts were saved. Retry in the same folder to resume.") : ""));
                                 else {
-                                    installed = update ?? Path.Combine(Path.GetFullPath(selected), "MiniMax Studio");
-                                    window.ShowSuccess(update != null ? LabelFor("Мастер обновлён. Можно запускать Studio.", "Wizard updated. You can launch Studio.") : LabelFor("Запустите Studio. Она сама установит всё необходимое.", "Launch Studio to finish setup automatically."));
+                                    installed=folder;
+                                    window.SetDestination(installed);
+                                    window.ShowSuccess(result);
                                 }
                             });
                         });
