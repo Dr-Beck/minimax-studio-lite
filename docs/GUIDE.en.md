@@ -11,7 +11,7 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.166.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.167.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -55,9 +55,11 @@ If the release is active, you trust it and Windows only reports an unrecognized 
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.166 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
+**Already installed Studio?** Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
 
-**Studio 1.166** adds **MiniMax Studio** shortcuts to the desktop and **Start → All apps**. Components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
+**If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
+
+If setup is unfinished, the wizard opens again next time. Kawaii is the default theme.
 
 If the initial Studio download was interrupted, reopen the installer and select the original destination. For a separate clean installation choose an empty folder. Keep existing projects in place.
 
@@ -275,9 +277,9 @@ For your own motion generation, Studio offers to download and install Kimodo and
 
 ## Updates
 
-Automatic updates are enabled on first launch. Studio reports downloads and shows percentage and speed in the header while you continue working. A ready patch installs at the next launch. If automatic updates are disabled, downloading stops and installation of an already downloaded patch waits until they are re-enabled. Manage checks under **«Настройки» → «Версия и обновление»** (Settings → Version and update). If the release requires GitHub sign-in, download the patch manually in a browser. Studio does not use the GitHub account from your browser. Update availability depends on access to the release page and the connection.
+Automatic updates are on by default. Studio checks for the latest version on launch, installs all missed fixes together and opens your workspace. During a session, you can install a prepared update from the header. See **Settings → Version and update**.
 
-For a manual update, download the release's cumulative ZIP, close Studio and wait for its engine to stop. Extract the update folder next to `MiniMax Studio.exe` and run `UPDATE.cmd` inside the extracted folder. Check the version in the header after launch. Keep your projects and source materials.
+**If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
 
 ## If something does not work
 

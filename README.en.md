@@ -6,17 +6,19 @@
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.166](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.167](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 ## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-**Installer 1.166.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+**Installer 1.167.** Setup creates desktop and Start menu shortcuts. Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
-**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.166 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
+**Already installed Studio?** Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
 
-**Studio 1.166** adds **MiniMax Studio** shortcuts to the desktop and **Start → All apps**. Components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
+**If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
+
+If setup is unfinished, the wizard opens again next time. Kawaii is the default theme.
 
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
@@ -156,7 +158,7 @@ Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Re
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Already using models with ComfyUI | **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing. |
 
-After installation, Studio checks for new releases. The header shows download percentage and speed; the patch is installed at the next launch. Disable updates under **«Настройки → Версия и обновление»** (Settings → Version and update). If GitHub requires sign-in, download the patch through your browser.
+Studio checks for updates on launch. If an update arrives while you work, Studio prepares it in the background. Finish your work or select Install in the header. See **Settings → Version and update**.
 
 The **Source code** and **Code → Download ZIP** links contain this repository's contents. The application is under **Releases → Assets**.
 
