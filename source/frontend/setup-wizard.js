@@ -52,6 +52,12 @@ const wrWizardSystem = value => globalThis.studioMessage?.(value) ?? value;
     if (n >= 1000 ** 2) return (n / 1000 ** 2).toFixed(1) + (globalThis.studioEnglish ? ' MB' : ' МБ');
     return n + (globalThis.studioEnglish ? ' bytes' : ' байт');
   };
+  function networkRate(data) {
+    const count = Number(data.network_streams);
+    if (!count) return '';
+    const speed = (Math.max(0, Number(data.network_speed) || 0) / 1e6).toFixed(2);
+    return ' · ' + speed + (globalThis.studioEnglish ? ' MB/s · Connections ' : ' МБ/с · Соединений ') + count;
+  }
   const automaticPath = '/api/setup/automatic';
   let automaticTimer, automaticBusy = false, automaticLastStatus = '';
   function renderAutomatic(data) {
@@ -84,7 +90,7 @@ const wrWizardSystem = value => globalThis.studioMessage?.(value) ?? value;
     }
     if (active) { if (Number(data.total_bytes) > 0) { progress.max = Number(data.total_bytes); progress.value = Math.min(Number(data.bytes) || 0, progress.max * 0.99); } else progress.removeAttribute('value'); }
     let status = data.status === 'running' ? (globalThis.studioEnglish ? 'Installing' : 'Установка') : data.status === 'cancelling' ? (globalThis.studioEnglish ? 'Cancelling' : 'Отмена') : data.status === 'completed' ? (globalThis.studioEnglish ? 'Installation complete. Checking readiness.' : 'Установка завершена. Проверяем готовность.') : data.status === 'completed_with_warnings' ? (globalThis.studioEnglish ? 'Installation finished with warnings.' : 'Установка завершена с замечаниями.') : data.status === 'cancelled' ? (globalThis.studioEnglish ? 'Installation cancelled. You can retry.' : 'Установка отменена. Можно повторить.') : data.status === 'error' ? (globalThis.studioEnglish ? 'Installation failed. You can retry.' : 'Установка не завершена. Можно повторить.') : (globalThis.studioEnglish ? 'Choose a set to install.' : 'Выберите комплект для установки.');
-    if (active && Number(data.total_bytes) > 0) status += ' · ' + runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes);
+    if (active && Number(data.total_bytes) > 0) status += ' · ' + runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes) + networkRate(data);
     if (data.message) status += ' · ' + wrWizardSystem(data.message);
     if (data.warnings?.length) status += ' · ' + data.warnings.map(wrWizardSystem).join(' · ');
     $('wizard-auto-status').textContent = status;
@@ -142,7 +148,7 @@ const wrWizardSystem = value => globalThis.studioMessage?.(value) ?? value;
     const progress = $('wizard-writer-progress'); progress.hidden = !active;
     if (active) { if (Number(data.total_bytes) > 0) { progress.max = Number(data.total_bytes); progress.value = Math.min(Number(data.bytes) || 0, progress.max * 0.99); } else progress.removeAttribute('value'); }
     let status = data.status === 'completed' ? (data.connected ? (globalThis.studioEnglish ? 'Installed and connected.' : 'Установлен и подключён.') : (globalThis.studioEnglish ? 'Installed; the existing writer selection was kept.' : 'Установлен; прежний выбор сценариста сохранён.')) : data.status === 'error' ? (globalThis.studioEnglish ? 'Installation failed. You can retry.' : 'Установка не завершена. Можно повторить.') : data.status === 'cancelled' ? (globalThis.studioEnglish ? 'Installation cancelled.' : 'Установка отменена.') : active ? (globalThis.studioEnglish ? 'Installing…' : 'Установка…') : '';
-    if (active && Number(data.total_bytes) > 0) status += ' · ' + runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes);
+    if (active && Number(data.total_bytes) > 0) status += ' · ' + runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes) + networkRate(data);
     if (data.message) status += (status ? ' · ' : '') + wrWizardSystem(data.message);
     $('wizard-writer-install-status').textContent = status;
     $('wizard-writer-install').hidden = data.status === 'completed' && data.connected;
@@ -191,7 +197,7 @@ const wrWizardSystem = value => globalThis.studioMessage?.(value) ?? value;
     if (active) { progress.max = Number(data.total_bytes) || 1; progress.value = Number(data.bytes) || 0; }
     const size = runtimeSize(data.total_bytes);
     let summary;
-    if (active) summary = (data.status === 'cancelling' ? (globalThis.studioEnglish ? 'Cancelling… ' : 'Отмена загрузки… ') : (globalThis.studioEnglish ? 'Downloading: ' : 'Загружаем: ')) + runtimeSize(data.bytes) + ' / ' + size;
+    if (active) summary = (data.status === 'cancelling' ? (globalThis.studioEnglish ? 'Cancelling… ' : 'Отмена загрузки… ') : (globalThis.studioEnglish ? 'Downloading: ' : 'Загружаем: ')) + runtimeSize(data.bytes) + ' / ' + size + networkRate(data);
     else if (data.status === 'completed') summary = globalThis.studioEnglish ? 'Supporting components are ready.' : 'Вспомогательные компоненты готовы.';
     else if (data.status === 'error') summary = (globalThis.studioEnglish ? 'Download failed. ' : 'Не удалось скачать компоненты. ') + wrWizardSystem(data.message || '');
     else if (data.status === 'cancelled') summary = globalThis.studioEnglish ? 'Download cancelled. You can try again.' : 'Загрузка отменена. Можно попробовать снова.';
@@ -241,7 +247,7 @@ const wrWizardSystem = value => globalThis.studioMessage?.(value) ?? value;
     const active = ['downloading', 'cancelling'].includes(data.status);
     const progress = $('wizard-maxine-progress'); progress.hidden = !active;
     if (active) { progress.max = Number(data.total_bytes) || 1; progress.value = Number(data.bytes) || 0; }
-    $('wizard-maxine-status').textContent = active ? runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes) : !missing ? (globalThis.studioEnglish ? 'Maxine is installed.' : 'Maxine установлен.') : data.status === 'error' ? (globalThis.studioEnglish ? 'Download failed: ' : 'Ошибка загрузки: ') + wrWizardSystem(data.message || '') : data.status === 'cancelled' ? (globalThis.studioEnglish ? 'Download cancelled.' : 'Загрузка отменена.') : (globalThis.studioEnglish ? 'Not installed.' : 'Не установлен.');
+    $('wizard-maxine-status').textContent = active ? runtimeSize(data.bytes) + ' / ' + runtimeSize(data.total_bytes) + networkRate(data) : !missing ? (globalThis.studioEnglish ? 'Maxine is installed.' : 'Maxine установлен.') : data.status === 'error' ? (globalThis.studioEnglish ? 'Download failed: ' : 'Ошибка загрузки: ') + wrWizardSystem(data.message || '') : data.status === 'cancelled' ? (globalThis.studioEnglish ? 'Download cancelled.' : 'Загрузка отменена.') : (globalThis.studioEnglish ? 'Not installed.' : 'Не установлен.');
     const button = $('wizard-maxine-download'); button.hidden = active || !missing; button.disabled = maxineBusy;
     button.textContent = ['error', 'cancelled'].includes(data.status) ? (globalThis.studioEnglish ? 'Try again' : 'Попробовать снова') : (globalThis.studioEnglish ? 'Download Maxine' : 'Скачать Maxine');
     $('wizard-maxine-cancel').hidden = !active; $('wizard-maxine-cancel').disabled = maxineBusy || data.status === 'cancelling';

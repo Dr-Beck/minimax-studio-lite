@@ -43,7 +43,7 @@ class Parts:
     def close(self): self.finish_part()
 
 
-def compile_installer(out, url):
+def compile_installer(out, url, wizard=None):
     manifest_hash = hashlib.sha256((out/'manifest.json').read_bytes()).hexdigest()
     config = out/'installer-url.txt'; config.write_text(url + '\n' + manifest_hash, encoding='ascii')
     compiler = Path(r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe')
@@ -53,6 +53,8 @@ def compile_installer(out, url):
     docs += [root/'licenses'/n for n in ('NVIDIA_RTX_Video_SDK_License.pdf','COMPONENTS.txt','SOURCE.txt','Enhancer-MIT-LICENSE.txt')]
     resources = ['/resource:'+str(p)+','+p.name for p in docs]
     resources.append('/resource:'+str(out/'manifest.json')+',release-manifest.json')
+    if wizard is not None:
+        resources.append('/resource:'+str(wizard)+',wizard.zip')
     artwork = src.parents[2] / 'frontend'
     for name in ('kawaii.png', 'kawaii-folder.png', 'kawaii-finish.png'):
         resources.append('/resource:'+str(src.with_name(name))+','+name)
@@ -62,7 +64,7 @@ def compile_installer(out, url):
     subprocess.run([str(compiler), '/nologo', '/codepage:65001', '/target:winexe', '/platform:anycpu', '/optimize+',
                     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Web.Extensions.dll',
                     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
-                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), *[str(src.with_name(n)) for n in ('ComponentTerms.cs', 'Transfer.cs', 'NetworkPath.cs', 'Resume.cs')], *resources], check=True)
+                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), *[str(src.with_name(n)) for n in ('ComponentTerms.cs', 'Transfer.cs', 'NetworkPath.cs', 'Resume.cs', 'WizardUpdate.cs')], *resources], check=True)
     config.unlink()
 
 

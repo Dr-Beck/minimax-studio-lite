@@ -1,4 +1,5 @@
 """Download the original RTX Video runtime from the publisher's release."""
+import io
 import hashlib
 import os
 from pathlib import Path
@@ -52,8 +53,9 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
 
 def _open(headers):
     _safe_url(URL)
-    opener = urllib.request.build_opener(_Redirect())
-    response = opener.open(urllib.request.Request(URL, headers=headers), timeout=30)
+    from .download_network import DownloadHTTPS
+    opener = urllib.request.build_opener(_Redirect(), DownloadHTTPS())
+    response = opener.open(urllib.request.Request(URL, headers=headers), timeout=10)
     try:
         _safe_url(response.geturl())
     except Exception:
@@ -137,34 +139,28 @@ class _RangeReader:
             return self.cache[offset:offset + size]
         if size > _MAX_RANGE_BYTES or self.downloaded + size > _MAX_RANGE_BYTES:
             raise ValueError('Превышен лимит частичной загрузки')
-        start, end = self.pos, self.pos + size - 1
-        for attempt in range(3):
-            try:
-                with _open({'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'}) as response:
-                    if response.status == 200:
-                        raise RangeUnavailable('Сервер не поддерживает Range')
-                    if response.status != 206 or response.headers.get('Content-Range') != f'bytes {start}-{end}/{SIZE}':
-                        raise ValueError('Неверный ответ Range')
-                    chunks, left = [], size
-                    while left:
-                        _check(self.cancel)
-                        block = response.read(min(left, _CHUNK))
-                        if not block:
-                            raise OSError('Неполный ответ Range')
-                        chunks.append(block)
-                        left -= len(block)
-                        self.downloaded += len(block)
-                        self.progress(self.downloaded, ESTIMATE, 'Загрузка RTX Video')
-                    if response.read(1):
-                        raise ValueError('Слишком длинный ответ Range')
-                    self.pos += size
-                    return b''.join(chunks)
-            except (OSError, urllib.error.URLError):
-                if attempt == 2:
-                    raise
-                _check(self.cancel)
-                time.sleep(0.2 * (attempt + 1))
-        raise AssertionError('unreachable')
+        from .download_ranges import Transfer, RangeUnsupported
+        from .storage import StudioError
+        data = io.BytesIO()
+        initial = self.downloaded
+
+        def write(pos, block):
+            data.seek(pos)
+            data.write(block)
+
+        def report(count, total):
+            self.downloaded = initial + count
+            self.progress(self.downloaded, ESTIMATE, 'Загрузка RTX Video')
+
+        try:
+            Transfer(SIZE, self.cancel, report, start=self.pos, length=size).run(_open, write, retries=2)
+        except RangeUnsupported as exc:
+            raise RangeUnavailable(str(exc)) from exc
+        except StudioError:
+            _check(self.cancel)
+            raise
+        self.pos += size
+        return data.getvalue()
 
 
 def _full_download(path, cancel, progress):

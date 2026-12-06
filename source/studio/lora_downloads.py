@@ -123,7 +123,9 @@ class LoraDownloads:
                 if parent==root:break
                 if parent.is_symlink() or getattr(parent,'is_junction',lambda:False)():raise StudioError('Временная папка скачивания содержит ссылку.')
             stage.mkdir(parents=True,exist_ok=True)
-            if shutil.disk_usage(stage).free<2*plan['bytes']+64*1024**2:raise StudioError('Недостаточно места: нужен файл LoRA и временная проверенная копия.')
+            from .download_files import space_needed
+            needed = plan['bytes'] + space_needed(stage/plan['filename'], plan['bytes'])
+            if shutil.disk_usage(stage).free<needed+64*1024**2:raise StudioError('Недостаточно места: нужен файл LoRA и временная проверенная копия.')
             target=stage/plan['filename']
             started=time.monotonic(); initial=[None]
             def progress(done,total):

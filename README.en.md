@@ -14,7 +14,9 @@ Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launc
 
 Only the EXE is needed. Setup downloads the rest (5.26 GB). Choose your models on first launch.
 
-Already started downloading? Close the old installer and use the new EXE for up to 16 parallel connections. Keep your download folder.
+**Already installed Lite 1.164?** Close Studio, run the new EXE, select your existing MiniMax Studio folder and confirm **Update wizard**. Your models, projects and settings stay in place. If setup is still downloading, close the old installer and select the original destination to resume.
+
+The wizard shows speed and active connections. Large downloads use up to 16 connections and reconnect slow transfers or adapt to network changes. Servers that only return whole files use a single connection and may require a fresh download after an interruption.
 
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 

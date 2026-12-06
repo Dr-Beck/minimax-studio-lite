@@ -15,6 +15,7 @@ import zipfile
 from .storage import StudioError, atomic_json, read_json, uid
 from .writer_runtime import STANDARD_RELEASE, runtime_directory, installed, variant_info
 from .writer_catalog import PRESETS
+from .download_ranges import meter
 
 RELEASE = STANDARD_RELEASE
 RUNTIME = {
@@ -49,33 +50,13 @@ def download(url, target, size, sha, cancel, progress):
             raise StudioError('Существующий файл отличается от источника: '+target.name)
         return
     part = Path(str(target)+'.part')
-    offset = part.stat().st_size if part.exists() else 0
-    if offset > size:
-        part.rename(part.with_name(part.name+'.invalid-'+uid()))
-        offset=0
-    client=urllib.request.build_opener(urllib.request.ProxyHandler({}),Trusted)
-    if offset < size:
-        request=urllib.request.Request(url,headers={'Accept-Encoding':'identity',**({'Range':f'bytes={offset}-'} if offset else {})})
-        with client.open(request,timeout=30) as response:
-            if offset and response.status != 206:
-                offset=0
-            if offset and not response.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
-                raise StudioError('Неверная позиция продолжения скачивания.')
-            with part.open('ab' if offset else 'wb') as f:
-                while True:
-                    if cancel.is_set():
-                        raise StudioError('Скачивание остановлено. Его можно продолжить.')
-                    data=response.read(4*1024**2)
-                    if not data:break
-                    offset+=len(data)
-                    if offset>size:raise StudioError('Источник вернул неверный размер файла.')
-                    f.write(data);progress(offset,size)
-    if part.stat().st_size != size or digest(part)!=sha:
-        part.rename(part.with_name(part.name+'.invalid-'+uid()))
-        raise StudioError('SHA-256 не совпал. Файл не подключён; повторите скачивание: '+target.name)
-    if cancel.is_set():raise StudioError('Скачивание остановлено.')
-    if target.exists():raise StudioError('Файл появился во время скачивания; он сохранён.')
-    part.rename(target)
+    from .download_files import verified
+    from .download_network import DownloadHTTPS
+    current = Path(str(target) + '.studio-download.part')
+    if part.exists() and not current.exists():
+        part.rename(current)
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), Trusted, DownloadHTTPS())
+    return verified(url, target, size, sha, cancel, progress, client)
 
 
 def download_model(url, target, size, sha, cancel, progress, status=None):
@@ -187,7 +168,7 @@ class WriterDownloads:
     def __init__(self,root):
         self.root=Path(root);self.lock=threading.Lock();self.cancel=threading.Event();self.state={'status':'idle'};self.thread=None
     def status(self):
-        with self.lock:return dict(self.state)
+        with self.lock:return dict(self.state, **meter(self.cancel))
     def update(self,**values):
         with self.lock:self.state.update(values)
     def stop(self):
@@ -222,7 +203,8 @@ class WriterDownloads:
                 install_runtime(self.root,plan['runtime'],self.cancel,lambda n,t:self.update(bytes=n,total_bytes=t),plan.get('variant','standard'))
             else:
                 target=self.root/'models/writer'/plan['repo'].replace('/','--')
-                needed=sum(f['bytes'] for f in plan['files'] if not (target/f['name']).is_file())
+                from .download_files import space_needed
+                needed=sum(space_needed(target/f['name'], f['bytes'], legacy=True) for f in plan['files'] if not (target/f['name']).is_file())
                 if needed and shutil.disk_usage(self.root).free<needed+512*1024**2:
                     raise StudioError('Недостаточно места для скачивания.')
                 for item in plan['files']:

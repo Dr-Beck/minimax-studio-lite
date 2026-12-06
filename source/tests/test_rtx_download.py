@@ -1,5 +1,4 @@
 import hashlib
-import importlib.util
 import io
 import os
 from pathlib import Path
@@ -9,11 +8,7 @@ import unittest
 from unittest import mock
 import zipfile
 
-MODULE = Path(__file__).resolve().parents[1] / 'source' / 'studio' / 'rtx_download.py'
-if not MODULE.is_file(): MODULE = Path(__file__).resolve().parents[1] / 'studio' / 'rtx_download.py'
-spec = importlib.util.spec_from_file_location('rtx_download', MODULE)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
+from studio import rtx_download as mod
 
 
 class Response(io.BytesIO):

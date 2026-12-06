@@ -1,13 +1,6 @@
 """Explicit, resumable downloads of the shipped H3 profile. No arbitrary URLs."""
 from __future__ import annotations
-import hashlib
-import errno
-import socket
-import ssl
-import logging
 import json
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import os
 from pathlib import Path
 import shutil
 import threading
@@ -20,47 +13,14 @@ import re
 from .discovery import find_model
 from .storage import StudioError
 
+from .download_network import DownloadHTTPS
+from .download_files import read_receipt, receipt_for, save_receipt, spans, verified, space_needed
+from .download_ranges import RangeUnsupported, transient as _transient_network_error
+
 STREAM_COUNTS = (1, 4, 8, 16)
-CHUNK_SIZE = 64 * 1024 * 1024
 
 
-class RangeUnsupported(StudioError):
-    pass
-
-
-def receipt_for(target):
-    return Path(str(target) + '.studio-download.parts.json')
-
-
-def read_receipt(target, size, sha):
-    path = receipt_for(target)
-    if not path.exists():
-        return None
-    try:
-        value = json.loads(path.read_text(encoding='utf-8'))
-        if value['size'] != size or value['sha256'] != sha or value['chunk_size'] != CHUNK_SIZE:
-            raise ValueError()
-        count = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
-        if not isinstance(value['done'], list) or any(type(i) is not int or not 0 <= i < count for i in value['done']):
-            raise ValueError()
-        value['done'] = sorted(set(value['done']))
-        return value
-    except (OSError, ValueError, KeyError, TypeError):
-        raise StudioError('Повреждена запись продолжения скачивания: ' + path.name)
-
-
-def save_receipt(target, value):
-    path = receipt_for(target)
-    temporary = Path(str(path) + '.tmp')
-    with temporary.open('w', encoding='utf-8') as stream:
-        json.dump(value, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    temporary.replace(path)
-
-
-def _download_parallel(item, target, cancel, progress, threads=16, opener=None, url=None):
-    """Disjoint byte ranges, durable completed chunks, then whole-file SHA256."""
+def download_parallel(item, target, cancel, progress, threads=16, opener=None, url=None, status=None):
     if type(threads) is not int or threads not in STREAM_COUNTS:
         raise StudioError('Выберите 1, 4, 8 или 16 потоков.')
     category, name, size, expected = item
@@ -68,159 +28,10 @@ def _download_parallel(item, target, cancel, progress, threads=16, opener=None, 
         from .prism_runtime import validate_download
         validate_download(name, size, expected, url)
     source = download_source(category, name, url)
-    target = Path(target)
-    if target.exists():
-        raise StudioError('Файл уже существует. Он не будет заменён: ' + name)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = Path(str(target) + '.studio-download.part')
-    receipt = read_receipt(target, size, expected)
-    if threads == 1:
-        # A range file is preallocated: only its contiguous completed prefix is resumable.
-        if receipt:
-            prefix = 0
-            while prefix in receipt['done']:
-                prefix += 1
-            if part.exists():
-                with part.open('r+b') as stream:
-                    stream.truncate(min(prefix * CHUNK_SIZE, size))
-            receipt_for(target).unlink()
-        return download_one(item, target, cancel, progress, opener, url=url)
-    if cancel.is_set():
-        raise StudioError('Скачивание остановлено. Можно продолжить позже.')
-    if receipt is None:
-        retained = part.stat().st_size if part.exists() else 0
-        if retained > size:
-            raise StudioError('Частичный файл больше ожидаемого размера.')
-        receipt = {'size': size, 'sha256': expected, 'chunk_size': CHUNK_SIZE,
-                   'done': list(range(retained // CHUNK_SIZE))}
-        save_receipt(target, receipt)
-    elif not part.exists() or part.stat().st_size != size:
-        receipt['done'] = []
-        save_receipt(target, receipt)
-    with part.open('r+b' if part.exists() else 'w+b') as stream:
-        stream.truncate(size)
-    lock = threading.Lock()
-    failed = threading.Event()
-    done = set(receipt['done'])
-    active = {}
-    count = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
-    length = lambda i: min(CHUNK_SIZE, size - i * CHUNK_SIZE)
-
-    def report():
-        progress(sum(length(i) for i in done) + sum(active.values()), size)
-
-    def chunk(index):
-        start = index * CHUNK_SIZE
-        end = start + length(index) - 1
-        client = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), TrustedRedirect)
-        for attempt in range(3):
-            if cancel.is_set() or failed.is_set():
-                raise StudioError('Скачивание остановлено. Готовые части сохранены.')
-            try:
-                request = urllib.request.Request(source, headers={'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'})
-                with client.open(request, timeout=20) as response:
-                    if response.status != 206 or response.headers.get('Content-Range', '') != f'bytes {start}-{end}/{size}':
-                        raise RangeUnsupported('Источник не поддерживает корректное скачивание частями. Выберите 1 поток и повторите.')
-                    received = 0
-                    with part.open('r+b') as out:
-                        out.seek(start)
-                        while received < length(index):
-                            if cancel.is_set() or failed.is_set():
-                                raise StudioError('Скачивание остановлено. Готовые части сохранены.')
-                            data = response.read(min(1024 * 1024, length(index) - received))
-                            if not data:
-                                raise OSError('Incomplete range')
-                            out.write(data)
-                            received += len(data)
-                            with lock:
-                                active[index] = received
-                                report()
-                        if response.read(1):
-                            raise StudioError('Источник вернул лишние данные в части файла.')
-                        out.flush()
-                        os.fsync(out.fileno())
-                    with lock:
-                        active.pop(index, None)
-                        done.add(index)
-                        receipt['done'] = sorted(done)
-                        save_receipt(target, receipt)
-                        report()
-                return
-            except Exception as exc:
-                with lock:
-                    active.pop(index, None)
-                if isinstance(exc, StudioError) or attempt == 2 or cancel.is_set():
-                    failed.set()
-                    raise
-                logging.getLogger(__name__).warning('Retry model range %s bytes=%s-%s attempt=%s/3: %s', name, start, end, attempt+2, type(exc).__name__)
-    report()
-    with ThreadPoolExecutor(max_workers=threads, thread_name_prefix='model-range') as pool:
-        futures = [pool.submit(chunk, i) for i in range(count) if i not in done]
-        failures = []
-        for future in as_completed(futures):
-            try:future.result()
-            except Exception as exc:failures.append(exc)
-        if failures:
-            raise next((exc for exc in failures if isinstance(exc, RangeUnsupported)), next((exc for exc in failures if not isinstance(exc, StudioError)), failures[0]))
-    progress(size, size)
-    digest = hashlib.sha256()
-    with part.open('rb') as stream:
-        for data in iter(lambda: stream.read(8 * 1024 * 1024), b''):
-            if cancel.is_set():
-                raise StudioError('Проверка остановлена. Скачанные части сохранены.')
-            digest.update(data)
-    if digest.hexdigest() != expected:
-        receipt['done'] = []
-        save_receipt(target, receipt)
-        raise StudioError('SHA256 не совпал. Модель не подключена. Повторите скачивание для получения частей заново.')
-    if cancel.is_set():
-        raise StudioError('Скачивание остановлено.')
-    if os.name == 'nt':
-        part.rename(target)
-    else:
-        os.link(part, target)
-        part.unlink()
-    receipt_for(target).unlink()
-
-def _transient_network_error(exc):
-    if isinstance(exc, urllib.error.HTTPError):
-        return exc.code in (408, 429, 500, 502, 503, 504)
-    if isinstance(exc, urllib.error.URLError):
-        return _transient_network_error(exc.reason)
-    if isinstance(exc, ssl.SSLError):
-        return False
-    if isinstance(exc, (TimeoutError, ConnectionError, socket.gaierror)):
-        return True
-    if isinstance(exc, OSError):
-        return exc.errno in {errno.ECONNABORTED, errno.ECONNREFUSED, errno.ECONNRESET,
-                             errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH,
-                             errno.ETIMEDOUT, errno.EPIPE} or str(exc) in ('Incomplete range', 'Incomplete model download')
-    return False
-
-
-def download_parallel(item, target, cancel, progress, threads=16, opener=None, url=None, status=None):
-    """Resume transient network failures until cancellation; never retry disk/TLS/format errors."""
-    attempts = 0
-    while True:
-        if cancel.is_set():
-            raise StudioError('Скачивание остановлено. Можно продолжить позже.')
-        if status: status('downloading')
-        try:
-            return _download_parallel(item, target, cancel, progress, threads, opener, url)
-        except RangeUnsupported:
-            if threads == 1: raise
-            threads = 1
-            if status: status('retrying')
-        except OSError as exc:
-            if not _transient_network_error(exc) or cancel.is_set(): raise
-            attempts += 1
-            if status: status('waiting_connection')
-            logging.getLogger(__name__).warning('Waiting for network to resume model download: %s (%s)', item[1], type(exc).__name__)
-            deadline = time.monotonic() + min(2 ** min(attempts - 1, 5), 30)
-            while time.monotonic() < deadline:
-                if cancel.is_set():
-                    raise StudioError('Скачивание остановлено. Можно продолжить позже.')
-                time.sleep(min(.2, max(0, deadline - time.monotonic())))
+    client = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), TrustedRedirect, DownloadHTTPS())
+    if status:
+        status('downloading')
+    return verified(source, target, size, expected, cancel, progress, client, workers=threads, status=status)
 
 
 # Publisher pages checked 2026-09-10. Exact SHA256 binds each download even if main changes.
@@ -290,63 +101,7 @@ class TrustedRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def download_one(item, target, cancel, progress, opener=None, url=None):
-    category, name, size, expected = item
-    if category == 'prism':
-        from .prism_runtime import validate_download
-        validate_download(name, size, expected, url)
-    source = download_source(category,name,url)
-    if cancel.is_set():
-        raise StudioError('Скачивание остановлено. Можно продолжить позже.')
-    target = Path(target)
-    if target.exists():
-        raise StudioError('Файл уже существует. Он не будет заменён: ' + name)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_suffix(target.suffix + '.studio-download.part')
-    offset = part.stat().st_size if part.exists() else 0
-    if offset > size:
-        raise StudioError('Частичный файл больше ожидаемого. Уберите ' + part.name + ' и повторите.')
-    digest = hashlib.sha256()
-    if offset:
-        with part.open('rb') as existing:
-            for chunk in iter(lambda: existing.read(8 * 1024 * 1024), b''):
-                if cancel.is_set():
-                    raise StudioError('Скачивание остановлено. Можно продолжить позже.')
-                digest.update(chunk)
-    progress(offset, size)
-    if offset < size:
-        request = urllib.request.Request(source, headers={'Range': f'bytes={offset}-'} if offset else {})
-        client = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), TrustedRedirect)
-        with client.open(request, timeout=20) as response:
-            if offset and response.status != 206:
-                # A server may ignore Range; start a fresh complete stream, never append it.
-                offset, digest = 0, hashlib.sha256()
-            if offset and not response.headers.get('Content-Range', '').startswith(f'bytes {offset}-'):
-                raise StudioError('Сервер вернул неверную позицию продолжения скачивания.')
-            with part.open('ab' if offset else 'wb') as out:
-                while True:
-                    if cancel.is_set():
-                        raise StudioError('Скачивание остановлено. Частичный файл сохранён для продолжения.')
-                    chunk = response.read(4 * 1024 * 1024)
-                    if not chunk:
-                        break
-                    offset += len(chunk)
-                    if offset > size:
-                        raise StudioError('Источник вернул файл неожиданного размера.')
-                    out.write(chunk)
-                    digest.update(chunk)
-                    progress(offset, size)
-    if offset != size:
-        raise OSError('Incomplete model download')
-    if digest.hexdigest() != expected:
-        raise StudioError('Размер или SHA256 не совпал. Модель не подключена; уберите частичный файл и повторите скачивание.')
-    if cancel.is_set():
-        raise StudioError('Скачивание остановлено.')
-    # Atomic publication, without overwriting a file created by another application.
-    if os.name == 'nt':
-        part.rename(target)
-    else:
-        os.link(part, target)
-        part.unlink()
+    return download_parallel(item, target, cancel, progress, 1, opener, url)
 
 
 class ModelDownloads:
@@ -410,7 +165,7 @@ class ModelDownloads:
                 retained = min(size, part.stat().st_size) if part.is_file() else 0
                 receipt = read_receipt(target, size, sha)
                 if receipt:
-                    retained = sum(min(CHUNK_SIZE, size-i*CHUNK_SIZE) for i in receipt['done']) if part.is_file() and part.stat().st_size == size else 0
+                    retained = sum(n for _, n in spans(receipt)) if part.is_file() and part.stat().st_size == size else 0
                 files.append({'name': name, 'folder': category, 'bytes': size, 'remaining_bytes': size-retained, 'sha256': sha, 'url': pinned.get(name) or source_url(category, name)})
         return {'path': str(root), 'pack':pack,'files': files, 'bytes': sum(x['bytes'] for x in files),
                 'remaining_bytes': sum(x['remaining_bytes'] for x in files),
@@ -428,7 +183,9 @@ class ModelDownloads:
         if type(threads) is not int or threads not in STREAM_COUNTS:
             raise StudioError('Выберите 1, 4, 8 или 16 потоков.')
         plan = self.plan(path) if pack=='base' else self.plan(path,pack)
-        if plan['free_bytes'] < plan['remaining_bytes'] + 512 * 1024 * 1024:
+        needed = sum(space_needed(Path(plan['path']) / 'models' / f['folder'] / f['name'], f['bytes'])
+                     for f in plan['files'])
+        if plan['free_bytes'] < needed + 512 * 1024 * 1024:
             raise StudioError('Недостаточно места для выбранного комплекта моделей.')
         with self.lock:
             if self.state['status'] in ('downloading', 'cancelling'):

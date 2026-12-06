@@ -1,0 +1,55 @@
+"""Build the small wizard update for the original, immutable Lite 1.164 parts."""
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+BASE = {
+    'BUILD.json': '711760a549f0cd8b572a598cea8dade7ebff0bb94e50cd6b129be822e97b2dd7',
+    'bundle-manifest.json': 'a60ae1290d8e6b3e27190497fbd0d03515eb965496904cc6d9346406474ceaa4',
+}
+FILES = ['studio/' + name + '.py' for name in (
+    'download_network', 'download_ranges', 'download_files', 'model_downloads',
+    'prism_runtime', 'rtx_download', 'setup_runtime_packages', 'writer_downloads',
+    'setup_automatic', 'lora_downloads')] + ['frontend/setup-wizard.js']
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode()
+
+
+def build(base, output):
+    source = Path(__file__).resolve().parents[2]
+    old = {name: (Path(base) / name).read_bytes() for name in BASE}
+    if {n: sha(b) for n, b in old.items()} != BASE:
+        raise ValueError('Expected original Lite 1.164 metadata')
+    manifest = json.loads(old['bundle-manifest.json'])
+    info = json.loads(old['BUILD.json'])
+    rows = {r['path']: r for r in manifest['files']}
+    original = dict(BASE)
+    payload = {}
+    for name in FILES:
+        data = (source / name).read_bytes()
+        original[name] = rows.get(name, {}).get('sha256', '-')
+        rows[name] = dict(path=name, bytes=len(data), sha256=sha(data))
+        info['local_overlay_sha256'][name] = sha(data)
+        payload[name] = data
+    manifest['files'] = list(rows.values())
+    info.update(files_in_manifest=len(rows), files_verified=len(rows),
+                bytes=sum(r['bytes'] for r in rows.values()), wizard_update='1.164.3',
+                updated=list(dict.fromkeys(info['updated'] + FILES)))
+    payload['bundle-manifest.json'] = encode(manifest)
+    payload['BUILD.json'] = encode(info)
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('index', ''.join(f'{n} {original[n]} {sha(b)}\n' for n, b in payload.items()))
+        for name, data in payload.items():
+            archive.writestr(name, data)
+
+
+if __name__ == '__main__':
+    import sys
+    build(sys.argv[1], sys.argv[2])

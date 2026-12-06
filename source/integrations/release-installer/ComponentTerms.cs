@@ -239,6 +239,8 @@ internal class SetupPage : Form {
 internal sealed class SetupWindow : SetupPage {
     public event Action BrowseRequested, InstallRequested, CancelRequested, LaunchRequested;
     public Func<string,long> SavedBytes;
+    public Func<string,string> FindInstalled;
+    public void SetDestination(string folder) { path.Text=folder; FitPath(); }
     public bool FreshStart { get; private set; }
     readonly Button restart;
     enum ScreenState { Folder, Installing, Stopping, Success, Error, Cancelled }
@@ -495,12 +497,25 @@ internal sealed class SetupWindow : SetupPage {
                 string msg=String.Format(T("Свободно {0:N1} ГБ. С рекомендуемыми моделями запланируйте около 120 ГБ.",
                     "{0:N1} GB free. Allow about 120 GB with the recommended models."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
+                string installed=FindInstalled==null ? null : FindInstalled(Path.GetDirectoryName(target));
                 long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
                 if(exists) msg=T("Эта папка уже существует. Выберите другое место, чтобы сохранить прежнюю установку.",
                                 "This folder already exists. Choose a different location to keep the existing installation.");
                 BeginInvoke((MethodInvoker)delegate {
                     if(version!=pathVersion || state!=ScreenState.Folder || IsDisposed) return;
                     ResumeButtons(saved);
+                    if(installed!=null) {
+                        SetDestination(installed);
+                        restart.Visible=false;
+                        Primary.Text=T("Обновить мастер","Update wizard");
+                        Heading.Text=T("Studio уже установлена","Studio is installed");
+                        hint.Text=T("Закройте Studio перед обновлением. Установщик проверит версию Lite.",
+                                    "Close Studio before updating. Setup will check your Lite version.");
+                        space.Text=T("Модели, проекты и настройки сохранятся. Повторно скачивать Studio не нужно.",
+                                     "Models, projects and settings are kept. No need to download Studio again.");
+                        space.ForeColor=Green;
+                        return;
+                    }
                     space.Text=msg;
                     space.ForeColor=exists ? Color.FromArgb(146,37,25) : Muted;
                 });
@@ -566,7 +581,7 @@ internal sealed class SetupWindow : SetupPage {
         Secondary.Text=active ? T("Отменить","Cancel") : folder ? T("Отмена","Cancel") : T("Закрыть","Close");
         AcceptButton=active ? null : Primary;
         if(!active) { bar.Animate(false); bar.Style=ProgressBarStyle.Blocks; }
-        PreviewPath();
+        if(folder) PreviewPath();
         if(value==ScreenState.Installing) { FitProgress(); RenderStory(); }
         TopOfPage();
         if(Visible) {

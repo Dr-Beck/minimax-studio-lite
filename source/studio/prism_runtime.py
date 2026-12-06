@@ -46,9 +46,10 @@ class GitHubReleaseRedirect(urllib.request.HTTPRedirectHandler):
 
 def download_package(name, target, size, sha, cancelled, progress):
     from .model_downloads import download_parallel
+    from .download_network import DownloadHTTPS
     url = source_for(name)
     validate_download(name, size, sha, url)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), GitHubReleaseRedirect)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), GitHubReleaseRedirect, DownloadHTTPS())
     return download_parallel(('prism', name, size, sha), target, cancelled, progress,
                              threads=16, opener=opener, url=url)
 

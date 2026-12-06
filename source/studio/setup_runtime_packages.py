@@ -16,6 +16,9 @@ from urllib.parse import urlsplit
 import zipfile
 
 from .storage import StudioError
+from .download_files import verified
+from .download_ranges import meter
+from .download_network import DownloadHTTPS
 
 MANIFEST = 'integrations/release/lite-runtime-packages.json'
 MANIFEST_SHA256 = 'a38d5661e67f81493d0c43910d9a0ee1b8ab504b3f16ebe0d490d25c74f4ee93'
@@ -155,7 +158,7 @@ class RuntimePackages:
             state = dict(self.state)
         if state['status'] == 'idle':
             state['total_bytes'] = sum(x['bytes'] for x in rows)
-        return dict(available=True, packages=rows, **state)
+        return dict(available=True, packages=rows, **meter(self.cancel), **state)
 
     def start(self, payload):
         if payload.get('confirmed') is not True:
@@ -188,7 +191,7 @@ class RuntimePackages:
             if temp_root.is_symlink() or getattr(temp_root.lstat(), 'st_file_attributes', 0) & 0x400:
                 raise StudioError('Папка загрузки является ссылкой.')
             with tempfile.TemporaryDirectory(prefix='job-', dir=temp_root) as tmp:
-                opener = urllib.request.build_opener(_Redirect())
+                opener = urllib.request.build_opener(_Redirect(), DownloadHTTPS())
                 for item in packages:
                     if self.cancel.is_set(): raise StudioError('Загрузка остановлена.')
                     parsed = urlsplit(item['url'])
@@ -196,31 +199,18 @@ class RuntimePackages:
                         raise StudioError('Неизвестный источник компонента.')
                     with self.lock: self.state['message'] = 'Скачиваем ' + item['name']
                     archive = Path(tmp) / item['filename']
-                    request = urllib.request.Request(item['url'], headers={'Accept-Encoding':'identity'})
-                    for attempt in range(3):
-                        if self.cancel.is_set(): raise StudioError('Загрузка остановлена.')
-                        digest = hashlib.sha256(); count = 0
-                        with self.lock: self.state['bytes'] = done
-                        try:
-                            with opener.open(request, timeout=60) as response, archive.open('wb') as out:
-                                read = getattr(response, 'read1', response.read)
-                                while True:
-                                    if self.cancel.is_set(): raise StudioError('Загрузка остановлена.')
-                                    chunk = read(1024 * 1024)
-                                    if not chunk: break
-                                    count += len(chunk)
-                                    if count > item['size']: raise StudioError('Источник вернул неверный размер компонента.')
-                                    digest.update(chunk); out.write(chunk)
-                                    with self.lock: self.state['bytes'] = done + count
-                            break
-                        except Exception as exc:
-                            if attempt == 2 or self.cancel.is_set() or not _retryable_download_error(exc):
-                                raise
-                            with self.lock:
-                                self.state.update(bytes=done, message='Повторяем загрузку ' + item['name'])
-                            if self.cancel.wait(attempt + 1): raise StudioError('Загрузка остановлена.')
-                    if count != item['size'] or digest.hexdigest() != item['sha256']:
-                        raise StudioError('Компонент не прошёл проверку загрузки: ' + item['name'])
+                    def progress(count, size):
+                        with self.lock:
+                            self.state['bytes'] = done + count
+
+                    def stage(value):
+                        with self.lock:
+                            self.state['message'] = ('Ждём соединения · ' if value == 'waiting_connection'
+                                                     else 'Скачиваем ') + item['name']
+
+                    key = hashlib.sha256(item['url'].encode()).hexdigest()
+                    verified(item['url'], archive, item['size'], item['sha256'], self.cancel,
+                             progress, opener, cache=temp_root / key, status=stage, retries=2)
                     if item.get('archive_prefix') is not None:
                         archive_prefix = item['archive_prefix']
                         install_prefix = item.get('install_prefix')

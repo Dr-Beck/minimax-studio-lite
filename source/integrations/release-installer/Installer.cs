@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.164.2.0")]
-[assembly: AssemblyFileVersion("1.164.2.0")]
+[assembly: AssemblyVersion("1.164.3.0")]
+[assembly: AssemblyFileVersion("1.164.3.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -389,6 +389,7 @@ internal static partial class Installer {
             File.Delete(zip);
             // Directory.Move is the commit point; it fails if another copy appears meanwhile.
             CheckCancelled();
+            if (HasWizard()) ApplyWizard(app, false);
             ComponentTerms.Save(app);
             SaveReceipt(stage, "app");
             lock (stateLock) { stagePercent = 100; latestStatus = LabelFor("Завершаем установку…", "Finishing setup…"); }
@@ -485,7 +486,8 @@ internal static partial class Installer {
         if (accepted) args = new List<string>(args).GetRange(1,args.Length-1).ToArray();
         bool testLocal = args.Length == 3 && args[0] == "--test-local";
         bool testBound = args.Length == 2 && args[0] == "--test-bound";
-        bool automatic = testLocal || testBound;
+        bool updateOnly = args.Length == 2 && args[0] == "--update-lite";
+        bool automatic = testLocal || testBound || updateOnly;
         if (automatic && !accepted) return 2;
         try {
             string[] config = Config().Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -493,14 +495,15 @@ internal static partial class Installer {
             string manifest = config[0].Trim(), manifestHash = config[1].Trim(), parent;
             if (manifest == "LOCAL") manifest = new Uri(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "manifest.json")).AbsoluteUri;
             if (testLocal) { manifest = new Uri(Path.GetFullPath(args[1])).AbsoluteUri; parent = args[2]; }
-            else if (testBound) { parent = args[1]; }
+            else if (testBound || updateOnly) { parent = args[1]; }
             else {
                 if (args.Length != 0) throw new Exception("Unsupported command line.");
                 parent = "";
             }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             if (automatic) {
-                Install(manifest, parent, manifestHash);
+                if (updateOnly) ApplyWizard(ExistingLite(parent) ?? parent, true);
+                else Install(manifest, parent, manifestHash);
             } else {
                 var saved=Bookmark.Find(manifestHash);
                 if((saved==null || !saved.Accepted) && !ComponentTerms.Confirm()) return 1;
@@ -512,6 +515,7 @@ internal static partial class Installer {
                         catch (Exception ex) { window.ShowError(ex.Message); }
                     };
                     window.BrowseRequested += browse;
+                    window.FindInstalled=ExistingLite;
                     window.SavedBytes=delegate(string folder) { return Bookmark.Saved(folder,manifestHash); };
                     window.Shown += delegate {
                         if(saved==null) window.BeginInvoke(browse);
@@ -535,13 +539,21 @@ internal static partial class Installer {
                         if (Regex.IsMatch(selected, @"^[A-Za-z]:$")) selected += @"\";
                         if (String.IsNullOrWhiteSpace(selected)) { window.ShowError(LabelFor("Выберите папку для установки.", "Choose a folder for installation.")); return; }
                         lock (stateLock) { cancelled = false; committed = false; committing = false; cacheSaved = false; resumed = false; latestStatus = ""; stagePercent = -1; downloading = false; downloadBase = downloadCurrent = downloadTotal = networkBytes = lastBytes = 0; lastSample = DateTime.UtcNow; smoothedSpeed = 0; steadySamples = 0; }
+                        string update;
+                        try { update = ExistingLite(selected); }
+                        catch (Exception ex) { window.ShowError(ex.Message); return; }
+                        if (update != null && MessageBox.Show(window, LabelFor(
+                            "Обновить мастер в установленной Lite 1.164? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
+                            "Update the setup wizard in Lite 1.164? Close Studio first. Models, projects and settings will be kept.")
+                            + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
+                        if (update != null) window.SetDestination(update);
                         busy = true; window.SetBusy(true);
-                        window.ShowProgress(LabelFor("Подготовка к установке…", "Preparing installation…"), -1);
+                        window.ShowProgress(update != null ? LabelFor("Обновляем мастер Lite…", "Updating the Lite wizard…") : LabelFor("Подготовка к установке…", "Preparing installation…"), -1);
                         timer.Start();
                         ThreadPool.QueueUserWorkItem(delegate {
                             Exception failure = null;
-                            try { Install(manifest, selected, manifestHash,true,fresh); }
+                            try { if (update != null) ApplyWizard(update, true); else Install(manifest, selected, manifestHash,true,fresh); }
                             catch (Exception ex) { failure = ex; }
                             window.BeginInvoke((MethodInvoker)delegate {
                                 timer.Stop(); busy = false;
@@ -554,8 +566,8 @@ internal static partial class Installer {
                                 else if (failure is OperationCanceledException) window.ShowCancelled(LabelFor("Можно выбрать папку и запустить установку снова.", "Choose a folder and start setup again."));
                                 else if (failure != null) window.ShowError(failure.Message + (cacheSaved ? LabelFor("\nЗагруженные части сохранены. Повторите установку в ту же папку, чтобы продолжить.", "\nDownloaded parts were saved. Retry in the same folder to resume.") : ""));
                                 else {
-                                    installed = Path.Combine(Path.GetFullPath(selected), "MiniMax Studio");
-                                    window.ShowSuccess(LabelFor("Запустите Studio, чтобы выбрать модели в мастере первой настройки.", "Launch Studio to choose models in the first-run wizard."));
+                                    installed = update ?? Path.Combine(Path.GetFullPath(selected), "MiniMax Studio");
+                                    window.ShowSuccess(update != null ? LabelFor("Мастер обновлён. Можно запускать Studio.", "Wizard updated. You can launch Studio.") : LabelFor("Запустите Studio, чтобы выбрать модели в мастере первой настройки.", "Launch Studio to choose models in the first-run wizard."));
                                 }
                             });
                         });

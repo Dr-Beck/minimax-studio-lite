@@ -6,6 +6,7 @@ import time
 
 from .storage import StudioError
 from . import rtx_download
+from .download_ranges import meter
 from .setup_runtime_packages import MAXINE
 from .lora_downloads import PUBLIC_ADAPTERS
 from .lora_library import manager as lora_manager
@@ -84,7 +85,7 @@ class AutomaticSetup:
                 plans = copy.deepcopy(self._plans())
             except Exception:
                 plans = {}  # RTX remains available even if model planning fails.
-            return dict(plans=plans, rtx_missing=self._rtx_missing(),
+            return dict(**meter(self.active or self.cancel), plans=plans, rtx_missing=self._rtx_missing(),
                         rtx_estimate=rtx_download.ESTIMATE, rtx_max_bytes=rtx_download.SIZE,
                         **copy.deepcopy(self.state))
 
