@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Drawing;
-using System.Reflection;
+using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.Windows.Forms;
 
@@ -31,13 +31,13 @@ internal static class ComponentTerms {
     static LinkLabel Link(SetupPage page, string title, string file) {
         var link = new LinkLabel {
             Text=title, AutoSize=true, UseCompatibleTextRendering=false, LinkColor=SetupPage.Green, ActiveLinkColor=SetupPage.Ink,
-            VisitedLinkColor=SetupPage.Green, Margin=new Padding(0,0,page.Px(19),page.Px(6))
+            VisitedLinkColor=SetupPage.Green, Margin=new Padding(0,0,page.Px(10),page.Px(6))
         };
         link.LinkClicked += delegate { Open(file); };
         return link;
     }
     internal static Form Build() {
-        var page = new SetupPage(ru, 555);
+        var page = new SetupPage(ru, 580);
         page.Step.Text = T("1 из 3     Условия","1 of 3     Terms");
         page.Heading.Text = T("Перед установкой","Before you install");
         page.Paragraph(T("Установщик найдёт файлы рядом с собой или скачает их с GitHub (до 5,3 ГБ). Модели вы выберете позже в Studio.",
@@ -53,9 +53,11 @@ internal static class ComponentTerms {
         links.Controls.Add(Link(page,"RTX Video (PDF)",Files[4]));
         links.Controls.Add(Link(page,T("Условия компонентов","Component terms"),Files[5]));
         links.Controls.Add(Link(page,"AGPL-3.0",Files[0]));
-        links.Controls.Add(Link(page,T("Исходники","Source"),Files[2]));
+        var source=Link(page,T("Исходники","Source"),Files[2]);
+        source.Margin=new Padding(0,0,0,page.Px(6));
+        links.Controls.Add(source);
         page.Row(links,13);
-        var agree = new CheckBox {
+        var agree = new SweetCheck {
             Name="agree", AutoSize=true, UseCompatibleTextRendering=false, CheckAlign=ContentAlignment.MiddleLeft,
             Text=T("Я вправе использовать H3 в своей стране. Принимаю условия H3, включая ограничения на результаты, и условия RTX Video.",
                    "I am authorized to use H3 in my territory. I accept the H3 terms, including restrictions on outputs, and the RTX Video terms.")
@@ -78,10 +80,30 @@ internal static class ComponentTerms {
 // System-DPI aware. Keep standard window commands, tab navigation and native focus cues.
 // The body scrolls independently so the actions stay reachable on a small laptop.
 internal class SetupPage : Form {
-    internal static readonly Color Ink = Color.FromArgb(22,35,28);
-    internal static readonly Color Green = Color.FromArgb(39,102,45);
-    internal static readonly Color Muted = Color.FromArgb(80,95,86);
-    static readonly Color Lime = Color.FromArgb(207,245,74);
+    internal static readonly Color Ink=Candy.Ink, Green=Color.FromArgb(9,105,87), Muted=Color.FromArgb(91,77,97);
+    protected readonly Image Mascot;
+    readonly Image folderArt, finishArt;
+    readonly Panel illustration;
+    Image currentArt;
+    bool showArt=true;
+    bool stagePage;
+    static Image LoadArt(string file) {
+        using(var stream=typeof(SetupPage).Assembly.GetManifestResourceStream(file)) {
+            if(stream==null) return null;
+            using(var image=Image.FromStream(stream)) return new Bitmap(image);
+        }
+    }
+    protected void SetArt(bool visible,bool folder,bool done) {
+        stagePage=true;
+        currentArt=(done ? finishArt : folder ? folderArt : null) ?? Mascot;
+        showArt=visible;
+        FitArt();
+        illustration.Invalidate();
+    }
+    void FitArt() {
+        illustration.Visible=showArt && currentArt!=null && ClientSize.Width>=Px(590);
+        illustration.Width=stagePage ? Math.Min(Px(275),ClientSize.Width*31/100) : Math.Min(Px(238),ClientSize.Width/4);
+    }
     readonly float scale;
     readonly bool russian;
     readonly Panel viewport;
@@ -100,32 +122,43 @@ internal class SetupPage : Form {
         Text=T("Установка MiniMax Studio Lite","MiniMax Studio Lite Setup");
         StartPosition=FormStartPosition.CenterScreen;
         Font=Type(10,false);
-        BackColor=Color.White;
+        BackColor=Candy.Cream;
         ForeColor=Ink;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
         MinimumSize=new Size(Math.Min(Px(490),area.Width),Math.Min(Px(330),area.Height));
-        ClientSize=new Size(Math.Min(Px(740),area.Width-Px(24)),Math.Min(Px(height),area.Height-Px(65)));
+        ClientSize=new Size(Math.Min(Px(806),area.Width-Px(24)),Math.Min(Px(height),area.Height-Px(65)));
 
-        var header=new Panel { Dock=DockStyle.Top, Height=Px(76), BackColor=Color.FromArgb(18,35,26), Padding=new Padding(Px(26),0,Px(30),0) };
-        var brand=new Label { Text="MiniMax Studio Lite", Font=Type(15,true), ForeColor=Color.White,
+        Mascot=LoadArt("kawaii.png");
+        folderArt=LoadArt("kawaii-folder.png");
+        finishArt=LoadArt("kawaii-finish.png");
+        currentArt=Mascot;
+        Disposed+=delegate {
+            if(Mascot!=null) Mascot.Dispose();
+            if(folderArt!=null) folderArt.Dispose();
+            if(finishArt!=null) finishArt.Dispose();
+        };
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        var header=new Panel { Dock=DockStyle.Top, BackColor=Candy.Mint, Padding=new Padding(Px(83),0,Px(28),0) };
+        var brand=new Label { Text="MiniMax Studio Lite", Font=Type(16,true), ForeColor=Ink,
                               Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleLeft };
-        Step=new Label { Dock=DockStyle.Right, Width=Px(156), ForeColor=Lime, TextAlign=ContentAlignment.MiddleRight };
+        Step=new Label { Dock=DockStyle.Right, Width=Px(164), Font=Type(10,true), ForeColor=Ink,
+                         TextAlign=ContentAlignment.MiddleRight, UseCompatibleTextRendering=false };
         header.Controls.Add(brand);
         header.Controls.Add(Step);
-        using (var stream=typeof(SetupPage).Assembly.GetManifestResourceStream("studio-icon.png")) {
-            if (stream!=null) {
-                using (var original=Image.FromStream(stream)) {
-                    var logo=new PictureBox { Dock=DockStyle.Left, Width=Px(63), Padding=new Padding(0,Px(12),Px(11),Px(12)),
-                                              SizeMode=PictureBoxSizeMode.Zoom, Image=new Bitmap(original) };
-                    logo.Disposed+=delegate { logo.Image.Dispose(); };
-                    header.Controls.Add(logo);
-                }
-                Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            }
-        }
-        var actions=new FlowLayoutPanel { Dock=DockStyle.Bottom, Height=Px(77), FlowDirection=FlowDirection.RightToLeft,
-            WrapContents=false, BackColor=Color.FromArgb(246,248,245), Padding=new Padding(0,Px(17),Px(30),0) };
-        actions.Paint+=delegate(object sender,PaintEventArgs e) { e.Graphics.DrawLine(Pens.Gainsboro,0,0,actions.Width,0); };
+        header.Paint+=delegate(object sender,PaintEventArgs e) {
+            var g=e.Graphics;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            Candy.Slate(g,Px(49),header.Height/2f,Math.Min(Px(46),header.Height*.69f));
+        };
+        illustration=new Panel { Dock=DockStyle.Right };
+        illustration.Paint+=delegate(object sender,PaintEventArgs e) {
+            int width=illustration.Width-Px(20);
+            int side=Math.Min(width,illustration.Height-Px(16));
+            Candy.Art(e.Graphics,new Rectangle(0,Math.Max(Px(8),(illustration.Height-side)/3),side,side),currentArt);
+        };
+        illustration.Resize+=delegate { illustration.Invalidate(); };
+        var actions=new FlowLayoutPanel { Dock=DockStyle.Bottom, FlowDirection=FlowDirection.RightToLeft,
+            WrapContents=false, BackColor=Candy.Cream };
         Primary=MakeButton("next","",true);
         Secondary=MakeButton("cancel",T("Отмена","Cancel"),false);
         actions.Controls.Add(Primary);
@@ -134,11 +167,13 @@ internal class SetupPage : Form {
             UseCompatibleTextRendering=false, Height=Px(41), Margin=Padding.Empty };
         actions.Controls.Add(FooterNote);
         Action fit=delegate {
-            bool compact=ClientSize.Height<Px(435);
-            header.Height=Px(compact ? 64 : 76);
-            actions.Height=Px(compact ? 65 : 77);
-            actions.Padding=new Padding(0,Px(compact ? 11 : 17),Px(30),0);
-            FooterNote.Width=Math.Max(1,ClientSize.Width-Px(190));
+            bool compact=ClientSize.Height<Px(470);
+            FitArt();
+            header.Height=Px(compact ? 51 : 70);
+            header.Invalidate();
+            actions.Height=Px(compact ? 60 : 76);
+            actions.Padding=new Padding(0,Px(compact ? 8 : 15),Px(30),0);
+            FooterNote.Width=Math.Max(1,ClientSize.Width-Px(180));
         };
         ClientSizeChanged+=delegate { fit(); };
         fit();
@@ -150,15 +185,16 @@ internal class SetupPage : Form {
         viewport.Controls.Add(content);
         actions.TabIndex=2;
         Controls.Add(viewport);
+        Controls.Add(illustration);
         Controls.Add(actions);
         Controls.Add(header);
         Heading=Paragraph("",0);
-        Heading.Font=Type(18,true);
+        Heading.Font=Type(19,true);
     }
     internal void PinConsent(CheckBox agree) {
         // Keep the complete consent visible next to Continue even if the terms
         // scroll. Classic CheckBox otherwise reports just one line of text.
-        var strip=new Panel { Dock=DockStyle.Bottom, Padding=new Padding(Px(30),Px(5),Px(30),Px(15)), TabIndex=1 };
+        var strip=new Panel { BackColor=Color.FromArgb(255,236,235), Dock=DockStyle.Bottom, Padding=new Padding(Px(30),Px(10),Px(30),Px(10)), TabIndex=1 };
         agree.AutoSize=false;
         agree.Dock=DockStyle.Fill;
         strip.Controls.Add(agree);
@@ -169,21 +205,19 @@ internal class SetupPage : Form {
             if(strip.Height!=height) strip.Height=height;
         };
         Controls.Add(strip);
-        Controls.SetChildIndex(strip,1);
+        Controls.SetChildIndex(strip,2);
     }
     protected Button MakeButton(string name,string text,bool primary) {
-        var button=new Button {
-            Name=name, Text=text, FlatStyle=FlatStyle.Flat, UseVisualStyleBackColor=false,
-            ForeColor=Ink, BackColor=primary ? Lime : Color.White, Font=Type(10,primary),
-            Size=new Size(Px(primary ? 182 : 120),Px(41)), Margin=new Padding(Px(10),0,0,0), Cursor=Cursors.Hand
+        return new SweetButton {
+            Name=name, Text=text, PrimaryStyle=primary, FlatStyle=FlatStyle.Flat, UseVisualStyleBackColor=false,
+            ForeColor=Ink, Font=Type(10,true), Size=new Size(Px(primary ? 190 : 120),Px(44)),
+            Margin=new Padding(Px(9),0,0,0), Cursor=Cursors.Hand
         };
-        button.FlatAppearance.BorderColor=primary ? Lime : Color.FromArgb(157,169,160);
-        button.FlatAppearance.MouseOverBackColor=primary ? Color.FromArgb(190,231,57) : Color.FromArgb(234,240,231);
-        if (primary) button.EnabledChanged+=delegate {
-            button.BackColor=button.Enabled ? Lime : Color.FromArgb(229,233,226);
-            button.FlatAppearance.BorderColor=button.BackColor;
-        };
-        return button;
+    }
+    protected void FitBody(bool compact) {
+        int top=compact ? 9 : 18;
+        if(showArt) top+=Math.Min(95,Math.Max(0,(int)(ClientSize.Height/scale-435)/2));
+        content.Padding=new Padding(Px(compact ? 20 : 29),Px(top),Px(compact ? 20 : 29),Px(compact ? 5 : 13));
     }
     internal void Row(Control c,int gap) {
         c.Dock=DockStyle.Fill;
@@ -201,7 +235,7 @@ internal class SetupPage : Form {
 }
 
 // The foreground advances only on measured progress. Unknown-duration operations
-// use the native marquee so unpacking never looks like a frozen download.
+// use a moving stripe so unpacking never looks like a frozen download.
 internal sealed class SetupWindow : SetupPage {
     public event Action BrowseRequested, InstallRequested, CancelRequested, LaunchRequested;
     enum ScreenState { Folder, Installing, Stopping, Success, Error, Cancelled }
@@ -209,14 +243,27 @@ internal sealed class SetupWindow : SetupPage {
     readonly Label hint, operation, metrics, destination, percent;
     readonly TextBox parent, path, details;
     readonly Panel picker, meter;
-    readonly ProgressBar bar;
+    readonly CandyMeter bar;
     readonly LinkLabel openFolder;
+    readonly Label space;
+    readonly Timer spaceDelay=new Timer { Interval=280 };
+    readonly Timer rotate=new Timer { Interval=10500 };
+    readonly ToolTip help=new ToolTip();
+    readonly StoryCard feature;
+    readonly Label featureTitle, featureBody, position;
+    readonly Button pause, example, copy;
+    readonly string[][] stories;
+    int slide, pathVersion;
+    bool paused, showingExample;
 
     public string ParentPath {
         get { return parent.Text.Trim(); }
         set { parent.Text=value ?? ""; }
     }
-    public SetupWindow(bool russian) : base(russian,445) {
+    public SetupWindow(bool russian) : base(russian,532) {
+        stories=Stories(russian);
+        FooterNote.AutoEllipsis=true;
+        FooterNote.UseMnemonic=false;
         hint=Paragraph("",9);
         hint.ForeColor=Muted;
         picker=new Panel { Height=Px(43) };
@@ -226,8 +273,14 @@ internal sealed class SetupWindow : SetupPage {
         browse.Click+=delegate { if(BrowseRequested!=null) BrowseRequested(); };
         parent=new TextBox { Name="parentPath", Font=Type(12,false), Dock=DockStyle.Top,
                              AccessibleName=T("Диск или папка","Drive or folder") };
-        var field=new Panel { Dock=DockStyle.Fill, Padding=new Padding(0,Px(6),Px(12),0) };
-        field.Controls.Add(parent);
+        parent.BorderStyle=BorderStyle.None;
+        var field=new Panel { Dock=DockStyle.Fill, Padding=new Padding(0,0,Px(10),0) };
+        var frame=new SoftField { Dock=DockStyle.Fill, Padding=new Padding(Px(13),Px(10),Px(13),0) };
+        parent.Enter+=delegate { frame.Invalidate(); };
+        parent.Leave+=delegate { frame.Invalidate(); };
+        frame.Click+=delegate { parent.Focus(); };
+        frame.Controls.Add(parent);
+        field.Controls.Add(frame);
         picker.Controls.Add(field);
         picker.Controls.Add(browse);
         Row(picker,21);
@@ -238,21 +291,64 @@ internal sealed class SetupWindow : SetupPage {
         metrics.ForeColor=Green;
         meter=new Panel { Height=Px(34) };
         percent=new Label { Dock=DockStyle.Right, Width=Px(78), TextAlign=ContentAlignment.MiddleRight, Font=Type(14,true) };
-        var track=new Panel { Dock=DockStyle.Fill, Padding=new Padding(0,Px(10),0,Px(10)) };
-        bar=new ProgressBar { Name="progress", Dock=DockStyle.Fill, MarqueeAnimationSpeed=30 };
+        var track=new Panel { Dock=DockStyle.Fill, Padding=new Padding(0,Px(6),0,Px(6)) };
+        bar=new CandyMeter { Name="progress", Dock=DockStyle.Fill, AccessibleName=T("Ход установки","Installation progress") };
         track.Controls.Add(bar);
         meter.Controls.Add(track);
         meter.Controls.Add(percent);
         Row(meter,9);
+        feature=new StoryCard { Mascot=Mascot, Name="features", ColumnCount=1, RowCount=3, AutoSize=true,
+            AutoSizeMode=AutoSizeMode.GrowAndShrink, BackColor=Candy.Peach,
+            Padding=new Padding(Px(17),Px(12),Px(17),Px(10)) };
+        feature.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        for(int i=0;i<3;i++) feature.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        featureTitle=new Label { Name="featureTitle", AutoSize=true, Dock=DockStyle.Fill,
+            ForeColor=Color.FromArgb(116,42,83), Font=Type(14,true), Margin=Padding.Empty, UseMnemonic=false, UseCompatibleTextRendering=false };
+        featureBody=new Label { Name="featureBody", AutoSize=true, Dock=DockStyle.Fill,
+            Margin=new Padding(0,Px(5),0,Px(8)), UseMnemonic=false, UseCompatibleTextRendering=false };
+        var controls=new FlowLayoutPanel { AutoSize=true, WrapContents=true, Margin=Padding.Empty, Dock=DockStyle.Fill };
+        var previous=StoryButton("previous","‹",T("Предыдущая возможность","Previous feature"),33);
+        var next=StoryButton("nextFeature","›",T("Следующая возможность","Next feature"),33);
+        previous.Font=next.Font=Type(14,true);
+        position=new Label { Size=new Size(Px(44),Px(34)), Margin=Padding.Empty, TextAlign=ContentAlignment.MiddleCenter };
+        pause=StoryButton("pause","","",110);
+        example=StoryButton("example","","",138);
+        copy=StoryButton("copy",T("Копировать","Copy"),T("Скопировать пример","Copy example"),110);
+        previous.Click+=delegate { Advance(-1); };
+        next.Click+=delegate { Advance(1); };
+        pause.Click+=delegate { paused=!paused; showingExample=false; RenderStory(); };
+        example.Click+=delegate { showingExample=!showingExample; RenderStory(); };
+        copy.Click+=delegate {
+            try { Clipboard.SetText(stories[slide][2]); copy.Text=T("Скопировано","Copied"); }
+            catch(System.Runtime.InteropServices.ExternalException) { copy.Text=T("Ещё раз","Retry"); }
+        };
+        // Copy takes the place of Pause while the example is held on screen.
+        controls.Controls.AddRange(new Control[]{previous,position,next,pause,copy,example});
+        feature.Controls.Add(featureTitle,0,0);
+        feature.Controls.Add(featureBody,0,1);
+        feature.Controls.Add(controls,0,2);
+        Row(feature,15);
+        rotate.Tick+=delegate { Advance(1); };
+        Resize+=delegate {
+            if(state==ScreenState.Installing) FitProgress();
+            else FitBody(ClientSize.Height<Px(490));
+        };
+        Disposed+=delegate { rotate.Dispose(); spaceDelay.Dispose(); help.Dispose(); };
         details=new TextBox { Name="details", ReadOnly=true, Multiline=true, ScrollBars=ScrollBars.Vertical,
-            Height=Px(80), BackColor=Color.White, ForeColor=Color.FromArgb(146,37,25),
+            BorderStyle=BorderStyle.None, Height=Px(72), BackColor=Color.White, ForeColor=Color.FromArgb(146,37,25),
             AccessibleName=T("Подробности ошибки","Error details") };
-        Row(details,16);
+        var errorField=new SoftField { Height=Px(90), Padding=new Padding(Px(12),Px(10),Px(12),Px(10)) };
+        details.Dock=DockStyle.Fill;
+        errorField.Controls.Add(details);
+        Row(errorField,16);
         destination=Paragraph(T("Папка установки","Installation folder"),18);
         destination.ForeColor=Muted;
-        path=new TextBox { Name="destination", ReadOnly=true, BorderStyle=BorderStyle.None, BackColor=Color.White,
+        path=new TextBox { Name="destination", ReadOnly=true, BorderStyle=BorderStyle.None, BackColor=Candy.Cream,
             ForeColor=Ink, Font=Type(11,true), AccessibleName=destination.Text };
         Row(path,4);
+        space=Paragraph("",9);
+        space.ForeColor=Muted;
+        spaceDelay.Tick+=delegate { spaceDelay.Stop(); ReadSpace(pathVersion,path.Text); };
         openFolder=new LinkLabel { Text=T("Открыть папку","Open folder"), AutoSize=true, LinkColor=Green, ActiveLinkColor=Ink };
         openFolder.LinkClicked+=delegate {
             try { Process.Start(new ProcessStartInfo(path.Text){UseShellExecute=true}); }
@@ -278,6 +374,92 @@ internal sealed class SetupWindow : SetupPage {
         Secondary.DialogResult=DialogResult.None;
         SetBusy(false);
     }
+    Button StoryButton(string name,string text,string description,int width) {
+        var b=MakeButton(name,text,false);
+        b.Size=new Size(Px(width),Px(35));
+        b.Font=Type(9.5f,true);
+        b.Margin=new Padding(0,0,Px(5),Px(3));
+        b.AccessibleName=description;
+        if(description.Length>0) help.SetToolTip(b,description);
+        return b;
+    }
+    static string[][] Stories(bool ru) {
+        return ru ? new string[][] {
+            new[]{"Какой ролик вы хотите снять?", "Мы создали Studio, чтобы каждый мог попробовать себя в кино. Не нужно разбираться, какие узлы соединить и куда положить модели. Начните с идеи. Опишите, что зритель увидит и услышит.", "На рассвете бумажный кораблик плывёт по луже. Камера опускается к самой воде. В отражении проплывают облака, рядом щебечут птицы."},
+            new[]{"Оживите фотографию", "Выберите снимок для первого кадра. Опишите, что в нём должно двигаться и куда направить камеру. Для начала хватит одного действия.", "Человек медленно поворачивается к окну и улыбается. Камера остаётся на месте, за окном шумит дождь."},
+            new[]{"Задайте начало и финал", "Добавьте первый и последний кадры. Например, покажите пустую мастерскую и готовую картину. В описании подскажите, как одна сцена переходит в другую.", "Первый кадр — чистый холст, последний — готовый пейзаж. В ускоренной съёмке кисть наносит краску слой за слоем. Камера неподвижна."},
+            new[]{"Меняйте видео словами", "Откройте исходный ролик в редакторе. Опишите, что хотите изменить, и уточните, какие детали важно сохранить.", "Перенеси сцену в осенний парк. Сохрани движения человека, его одежду и ракурс камеры. По дорожке ветер гонит жёлтые листья."},
+            new[]{"Продолжите удачный дубль", "Когда хочется задержаться в сцене подольше, продолжите готовый ролик. Подскажите следующее действие и направление движения камеры.", "Камера продолжает следовать за велосипедистом. Он выезжает из тени на набережную. Вдали открывается море, слышен прибой."},
+            new[]{"Придумайте целую историю", "Подключите сценариста и задайте сюжет и длительность. Он поможет разбить историю на сцены. Перед генерацией можно поправить каждую из них.", "Придумай короткий фильм без слов о том, как бумажный кораблик добирается из двора до моря. Начни с крупного плана и закончи общим планом на закате."},
+            new[]{"Добавьте звук в описание", "Шаги по снегу, скрип двери или короткая реплика помогают рассказать историю. Попробуйте описать, какие звуки слышны рядом и какие доносятся издалека.", "Ночью смотритель открывает дверь маяка. Рядом звенят ключи, внизу разбиваются волны. Он тихо говорит «Пора зажигать свет»."},
+            new[]{"Работайте над своими проектами", "Мастер поможет скачать и подключить модели. После настройки вы сможете создавать видео на своей видеокарте. Пока идёт установка, выберите идею для первого ролика.", "На столе лежит открытый альбом. Нарисованная птица расправляет крылья, взлетает со страницы и кружит над столом. Слышен шелест бумаги."}
+        } : new string[][] {
+            new[]{"What would you like to film?", "We built Studio so anyone can try filmmaking. Studio connects the nodes and puts models in place for you. Start with an idea. Describe what your audience will see and hear.", "At sunrise a paper boat floats across a puddle. The camera lowers to the water. Clouds drift past in the reflection and birds sing nearby."},
+            new[]{"Bring a photo to life", "Use a photo as your first frame. Describe what moves and where the camera goes. One small gesture is enough to get started.", "The person slowly turns toward the window and smiles. The camera stays still. Rain taps against the glass."},
+            new[]{"Choose the first and last frames", "Give Studio two images and describe what happens between them. Try a blank canvas and a finished painting.", "A brush paints the landscape layer by layer in time lapse, starting on the blank canvas and ending on the finished painting. The camera stays still."},
+            new[]{"Edit video in words", "Open a clip in the editor. Describe what you want to change and which details you want to keep.", "Move the scene to a park in autumn. Keep the person's movements, clothes and camera angle. Yellow leaves blow across the path."},
+            new[]{"Continue a favorite take", "If you want to stay in a scene a little longer, extend the clip. Tell Studio what happens next and how the camera moves.", "The camera keeps following the cyclist out of the shade and onto the promenade. The sea comes into view. Waves break in the distance."},
+            new[]{"Plan a whole story", "Connect the writer, give it a story and choose a duration. It can break the story into scenes for you to review and edit before generation.", "Plan a short film without dialogue about a paper boat traveling from a courtyard to the sea. Start with a close-up and finish with a wide shot at sunset."},
+            new[]{"Describe the sound", "Footsteps in snow, a creaking door or a single line of dialogue can tell a story. Try describing sounds nearby and in the distance.", "A lighthouse keeper opens the door at night. Keys jingle nearby and waves crash far below. He whispers, “Time to light the lamp.”"},
+            new[]{"Make room for your own projects", "The wizard helps you download and connect models. Once set up, you can make videos on your own GPU. Pick an idea for your first clip while setup runs.", "A sketchbook lies open on a desk. A bird in the drawing stretches its wings, lifts off the page and circles the desk. Paper rustles."}
+        };
+    }
+    void Advance(int delta) {
+        slide=(slide+delta+stories.Length)%stories.Length;
+        showingExample=false;
+        RenderStory();
+    }
+    void RenderStory() {
+        rotate.Stop();
+        featureTitle.Text=stories[slide][0];
+        featureBody.Text=stories[slide][showingExample ? 2 : 1];
+        position.Text=(slide+1)+" / "+stories.Length;
+        pause.Text=pause.AccessibleName=paused ? T("Автосмена","Play") : T("Пауза","Pause");
+        ((SweetButton)pause).Playing=!paused;
+        pause.Enabled=!showingExample;
+        pause.Visible=!showingExample;
+        example.Text=example.AccessibleName=showingExample ? T("К описанию","Description") : T("Пример промпта","Example prompt");
+        copy.Visible=showingExample;
+        copy.Text=T("Копировать","Copy");
+        if(state==ScreenState.Installing && !paused && !showingExample && WindowState!=FormWindowState.Minimized) rotate.Start();
+    }
+    void FitProgress() {
+        if(state!=ScreenState.Installing || IsDisposed) return;
+        bool compact=ClientSize.Height<Px(490);
+        FitBody(compact);
+        Heading.Visible=!compact;
+        operation.Margin=new Padding(0,compact ? 0 : Px(9),0,0);
+        meter.Margin=new Padding(0,Px(compact ? 1 : 5),0,0);
+        feature.Margin=new Padding(0,Px(compact ? 6 : 13),0,0);
+        int art=ClientSize.Width<Px(565) || Mascot==null ? 0 : Math.Min(Px(203),ClientSize.Width-Px(498));
+        feature.ArtWidth=art;
+        feature.Padding=new Padding(Px(17),Px(compact ? 9 : 15),Px(13)+art,Px(compact ? 7 : 12));
+        feature.Invalidate();
+        // Keep navigation steady while the stories rotate.
+        featureBody.MinimumSize=new Size(0,TextRenderer.MeasureText("Ag",featureBody.Font).Height*4);
+        rotate.Enabled=!paused && !showingExample && WindowState!=FormWindowState.Minimized;
+    }
+    void ReadSpace(int version,string target) {
+        // A removable or network drive can take seconds to respond.
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                string root=Path.GetPathRoot(target);
+                if(String.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return;
+                long bytes=new DriveInfo(root).AvailableFreeSpace;
+                string msg=String.Format(T("Свободно {0:N1} ГБ. С рекомендуемыми моделями запланируйте около 120 ГБ.",
+                    "{0:N1} GB free. Allow about 120 GB with the recommended models."),bytes/1000000000.0);
+                bool exists=Directory.Exists(target) || File.Exists(target);
+                if(exists) msg=T("Эта папка уже существует. Выберите другое место, чтобы сохранить прежнюю установку.",
+                                "This folder already exists. Choose a different location to keep the existing installation.");
+                BeginInvoke((MethodInvoker)delegate {
+                    if(version!=pathVersion || state!=ScreenState.Folder || IsDisposed) return;
+                    space.Text=msg;
+                    space.ForeColor=exists ? Color.FromArgb(146,37,25) : Muted;
+                });
+            } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(ArgumentException) {}
+              catch(InvalidOperationException) {} catch(NotSupportedException) {} catch(System.Security.SecurityException) {}
+        });
+    }
     void PreviewPath() {
         string root=ParentPath.Trim('"');
         if(root.Length==2 && root[1]==':') root+="\\";
@@ -293,23 +475,38 @@ internal sealed class SetupWindow : SetupPage {
         path.Text=root.Length==0 ? T("Выберите диск или введите путь выше","Choose a drive or enter a path above")
             : root.TrimEnd('\\','/')+@"\MiniMax Studio";
         path.SelectionStart=0;
-        if(state==ScreenState.Folder) Primary.Enabled=root.Length!=0;
+        pathVersion++;
+        spaceDelay.Stop();
+        space.Visible=state==ScreenState.Folder;
+        if(state==ScreenState.Folder) {
+            Primary.Enabled=root.Length!=0;
+            space.ForeColor=Muted;
+            space.Text=T("С рекомендуемыми моделями запланируйте около 120 ГБ.","Allow about 120 GB with the recommended models.");
+            if(root.Length!=0) spaceDelay.Start();
+        }
     }
     void Change(ScreenState value,string title,string explanation,string action) {
         state=value;
         bool folder=value==ScreenState.Folder, active=value==ScreenState.Installing || value==ScreenState.Stopping;
         bool done=value==ScreenState.Success;
         Step.Text=folder ? T("2 из 3     Папка","2 of 3     Folder") : T("3 из 3     Установка","3 of 3     Install");
+        SetArt(value!=ScreenState.Installing,folder,done);
+        FitBody(ClientSize.Height<Px(490));
         Heading.Text=title;
         hint.Text=explanation;
+        rotate.Stop();
+        feature.Visible=value==ScreenState.Installing;
+        Heading.Visible=true;
+        destination.Visible=path.Visible=!active;
         FooterNote.Visible=value==ScreenState.Installing;
-        FooterNote.Text=explanation;
+        FooterNote.Text=T("Установка в ","Installing to ")+path.Text;
+        help.SetToolTip(FooterNote,FooterNote.Text);
         hint.Visible=explanation.Length!=0 && value!=ScreenState.Installing;
         picker.Visible=folder;
         openFolder.Visible=done;
         operation.Visible=metrics.Visible=false;
         meter.Visible=active;
-        details.Visible=value==ScreenState.Error;
+        details.Parent.Visible=value==ScreenState.Error;
         Primary.Visible=!active;
         Primary.Text=action;
         Primary.Enabled=true;
@@ -317,8 +514,9 @@ internal sealed class SetupWindow : SetupPage {
         Secondary.Enabled=value!=ScreenState.Stopping;
         Secondary.Text=active ? T("Отменить","Cancel") : folder ? T("Отмена","Cancel") : T("Закрыть","Close");
         AcceptButton=active ? null : Primary;
-        if(!active) bar.Style=ProgressBarStyle.Blocks;
+        if(!active) { bar.Animate(false); bar.Style=ProgressBarStyle.Blocks; }
         PreviewPath();
+        if(value==ScreenState.Installing) { FitProgress(); RenderStory(); }
         TopOfPage();
         if(Visible) {
             if(folder) parent.Focus();
@@ -329,8 +527,8 @@ internal sealed class SetupWindow : SetupPage {
     public void SetBusy(bool busy) {
         if(!busy) {
             Change(ScreenState.Folder,T("Куда установить Studio?","Where should Studio be installed?"),
-                T("Выберите диск или введите путь. Установщик создаст там папку MiniMax Studio.",
-                  "Choose a drive or enter a path. Setup will create a MiniMax Studio folder there."),
+                T("Выберите диск или введите путь для папки MiniMax Studio.",
+                  "Choose a drive or enter a location for the MiniMax Studio folder."),
                 T("Установить","Install"));
             return;
         }
@@ -352,10 +550,12 @@ internal sealed class SetupWindow : SetupPage {
         bool known=progress>=0;
         var style=known ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee;
         if(bar.Style!=style) bar.Style=style;
+        bar.Animate(!known);
         percent.Visible=known;
         if(known) {
             bar.Value=Math.Min(100,progress);
             percent.Text=bar.Value+"%";
+            bar.Invalidate();
         }
     }
     public void ShowCancelling() {
@@ -379,5 +579,188 @@ internal sealed class SetupWindow : SetupPage {
     }
     public void ShowCancelled(string message) {
         Change(ScreenState.Cancelled,T("Установка отменена","Installation cancelled"),message,T("Начать заново","Start again"));
+    }
+}
+
+// Drawing stays inside native controls. Windows still handles tab order,
+// keyboard activation, screen readers, window commands and button events.
+internal static class Candy {
+    internal static readonly Color Ink=Color.FromArgb(61,44,69), Cream=Color.FromArgb(255,251,243),
+        Mint=Color.FromArgb(206,248,231), Pink=Color.FromArgb(255,159,191),
+        Peach=Color.FromArgb(255,230,219), Lilac=Color.FromArgb(234,224,255),
+        Gold=Color.FromArgb(255,205,88), Edge=Color.FromArgb(97,73,100);
+    internal static GraphicsPath Round(RectangleF box,float radius) {
+        var p=new GraphicsPath();
+        float d=Math.Max(0.2f,Math.Min(radius*2,Math.Min(box.Width,box.Height)));
+        p.AddArc(box.Left,box.Top,d,d,180,90);
+        p.AddArc(box.Right-d,box.Top,d,d,270,90);
+        p.AddArc(box.Right-d,box.Bottom-d,d,d,0,90);
+        p.AddArc(box.Left,box.Bottom-d,d,d,90,90);
+        p.CloseFigure();
+        return p;
+    }
+    internal static void Shape(Graphics g,RectangleF box,float radius,Color fill,Color edge,float line) {
+        using(var path=Round(box,radius))
+        using(var brush=new SolidBrush(fill)) {
+            g.FillPath(brush,path);
+            if(line>0) using(var pen=new Pen(edge,line)) g.DrawPath(pen,path);
+        }
+    }
+    internal static void Spark(Graphics g,float x,float y,float r,Color color) {
+        using(var b=new SolidBrush(color)) g.FillPolygon(b,new PointF[] {
+            new PointF(x,y-r),new PointF(x+r*.29f,y-r*.28f),new PointF(x+r*.85f,y),
+            new PointF(x+r*.29f,y+r*.28f),new PointF(x,y+r),new PointF(x-r*.29f,y+r*.28f),
+            new PointF(x-r*.85f,y),new PointF(x-r*.29f,y-r*.28f) });
+    }
+    internal static void Slate(Graphics g,float x,float y,float size) {
+        var saved=g.Save();
+        g.TranslateTransform(x,y); g.ScaleTransform(size/48,size/48);
+        g.RotateTransform(-7);
+        Shape(g,new RectangleF(-19,-7,38,29),7,Pink,Ink,2.2f);
+        using(var brush=new SolidBrush(Ink))
+        using(var pen=new Pen(Ink,1.8f)) {
+            g.FillEllipse(brush,-10,4,3.6f,5); g.FillEllipse(brush,6.4f,4,3.6f,5);
+            g.DrawArc(pen,-4,6,8,6,12,156);
+            g.FillRectangle(brush,-19,-6,38,5);
+            g.RotateTransform(-13);
+            Shape(g,new RectangleF(-17,-16,39,8),2,Ink,Ink,1.5f);
+            using(var white=new Pen(Cream,4.5f))
+                for(int i=-14;i<18;i+=10) g.DrawLine(white,i,-9,i+4,-15);
+        }
+        g.Restore(saved);
+        Spark(g,x+size*.52f,y-size*.23f,size*.12f,Color.FromArgb(219,132,39));
+    }
+    internal static void Art(Graphics g,Rectangle bounds,Image image) {
+        if(image==null || bounds.Width<4 || bounds.Height<4) return;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        int side=Math.Min(bounds.Width,bounds.Height);
+        int x=bounds.X+(bounds.Width-side)/2,y=bounds.Y+(bounds.Height-side)/2;
+        g.DrawImage(image,x,y,side,side);
+    }
+}
+internal sealed class SweetButton : Button {
+    internal bool PrimaryStyle;
+    internal bool Playing;
+    bool over,down;
+    internal SweetButton() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw,true);
+    }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); over=true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); over=down=false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); down=true; Invalidate(); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); down=false; Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e) {
+        Graphics g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.Clear(Parent.BackColor);
+        float s=g.DpiX/96f;
+        Color ink=Enabled ? Candy.Ink : Color.FromArgb(107,96,109);
+        Color fill=PrimaryStyle ? Candy.Pink : Name=="example" ? Candy.Lilac :
+            Name=="browse" || Name=="copy" ? Candy.Mint : Color.White;
+        if(!Enabled) fill=Color.FromArgb(236,231,233);
+        else if(over) fill=PrimaryStyle ? Color.FromArgb(255,132,179) : Color.FromArgb(255,237,161);
+        Color edge=Enabled ? Candy.Edge : Color.FromArgb(193,182,192);
+        var box=new RectangleF(2*s,2*s,Width-4*s,Height-6*s);
+        float lift=down ? 0 : 2*s;
+        box.Y+=2*s-lift;
+        Candy.Shape(g,new RectangleF(box.X,box.Y+lift,box.Width,box.Height),box.Height/2,edge,edge,1.55f*s);
+        Candy.Shape(g,box,box.Height/2,fill,edge,1.55f*s);
+        var text=Rectangle.Round(box);
+        float cx=box.Left+box.Width/2,cy=box.Top+box.Height/2;
+        using(var pen=new Pen(ink,2.1f*s))
+        using(var brush=new SolidBrush(ink)) {
+            pen.StartCap=pen.EndCap=LineCap.Round; pen.LineJoin=LineJoin.Round;
+            if(Name=="previous" || Name=="nextFeature") {
+                float dx=(Name=="previous" ? -1 : 1)*s;
+                g.DrawLines(pen,new PointF[]{new PointF(cx-2*dx,cy-5*s),new PointF(cx+3*dx,cy),new PointF(cx-2*dx,cy+5*s)});
+            } else {
+                if(Name=="pause") {
+                    float x=box.Left+14*s;
+                    if(Playing) { g.DrawLine(pen,x-2*s,cy-4*s,x-2*s,cy+4*s); g.DrawLine(pen,x+2*s,cy-4*s,x+2*s,cy+4*s); }
+                    else g.FillPolygon(brush,new PointF[]{new PointF(x-3*s,cy-5*s),new PointF(x+4*s,cy),new PointF(x-3*s,cy+5*s)});
+                    text.X+=(int)(13*s); text.Width-=(int)(13*s);
+                }
+                TextRenderer.DrawText(g,Text,Font,text,ink,TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+        }
+        if(Focused && ShowFocusCues) using(var focus=Candy.Round(RectangleF.Inflate(box,-3*s,-3*s),box.Height/2))
+            using(var pen=new Pen(ink,1.4f*s){DashStyle=DashStyle.Dot}) g.DrawPath(pen,focus);
+    }
+}
+internal sealed class SweetCheck : CheckBox {
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.Clear(Parent.BackColor);
+        float s=g.DpiX/96f, y=Height/2f;
+        Candy.Shape(g,new RectangleF(2*s,y-10*s,20*s,20*s),6*s,Checked ? Candy.Mint : Color.White,Candy.Edge,1.7f*s);
+        if(Checked) using(var pen=new Pen(Candy.Ink,2.4f*s){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})
+            g.DrawLines(pen,new PointF[]{new PointF(7*s,y),new PointF(11*s,y+4*s),new PointF(18*s,y-5*s)});
+        int left=(int)(30*s);
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(left,0,Width-left,Height),ForeColor,
+            TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+    }
+}
+internal sealed class CandyMeter : ProgressBar {
+    readonly Timer animation=new Timer { Interval=45 };
+    int phase;
+    internal CandyMeter() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw,true);
+        animation.Tick+=delegate { phase=(phase+1)%100; Invalidate(); };
+    }
+    internal void Animate(bool run) { animation.Enabled=run; Invalidate(); }
+    protected override void Dispose(bool disposing) { if(disposing) animation.Dispose(); base.Dispose(disposing); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.Clear(Parent.BackColor);
+        float s=g.DpiX/96f;
+        var box=new RectangleF(1*s,1*s,Width-2*s,Height-2*s);
+        if(box.Width<1 || box.Height<1) return;
+        Candy.Shape(g,box,box.Height/2,Color.FromArgb(243,231,239),Candy.Edge,1.6f*s);
+        var inside=RectangleF.Inflate(box,-2.2f*s,-2.2f*s);
+        bool unknown=Style==ProgressBarStyle.Marquee;
+        float width=inside.Width*(unknown ? .27f : Value/100f);
+        if(width<=0) return;
+        float x=inside.X+(unknown ? (inside.Width-width)*Math.Abs(phase-50)/50f : 0);
+        using(var fill=Candy.Round(new RectangleF(x,inside.Y,width,inside.Height),inside.Height/2)) {
+            var save=g.Save();
+            g.SetClip(fill);
+            g.Clear(Color.FromArgb(39,176,151));
+            using(var stripe=new Pen(Color.FromArgb(108,224,189),9*s))
+                for(float i=x-22*s;i<x+width+22*s;i+=19*s) g.DrawLine(stripe,i,inside.Bottom,i+11*s,inside.Top);
+            using(var shine=new Pen(Color.FromArgb(140,255,255,255),2*s))
+                g.DrawLine(shine,x+6*s,inside.Y+3*s,x+width-6*s,inside.Y+3*s);
+            g.Restore(save);
+        }
+    }
+}
+internal sealed class SoftField : Panel {
+    internal SoftField() { DoubleBuffered=true; ResizeRedraw=true; }
+    protected override void OnPaint(PaintEventArgs e) {
+        float s=e.Graphics.DpiX/96f;
+        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+        Candy.Shape(e.Graphics,new RectangleF(s,s,Width-2*s,Height-2*s),13*s,Color.White,
+                    ContainsFocus ? SetupPage.Green : Candy.Edge,ContainsFocus ? 2.3f*s : 1.4f*s);
+    }
+}
+internal sealed class StoryCard : TableLayoutPanel {
+    internal Image Mascot;
+    internal int ArtWidth;
+    internal StoryCard() { DoubleBuffered=true; ResizeRedraw=true; }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        var g=e.Graphics;
+        float s=g.DpiX/96f;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.Clear(Candy.Cream);
+        Candy.Shape(g,new RectangleF(1*s,2*s,Width-2*s,Height-3*s),23*s,Color.FromArgb(231,178,165),Color.Transparent,0);
+        Candy.Shape(g,new RectangleF(1*s,1*s,Width-2*s,Height-5*s),23*s,BackColor,Color.FromArgb(204,137,137),1.4f*s);
+        if(ArtWidth>0) Candy.Art(g,new Rectangle(Width-ArtWidth-(int)(6*s),(int)(10*s),ArtWidth,Height-(int)(24*s)),Mascot);
     }
 }

@@ -54,6 +54,8 @@ def compile_installer(out, url):
     resources = ['/resource:'+str(p)+','+p.name for p in docs]
     resources.append('/resource:'+str(out/'manifest.json')+',release-manifest.json')
     artwork = src.parents[2] / 'frontend'
+    for name in ('kawaii.png', 'kawaii-folder.png', 'kawaii-finish.png'):
+        resources.append('/resource:'+str(src.with_name(name))+','+name)
     resources.extend(['/win32manifest:'+str(src.with_name('Setup.manifest')),
                       '/win32icon:'+str(artwork/'favicon.ico'),
                       '/resource:'+str(artwork/'studio-icon.png')+',studio-icon.png'])

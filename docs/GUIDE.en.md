@@ -18,7 +18,29 @@ You do not need to install system Python, Git or ComfyUI nodes manually for the 
 
 ## Installation
 
-Download **MiniMax-Studio-Setup.exe**. Run it, review the terms and choose the destination. It downloads and verifies three release parts (5.26 GB). For offline installation place the three parts beside the EXE.
+Check the [release status](../README.en.md#installation) first. While downloads are paused, do not run the old installer.
+
+Once the release is available, download **MiniMax-Studio-Setup.exe** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. The wizard needs internet access for missing models.
+
+Setup shows the transfer rate and amount received. An estimated time appears when the speed settles. You can browse tips, copy example prompts or minimize the window.
+
+If you close setup, choose the same folder next time. Setup checks the saved parts and resumes where possible. Keep the `.minimax-download-…` folder until setup finishes. Once the files are extracted, select **Launch Studio**.
+
+### Windows SmartScreen
+
+If you see “Windows protected your PC”, select **More info**. Windows may show an unknown publisher because the EXE is currently unsigned.
+
+To check the file, open PowerShell in the download folder and run
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MiniMax-Studio-Setup.exe | Select-Object -ExpandProperty Hash
+```
+
+Compare all 64 characters with the EXE entry in `SHA256SUMS.txt` from the same [official release](https://github.com/Dr-Beck/minimax-studio-lite/releases). Letter case does not matter. A match confirms you have the published file.
+
+If the release is active, you trust it and Windows only reports an unrecognized app, you can choose **Run anyway**. Stop if the checksum differs, a threat is detected or the file is quarantined. If the button is unavailable, keep your security settings in place.
+
+### First setup
 
 **Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
 

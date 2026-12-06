@@ -120,16 +120,21 @@ First setup requires internet access. Before installing, check the [requirements
 
 **Downloads are temporarily paused.** We are investigating a Malwarebytes alert and fixing an installer freeze. Please hold off on running the 1.164 setup file and keep Windows protection enabled. We will post the updated download here after testing.
 
-Once downloads resume
+### Once downloads resume
 
-1. Download and run the updated installer.
-2. Review the terms and choose a folder. Setup downloads and verifies three parts (5.26 GB).
-3. Open the new `MiniMax Studio` folder and run **`MiniMax Studio.exe`**.
+1. Download **MiniMax-Studio-Setup.exe** from the new official release and run it.
+
+   **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
+
+2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies three parts (5.26 GB). You can minimize the window.
+3. Select **Launch Studio**. For later launches, open `MiniMax Studio.exe` in the installed folder.
 4. In the wizard, choose **Install recommended INT8**. Studio downloads and connects the models and components automatically (about 64 GB more on a fresh installation).
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
 
 If you already have the three release parts, place them beside the installer. Setup extracts them automatically.
+
+If the download stops, run the same installer again and choose the same folder. Setup checks the saved parts and resumes the download when the server supports it.
 
 The recommended setup includes both INT8 models, the text encoder, VAEs and both Turbo LoRAs. Realism People is available in the library and can be enabled when needed.
 

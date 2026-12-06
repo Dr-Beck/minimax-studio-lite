@@ -11,12 +11,14 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
 [assembly: AssemblyVersion("1.164.1.0")]
 [assembly: AssemblyFileVersion("1.164.1.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static class Installer {
     static string LabelFor(string ru, string en) {
@@ -72,16 +74,18 @@ internal static class Installer {
     static int stagePercent = -1;
     static volatile bool cancelled;
     static HttpWebRequest activeRequest;
-    static bool committed;
+    static bool committed, committing, cacheSaved;
     static long downloadBase, downloadCurrent, downloadTotal, networkBytes, lastBytes;
     static int currentPart, partCount;
-    static bool downloading;
+    static bool downloading, resumed;
     static DateTime lastSample;
+    static double smoothedSpeed;
+    static int steadySamples;
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     static void CheckCancelled() { if (cancelled) throw new OperationCanceledException(); }
     static bool CancelInstall() {
         HttpWebRequest pending;
-        lock (stateLock) { if (committed) return false; cancelled = true; downloading = false; pending = activeRequest; }
+        lock (stateLock) { if (committed || committing) return false; cancelled = true; downloading = false; pending = activeRequest; }
         if (pending != null) ThreadPool.QueueUserWorkItem(delegate { pending.Abort(); });
         ShowStatus(LabelFor("Отмена установки, подождите…", "Cancelling installation, please wait…"));
         return true;
@@ -136,17 +140,96 @@ internal static class Installer {
         input.Dispose();
         return null;
     }
-    static FileStream Part(Uri manifest, string stage, string name, long size, string expected) {
+    // A held directory handle prevents replacement while its children are in use.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle file, out FileInfoNative info);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateDirectory(string path, IntPtr security);
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileInfoNative {
+        public uint attributes, creationLow, creationHigh, accessLow, accessHigh, writeLow, writeHigh;
+        public uint volume, sizeHigh, sizeLow, links, indexHigh, indexLow;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref byte info, uint size);
+    static void DeleteCacheFile(string path) {
+        if (!File.Exists(path)) return;
+        using (var handle = OpenSafe(path, DeleteAccess, 0, 3, false)) {
+            byte disposition = 1;
+            if (!SetFileInformationByHandle(handle, 4, ref disposition, 1)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+    }
+    const uint ReadAccess = 0x80000000, WriteAccess = 0x40000000, DeleteAccess = 0x00010000;
+    const uint OpenReparse = 0x00200000, BackupSemantics = 0x02000000, Reparse = 0x400;
+    static SafeFileHandle OpenSafe(string path, uint access, uint share, uint mode, bool directory) {
+        var handle = CreateFile(path, access, share, IntPtr.Zero, mode,
+            OpenReparse | (directory ? BackupSemantics : 0), IntPtr.Zero);
+        if (handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); handle.Dispose(); throw new System.ComponentModel.Win32Exception(error, "Cannot safely open " + path); }
+        FileInfoNative info;
+        if (!GetFileInformationByHandle(handle, out info)) { int error = Marshal.GetLastWin32Error(); handle.Dispose(); throw new System.ComponentModel.Win32Exception(error); }
+        if ((info.attributes & Reparse) != 0 || (!directory && (info.links != 1 || (info.attributes & 0x10) != 0)) || (directory && (info.attributes & 0x10) == 0)) {
+            handle.Dispose(); throw new IOException("Unsafe cache path: " + path);
+        }
+        return handle;
+    }
+    static void HoldDirectories(string path, List<SafeFileHandle> handles) {
+        var missing = new Stack<string>();
+        string current = Path.GetFullPath(path);
+        while (!Directory.Exists(current)) {
+            missing.Push(current);
+            string previous = Path.GetDirectoryName(current.TrimEnd(Path.DirectorySeparatorChar));
+            if (String.IsNullOrEmpty(previous) || previous == current) throw new IOException("Invalid installation path.");
+            current = previous;
+        }
+        var parents = new Stack<string>();
+        for (string at = current; !String.IsNullOrEmpty(at); ) {
+            parents.Push(at);
+            if (String.Equals(at.TrimEnd(Path.DirectorySeparatorChar), Path.GetPathRoot(at).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) break;
+            string next = Path.GetDirectoryName(at.TrimEnd(Path.DirectorySeparatorChar));
+            if (String.IsNullOrEmpty(next) || String.Equals(next, at, StringComparison.OrdinalIgnoreCase)) break;
+            at = next;
+        }
+        while (parents.Count != 0) handles.Add(OpenSafe(parents.Pop(), 0, 3, 3, true));
+        while (missing.Count != 0) {
+            string dir = missing.Pop();
+            if (!CreateDirectory(dir, IntPtr.Zero) && Marshal.GetLastWin32Error() != 183)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            handles.Add(OpenSafe(dir, 0, 3, 3, true));
+        }
+    }
+    static FileStream SafeCacheFile(string path, FileAccess access, FileMode mode) {
+        uint desired = access == FileAccess.Read ? ReadAccess : ReadAccess | WriteAccess;
+        uint creation = mode == FileMode.CreateNew ? 1u : mode == FileMode.Open ? 3u : 4u;
+        var handle = OpenSafe(path, desired, 0, creation, false);
+        try { return new FileStream(handle, access); } catch { handle.Dispose(); throw; }
+    }
+    static FileStream CacheVerifiedPart(string path, long size, string expected) {
+        if (!File.Exists(path)) return null;
+        FileStream input = SafeCacheFile(path, FileAccess.Read, FileMode.Open);
+        try {
+            if (input.Length == size && HashChecked(input) == expected) { input.Position = 0; return input; }
+        } catch { input.Dispose(); throw; }
+        input.Dispose(); return null;
+    }
+    static FileStream Part(Uri manifest, string cache, string name, long size, string expected) {
         string local = manifest.IsFile ? new Uri(manifest, name).LocalPath :
             Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), name);
         FileStream found = VerifiedPart(local, size, expected);
         if (found != null) return found;
         if (manifest.IsFile) throw new InvalidDataException("Missing or damaged file: " + name);
-        string target = Path.Combine(stage, name);
+        string target = Path.Combine(cache, name);
+        found = CacheVerifiedPart(target, size, expected);
+        if (found != null) { lock (stateLock) { cacheSaved = true; resumed = true; } return found; }
         for (int attempt = 0; attempt < 3; ++attempt) {
             try {
-                long offset = File.Exists(target) ? new FileInfo(target).Length : 0;
-                if (offset >= size) { File.Delete(target); offset = 0; }
+                long offset;
+                using (var probe = SafeCacheFile(target, FileAccess.ReadWrite, FileMode.OpenOrCreate)) {
+                    offset = probe.Length;
+                    if (offset > 0) lock (stateLock) { cacheSaved = true; resumed = true; }
+                    if (offset >= size) { probe.SetLength(0); offset = 0; }
+                }
                 var req = (HttpWebRequest)WebRequest.Create(new Uri(manifest, name));
                 lock (stateLock) { CheckCancelled(); activeRequest = req; }
                 req.Timeout = 30000; req.ReadWriteTimeout = 30000;
@@ -161,43 +244,99 @@ internal static class Installer {
                         throw new InvalidDataException("Unexpected range for " + name);
                     lock (stateLock) { downloading = true; downloadCurrent = offset; }
                     using (var input = reply.GetResponseStream())
-                    using (var output = new FileStream(target, offset == 0 ? FileMode.Create : FileMode.Append, FileAccess.Write)) {
+                    using (var output = SafeCacheFile(target, FileAccess.ReadWrite, FileMode.Open)) {
+                        if (offset == 0) output.SetLength(0);
+                        output.Position = offset;
                         var buffer = new byte[262144];
                         int n, last = -1;
                         while ((n = input.Read(buffer, 0, buffer.Length)) > 0) {
                             CheckCancelled();
                             if (output.Length + n > size) throw new InvalidDataException("Unexpected size for " + name);
                             output.Write(buffer, 0, n);
-                            lock (stateLock) { downloadCurrent = output.Length; networkBytes += n; }
+                            lock (stateLock) { downloadCurrent = output.Length; networkBytes += n; cacheSaved = true; }
                             int pct = (int)(100L * output.Length / size);
-                            if (pct != last) { ShowStatus(String.Format(LabelFor("Загрузка {0}: {1:N1} из {2:N1} МБ ({3}%)", "Downloading {0}: {1:N1} of {2:N1} MB ({3}%)"), name, output.Length / 1048576.0, size / 1048576.0, pct)); last = pct; }
+                            if (pct != last) { ShowStatus(String.Format(LabelFor("Загрузка {0}: {1:N1} из {2:N1} МБ ({3}%)", "Downloading {0}: {1:N1} of {2:N1} MB ({3}%)"), name, output.Length / 1000000.0, size / 1000000.0, pct)); last = pct; }
                         }
                     }
                 }
                 lock (stateLock) { downloading = false; }
                 ShowStatus(String.Format(LabelFor("Проверяем часть {0} из {1}", "Checking part {0} of {1}"), currentPart, partCount));
-                found = VerifiedPart(target, size, expected);
+                found = CacheVerifiedPart(target, size, expected);
                 if (found != null) return found;
                 throw new IOException("Incomplete or damaged file: " + name);
             } catch (Exception e) {
                 CheckCancelled();
+                var web = e as WebException;
+                var response = web == null ? null : web.Response as HttpWebResponse;
+                var code = response == null ? (HttpStatusCode)0 : response.StatusCode;
+                if (response != null) response.Close();
+                if (code == HttpStatusCode.NotFound)
+                    throw new IOException(LabelFor("Файлы выпуска временно недоступны. Повторите позже.", "The release files are temporarily unavailable. Please try again later."), e);
+                if (code == HttpStatusCode.RequestedRangeNotSatisfiable) {
+                    using (var partial = SafeCacheFile(target, FileAccess.ReadWrite, FileMode.Open)) partial.SetLength(0);
+                    continue;
+                }
                 if (attempt == 2 || (!(e is WebException) && !(e is IOException)))
                     throw new IOException(LabelFor("Не удалось получить ", "Could not download ") + name +
                         LabelFor(". Повторите установку или положите части выпуска рядом с установщиком. ",
                                  ". Retry setup or put the release parts next to the installer. ") + e.Message, e);
-                System.Threading.Thread.Sleep(800 * (attempt + 1));
+                lock (stateLock) {
+                    downloading = false;
+                    latestStatus = String.Format(LabelFor("Повторяем загрузку · попытка {0} из 3", "Retrying download · attempt {0} of 3"),attempt+2);
+                }
+                for (int wait=0;wait<8*(attempt+1);++wait) { CheckCancelled(); Thread.Sleep(100); }
             } finally { lock (stateLock) { activeRequest = null; downloading = false; } }
         }
         throw new IOException(name);
     }
     static void Install(string location, string parent, string manifestHash) {
+        if (!Regex.IsMatch(manifestHash ?? "", @"^[0-9a-f]{64}$")) throw new InvalidDataException("Invalid manifest hash.");
         var manifestUri = new Uri(location, UriKind.Absolute);
         if (!manifestUri.IsFile && manifestUri.Scheme != Uri.UriSchemeHttps) throw new Exception("Manifest must use HTTPS.");
-        Directory.CreateDirectory(parent);
+        parent = new DirectoryInfo(Path.GetFullPath(parent)).FullName;
+        if (parent.Length > Path.GetPathRoot(parent).Length) parent=parent.TrimEnd(Path.DirectorySeparatorChar);
+        var heldDirectories = new List<SafeFileHandle>();
+        Mutex mutex = null; bool mutexHeld = false;
+        FileStream cacheLock = null;
+        string cache = null;
+        try {
+        HoldDirectories(parent, heldDirectories);
+        FileInfoNative parentInfo;
+        if (!GetFileInformationByHandle(heldDirectories[heldDirectories.Count - 1], out parentInfo))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        string identity = String.Format("{0:X8}-{1:X8}{2:X8}", parentInfo.volume, parentInfo.indexHigh, parentInfo.indexLow);
+        mutex = new Mutex(false, @"Global\MiniMaxStudioInstall-" + identity);
+        try { mutexHeld = mutex.WaitOne(0); } catch (AbandonedMutexException) { mutexHeld = true; }
+        if (!mutexHeld) throw new IOException(LabelFor("Установка в эту папку уже выполняется.", "An installation to this folder is already running."));
         string final = Path.Combine(Path.GetFullPath(parent), "MiniMax Studio");
         if (Directory.Exists(final) || File.Exists(final)) throw new Exception(LabelFor("В этом расположении уже есть MiniMax Studio. Выберите другую папку: существующие файлы не будут перезаписаны.", "MiniMax Studio already exists here. Choose another folder to keep existing files intact."));
+        cache = Path.Combine(parent, ".minimax-download-" + manifestHash);
+        if (!Directory.Exists(cache)) {
+            // Prepare the ownership marker before publishing the cache directory.
+            // A crash cannot leave an ambiguous empty destination behind.
+            string initial = Path.Combine(parent, ".minimax-cache-init-" + Guid.NewGuid().ToString("N"));
+            if (!CreateDirectory(initial, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                using (var initialHandle = OpenSafe(initial, 0, 3, 3, true))
+                using (var markerFile = SafeCacheFile(Path.Combine(initial, "owner.txt"), FileAccess.ReadWrite, FileMode.CreateNew))
+                using (var writer = new StreamWriter(markerFile, Encoding.ASCII)) writer.Write("MiniMax Studio installer cache v1 " + manifestHash);
+                try { Directory.Move(initial, cache); }
+                catch (IOException) { if (!Directory.Exists(cache)) throw; }
+            } finally { if (Directory.Exists(initial)) Directory.Delete(initial, true); }
+        }
+        heldDirectories.Add(OpenSafe(cache, 0, 3, 3, true));
+        string marker = Path.Combine(cache, "owner.txt");
+        string cacheLockPath = Path.Combine(cache, "install.lock");
+        if (!File.Exists(marker)) throw new IOException(LabelFor("Папка кэша занята другими данными. Выберите другую папку установки.", "The cache folder contains other data. Choose another installation folder."));
+        using (var markerFile = SafeCacheFile(marker, FileAccess.Read, FileMode.Open)) {
+            if (markerFile.Length > 128) throw new IOException("Unrecognized installer cache.");
+            using (var reader = new StreamReader(markerFile, Encoding.ASCII))
+                if (reader.ReadToEnd() != "MiniMax Studio installer cache v1 " + manifestHash) throw new IOException("Unrecognized installer cache.");
+        }
+        cacheLock = SafeCacheFile(cacheLockPath, FileAccess.ReadWrite, FileMode.OpenOrCreate);
         string stage = Path.Combine(Path.GetFullPath(parent), ".minimax-install-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stage);
+        if (!CreateDirectory(stage, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        SafeFileHandle stageHandle = OpenSafe(stage, 0, 3, 3, true);
         try {
             ShowStatus(LabelFor("Загрузка сведений о выпуске...", "Downloading release details…"));
             string manifestFile = Path.Combine(stage, "manifest.json");
@@ -229,10 +368,9 @@ internal static class Installer {
                     long size = Convert.ToInt64(part["bytes"]);
                     string expected = (string)part["sha256"];
                     if (size <= 0 || size >= 2147483648L || !Regex.IsMatch(expected, @"^[0-9a-f]{64}$")) throw new Exception("Invalid part metadata.");
-                    using (var input = Part(manifestUri, stage, name, size, expected)) CopyChecked(input, output);
+                    using (var input = Part(manifestUri, cache, name, size, expected)) CopyChecked(input, output);
                     lock (stateLock) { downloadBase += size; downloadCurrent = 0; }
-                    string temporary = Path.Combine(stage, name);
-                    if (File.Exists(temporary)) File.Delete(temporary);
+
                 }
             }
             ShowStatus(LabelFor("Распаковка Studio. Это может занять несколько минут...", "Extracting Studio. This may take several minutes…"));
@@ -265,7 +403,12 @@ internal static class Installer {
             // A newly extracted file can still have an open Windows handle. Never merge or overwrite.
             for (int attempt = 0; ; attempt++) {
                 CheckCancelled();
-                try { lock (stateLock) { CheckCancelled(); Directory.Move(app, final); committed = true; } break; }
+                try {
+                    lock (stateLock) { CheckCancelled(); committing = true; }
+                    try { Directory.Move(app, final); lock (stateLock) committed = true; }
+                    finally { lock (stateLock) committing = false; }
+                    break;
+                }
                 catch (Exception e) {
                     int code = e.HResult & 0xffff;
                     if (!(e is IOException || e is UnauthorizedAccessException) ||
@@ -276,17 +419,56 @@ internal static class Installer {
                     System.Threading.Thread.Sleep(500);
                 }
             }
-        } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+            // Delete only the declared part files, using their non-reparse handles.
+            foreach (object raw in parts) {
+                var item = (Dictionary<string, object>)raw;
+                try { DeleteCacheFile(Path.Combine(cache, (string)item["name"])); }
+                catch { /* Installation succeeded; leave any undeletable cache for manual cleanup. */ }
+            }
+        } finally {
+            stageHandle.Dispose();
+            try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+            catch (IOException) { if (!committed) throw; }
+            catch (UnauthorizedAccessException) { if (!committed) throw; }
+        }
+        } finally {
+            bool saved = false;
+            if (cacheLock != null && cache != null && !committed) {
+                try {
+                    foreach (string file in Directory.GetFiles(cache, "lite.zip.part*")) {
+                        if (!Regex.IsMatch(Path.GetFileName(file), @"^lite\.zip\.part[0-9]{4,}$")) continue;
+                        using (var probe = SafeCacheFile(file, FileAccess.Read, FileMode.Open))
+                            if (probe.Length > 0) { saved = true; break; }
+                    }
+                } catch { saved = false; }
+            }
+            lock (stateLock) cacheSaved = saved;
+            if (cacheLock != null) cacheLock.Dispose();
+            // Remove only our two metadata files after a successful install.
+            // Never recursively remove a shared or unexpectedly populated cache.
+            if (committed && cacheLock != null) {
+                try {
+                    if (Directory.GetFileSystemEntries(cache).Length==2) {
+                        DeleteCacheFile(Path.Combine(cache,"install.lock"));
+                        DeleteCacheFile(Path.Combine(cache,"owner.txt"));
+                        heldDirectories[heldDirectories.Count-1].Dispose();
+                        Directory.Delete(cache,false);
+                    }
+                } catch (IOException) {} catch (UnauthorizedAccessException) {}
+                  catch (System.ComponentModel.Win32Exception) {}
+            }
+            for (int i = heldDirectories.Count - 1; i >= 0; --i) heldDirectories[i].Dispose();
+            if (mutexHeld) mutex.ReleaseMutex();
+            if (mutex != null) mutex.Dispose();
+        }
     }
     static void SaveReceipt(string parent, string folder) {
         string settings = Directory.CreateDirectory(Path.Combine(parent, folder, "data", "private")).FullName;
         File.WriteAllText(Path.Combine(settings, "h3-terms-v1.accepted"), "h3-2026-08-02-v1");
     }
     [STAThread] static int Main(string[] args) {
-        SetProcessDPIAware();
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        // Opt into modern path handling on .NET Framework 4.6.2+, before System.IO is used.
+        // Legacy path checks reject extended Windows paths. Set the defaults
+        // before WinForms can cause System.IO to cache its compatibility mode.
         var appContext = Type.GetType("System.AppContext");
         if (appContext != null) {
             var setSwitch = appContext.GetMethod("SetSwitch", new Type[] { typeof(string), typeof(bool) });
@@ -295,6 +477,13 @@ internal static class Installer {
                 setSwitch.Invoke(null, new object[] { "Switch.System.IO.BlockLongPaths", false });
             }
         }
+        return Run(args);
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int Run(string[] args) {
+        SetProcessDPIAware();
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
         bool accepted = args.Length > 0 && args[0] == "--accept-component-terms";
         if (accepted) args = new List<string>(args).GetRange(1,args.Length-1).ToArray();
         bool testLocal = args.Length == 3 && args[0] == "--test-local";
@@ -343,7 +532,7 @@ internal static class Installer {
                         string selected = (window.ParentPath ?? "").Trim().Trim('"');
                         if (Regex.IsMatch(selected, @"^[A-Za-z]:$")) selected += @"\";
                         if (String.IsNullOrWhiteSpace(selected)) { window.ShowError(LabelFor("Выберите папку для установки.", "Choose a folder for installation.")); return; }
-                        lock (stateLock) { cancelled = false; committed = false; latestStatus = ""; stagePercent = -1; downloading = false; downloadBase = downloadCurrent = downloadTotal = networkBytes = lastBytes = 0; lastSample = DateTime.UtcNow; }
+                        lock (stateLock) { cancelled = false; committed = false; committing = false; cacheSaved = false; resumed = false; latestStatus = ""; stagePercent = -1; downloading = false; downloadBase = downloadCurrent = downloadTotal = networkBytes = lastBytes = 0; lastSample = DateTime.UtcNow; smoothedSpeed = 0; steadySamples = 0; }
                         busy = true; window.SetBusy(true);
                         window.ShowProgress(LabelFor("Подготовка к установке…", "Preparing installation…"), -1);
                         timer.Start();
@@ -355,8 +544,8 @@ internal static class Installer {
                                 timer.Stop(); busy = false;
                                 if (closeWhenDone && (failure == null || failure is OperationCanceledException)) { window.Close(); return; }
                                 closeWhenDone = false;
-                                if (failure is OperationCanceledException) window.ShowCancelled(LabelFor("Можно выбрать другую папку и запустить установку снова.", "You can choose another folder and start setup again."));
-                                else if (failure != null) window.ShowError(failure.Message);
+                                if (failure is OperationCanceledException) window.ShowCancelled(cacheSaved ? LabelFor("Загруженные части сохранены. Повторите установку в ту же папку, чтобы продолжить.", "Downloaded parts were saved. Retry in the same folder to resume.") : LabelFor("Можно выбрать папку и запустить установку снова.", "Choose a folder and start setup again."));
+                                else if (failure != null) window.ShowError(failure.Message + (cacheSaved ? LabelFor("\nЗагруженные части сохранены. Повторите установку в ту же папку, чтобы продолжить.", "\nDownloaded parts were saved. Retry in the same folder to resume.") : ""));
                                 else {
                                     installed = Path.Combine(Path.GetFullPath(selected), "MiniMax Studio");
                                     window.ShowSuccess(LabelFor("Запустите Studio, чтобы выбрать модели в мастере первой настройки.", "Launch Studio to choose models in the first-run wizard."));
@@ -377,11 +566,23 @@ internal static class Installer {
                                 long done = downloadBase + downloadCurrent;
                                 DateTime now = DateTime.UtcNow;
                                 double elapsed = (now - lastSample).TotalSeconds;
-                                double speed = elapsed > 0 ? Math.Max(0, networkBytes - lastBytes) / 1048576.0 / elapsed : 0;
+                                double speed = elapsed > 0 ? Math.Max(0, networkBytes - lastBytes) / 1000000.0 / elapsed : 0;
                                 lastBytes = networkBytes; lastSample = now;
                                 percent = (int)Math.Min(100, 100.0 * done / downloadTotal);
-                                message = String.Format(LabelFor("Часть {0} из {1} · {2:N1} из {3:N1} МБ\nСкорость: {4:N2} МБ/с", "Part {0} of {1} · {2:N1} of {3:N1} MB\nSpeed: {4:N2} MB/s"), currentPart, partCount, done / 1048576.0, downloadTotal / 1048576.0, speed);
-                            } else { lastBytes = networkBytes; lastSample = DateTime.UtcNow; }
+                                if (speed <= 0) { smoothedSpeed = 0; steadySamples = 0; }
+                                else {
+                                    if (smoothedSpeed > 0 && (speed > smoothedSpeed * 2 || speed * 2 < smoothedSpeed)) steadySamples = 0;
+                                    smoothedSpeed = smoothedSpeed == 0 ? speed : 0.25 * speed + 0.75 * smoothedSpeed;
+                                    ++steadySamples;
+                                }
+                                string eta = "";
+                                if (steadySamples >= 4 && smoothedSpeed > 0) {
+                                    double seconds = (downloadTotal - done) / (smoothedSpeed * 1000000.0);
+                                    if (seconds >= 0 && seconds < 8640000)
+                                        eta = String.Format(LabelFor(" · Осталось примерно {0:N0} мин", " · About {0:N0} min left"), Math.Max(1, Math.Ceiling(seconds / 60)));
+                                }
+                                message = String.Format(resumed ? LabelFor("Продолжение: часть {0} из {1} · {2:N1} из {3:N1} МБ\nСкорость: {4:N2} МБ/с{5}", "Resuming: part {0} of {1} · {2:N1} of {3:N1} MB\nSpeed: {4:N2} MB/s{5}") : LabelFor("Часть {0} из {1} · {2:N1} из {3:N1} МБ\nСкорость: {4:N2} МБ/с{5}", "Part {0} of {1} · {2:N1} of {3:N1} MB\nSpeed: {4:N2} MB/s{5}"), currentPart, partCount, done / 1000000.0, downloadTotal / 1000000.0, speed, eta);
+                            } else { lastBytes = networkBytes; lastSample = DateTime.UtcNow; smoothedSpeed = 0; steadySamples = 0; }
                         }
                         window.ShowProgress(message, percent);
                     };
