@@ -55,9 +55,9 @@ If the release is active, you trust it and Windows only reports an unrecognized 
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.165 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
+**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.166 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
 
-**In Studio 1.165** components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
+**Studio 1.166** adds **MiniMax Studio** shortcuts to the desktop and **Start → All apps**. Components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
 
 If the initial Studio download was interrupted, reopen the installer and select the original destination. For a separate clean installation choose an empty folder. Keep existing projects in place.
 

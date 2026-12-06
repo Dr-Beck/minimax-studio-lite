@@ -14,9 +14,9 @@ Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launc
 
 **Installer 1.164.5.** Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
-**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.165 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
+**Already installed Studio?** Start it as usual. If the old wizard starts a 126 GB download, select **Pause** there. The app update downloads separately. When **Update 1.166 downloaded** appears, close Studio and open it again. Check **Settings → Version and update** if needed. You can keep your existing installation.
 
-**In Studio 1.165** components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
+**Studio 1.166** adds **MiniMax Studio** shortcuts to the desktop and **Start → All apps**. Components install automatically while you select a ComfyUI folder or download FL and REF. The old all-model queue stays stopped. Projects, settings and downloaded files are preserved.
 
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
