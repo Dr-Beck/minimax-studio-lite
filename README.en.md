@@ -4,51 +4,27 @@
 
 # MiniMax Studio Lite
 
-**Change footage with words. Create entire films on your own GPU.**
+**Make films on your own GPU, from the first idea to the final take.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.171](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Describe a scene, bring a photo to life, or continue a video you’ve already shot. Studio helps you write the script, generate scenes with sound, and cut them into a film. You don’t need to build a ComfyUI workflow.
 
-## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
-
-Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
-
-**Installer 1.171.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
-
-**Already installed Studio?** On eligible systems, Studio can recover from a CUDA 13 startup failure by installing CUDA 12.8. Allow about 12 GB for this step. Existing model files are reused. Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
-
-**If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
-
-If setup is unfinished, the wizard opens again next time. Kawaii is the default theme.
-
-[Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
-
-[Video editor](#editor) · [Long films](#long-video) · [Models](#models) · [Features](#features) · [OpenClaw and MCP](#agents) · [Guide](docs/GUIDE.en.md) · [Help](TESTING.en.md)
+[Examples](#editor) · [Features](#features) · **[Download and install](#installation)** · [Русский](README.md)
 
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
 
 *Left — motion in Kimodo. The video on the right was generated with MiniMax H3. Open this example in Studio.*
 
+Independent project · Powered by [MiniMax H3](MiniMax-H3-Community-LICENSE.txt)
+
 </div>
-
-Independent project · [Studio source](source/README-RU.md) · [AGPL-3.0](LICENSE) · [Third-party notices](licenses/THIRD-PARTY-NOTICES.md)
-
-Powered by MiniMax H3 · [H3](MiniMax-H3-Community-LICENSE.txt) · [NVIDIA RTX Video SDK](licenses/NVIDIA_RTX_Video_SDK_License.pdf) · [Issues](https://github.com/Dr-Beck/minimax-studio-lite/issues/new)
-
-**Before using H3.** This is an independent application supporting MiniMax H3. MiniMax does not publish this build. The demo video was generated with MiniMax H3. Model weights download separately. The H3 community license excludes the EU, UK, Republic of Korea and US. Check your authorization to use the model and share outputs wherever they will be accessible. The restrictions also cover previously installed models. [Full terms and acceptable use policy](MiniMax-H3-Community-LICENSE.txt) · [Report misuse](https://github.com/Dr-Beck/minimax-studio-lite/issues/new).
-
-Setup asks you to read and accept the terms. If running from source or without the installer, open H3 terms in Studio. Acceptance stays local. Share the clean installer so each recipient can review the terms independently.
-
-**Interface language** is selected from Windows. Change it in the setup wizard or under **Settings → Appearance → Language**. Save any edits before reloading. Your prompts, dialogue and projects stay in their original language.
-
-You can enter an idea in English. The writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
-
-**MiniMax Studio** turns an idea, a photograph or a short clip into a film with sound. Work by hand, let Studio handle the process from script to assembly, or ask your AI agent to make the film. Video generation runs locally on an NVIDIA RTX GPU.
 
 <a name="editor"></a>
 
-## AI video editor · change any moment in a finished video
+## Love the whole video except for three seconds? Reshoot those three seconds.
 
-Imagine you have filmed a mountain trip. You like the video, but want to change the person's clothing in one scene. Open the whole video, select the relevant seconds and describe what should happen.
+Select the moment, describe the change, and compare takes. Studio puts your chosen take back into the full video. You can keep the original dialogue and sound.
+
+Suppose you want to change what the hiker is wearing. Attach a photo of the jacket and describe the change.
 
 > Replace the yellow jacket with the blue windbreaker in the photo. When the person raises their arms, the sleeves should move with them. Preserve the face, gestures, mountains in the background and camera movement. Keep the original audio.
 
@@ -56,7 +32,7 @@ Imagine you have filmed a mountain trip. You like the video, but want to change 
 
 *Example video generated with MiniMax H3.*
 
-**The result is the full video with the selected passage changed.** You keep the original. There is no need to cut the video in advance, adjust its resolution by hand, build a ComfyUI workflow or join clips in another editor.
+You keep the original. Studio matches the frame size and assembles the full edit.
 
 1. **Drop in the source.** Use a short vertical clip or a long horizontal recording in a supported format. You can also start with a finished film.
 2. **Show where the edit belongs.** Set the start and end on the timeline. Move boundaries one frame at a time if needed. For a local edit, also mark the region in the frame.
@@ -82,7 +58,7 @@ Imagine you have filmed a mountain trip. You like the video, but want to change 
 
 <a name="long-video"></a>
 
-## “Infinite video” with continuation
+## Make longer films one scene at a time
 
 **Ask an agent to make a 5–10 minute film while you get on with other things.** Here is an example request for a local or cloud agent with access to Studio.
 
@@ -104,63 +80,41 @@ You can plan up to **14 minutes** in one run. After that, use **«Продолж
 
 [↑ Back to top](#start)
 
-<a name="agents"></a>
+<a name="features"></a>
 
-## OpenClaw and the built-in MCP server
+## What else can you make in Studio?
 
-**Studio includes a control interface for an AI agent.** An agent can open a project, supply materials, start work, monitor progress and retrieve the result. You can open the same project in the regular interface at any time.
+[Longer films](#long-video) · [First video](#first-video) · [Models](#models) · [Writer](#writer) · [Agent control](#agents)
 
-- **OpenClaw.** Studio includes instructions for the agent. In an already configured OpenClaw installation, send an ordinary message to request work, provided the agent can run commands on the computer hosting Studio.
-- **MCP.** The server is included. Enable control under **«Настройки → Агенты»** (Settings → Agents), click **«Копировать MCP»** (Copy MCP) and add the configuration to your client. The tool catalog describes the available operations and parameters.
-- **Cloud agent.** Use a cloud model in a client with local access to the control interface. You do not need to expose Studio's port to the internet. Decide in advance which frames and audio may be sent for review.
+| Task | How it works |
+| --- | --- |
+| Create a scene from a description | Specify the action, camera movement, dialogue and sound. Add images, audio and video as references if desired. |
+| Bring a photo to life | Provide a first frame. Add a last frame if the ending matters. Extend the beginning or end of source video to continue it. |
+| Assemble a long video | Set the total duration. Studio prepares parts, passes the last 22 frames for continuation and assembles the film. A final guide applies to the end of the entire video. Check joins, especially when the description changes location. |
+| Keep a character consistent | Create a character card with reference materials and use it in different scenes. |
+| Compare LoRAs | Choose models, a shared seed and test descriptions. Ten LoRAs in one test produce ten videos. Choose the result visually. |
+| Set motion | Open the **Kimodo** example, compare the preview with the video, and install the components if you want to create your own motion. |
+| Improve a result | Face enhancement, automatic color correction, **RTX ×2** upscaling and **RIFE** motion smoothing are available. Availability depends on the selected mode and hardware. |
 
-The writer prepares text for generation. Autonomous review and retakes require a connected agent with suitable capabilities and an explicit assignment. For a fully local workflow, choose local writer and agent models.
+### Record a line or create sound
 
-[Connecting, commands, reviewing takes and managing jobs](docs/AGENTS.en.md)
+On **«Аудио»** (Audio), enter a phrase or describe an effect, such as footsteps in snow. You can provide a sound sample. The finished result is saved as a separate WAV for editing.
+
+![Creating speech and sound effects in Studio's light theme](docs/images/audio-en.png)
 
 [↑ Back to top](#start)
 
-<a name="installation"></a>
+<a name="first-video"></a>
 
-## Installation
+## Your first video
 
-Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models
+1. Open **MiniMax Studio.exe**. On first launch, connect or download the video models.
+2. Write your own prompt or connect a writer. Try Qwen 9B for a simple scene or Qwen 27B with vision for more complex scenes.
+3. On **«Видео»** (Video), create a project and describe one action. For a trial, a few seconds, **0.3 MP**, and the standard accelerated profile are enough.
 
-First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt).
+   > A red paper boat floats in a puddle. The camera slowly lowers toward the water. Soft rain can be heard.
 
-1. Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from the official release and run it.
-
-   **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
-
-2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies the selected package. You can minimize the window.
-3. Select **Launch Studio**. For later launches, open `MiniMax Studio.exe` in the installed folder.
-4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
-   - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
-   - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
-5. A green check in setup confirms that Studio found the FL and REF files. “Engine running” appears when the engine responds. Other ComfyUI installations are collapsed in settings. They do not need their own copies of these models. If you have no writer yet, select **Choose a writer** in the Studio header. You can download 9B or 27B directly. **Choose later** brings this step back at the next launch. **Write my own prompts** saves your choice and stops the reminder. You can always add a writer from the header. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself.
-6. Once the engine and video models are ready, select **Open Studio**.
-
-**[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
-
-If you already have all parts of the selected package, place them beside the installer. Setup extracts them automatically.
-
-**The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
-
-You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
-
-Studio automatically installs the video and writer engines, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Realism People LoRA. Studio downloads alternative INT4 video models, the INT8 encoder and the FP16 video VAE only when you select them in settings and apply the changes.
-
-Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Realism People for individual scenes.
-
-| If you are… | What to do |
-| --- | --- |
-| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
-| Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
-| Already using models with ComfyUI | **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing. |
-
-Studio checks for updates on launch. If an update arrives while you work, Studio prepares it in the background. Finish your work or select Install in the header. See **Settings → Version and update**.
-
-The **Source code** and **Code → Download ZIP** links contain this repository's contents. The application is under **Releases → Assets**.
+4. Start video creation. You can compare takes within the scene. The complete assembled video opens on **«Фильм»** (Film).
 
 [↑ Back to top](#start)
 
@@ -185,50 +139,32 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 [↑ Back to top](#start)
 
-<a name="first-video"></a>
-
-## Your first video
-
-1. Open **MiniMax Studio.exe**. On first launch, connect or download the video models.
-2. Write your own prompt or connect a writer. Try Qwen 9B for a simple scene or Qwen 27B with vision for more complex scenes.
-3. On **«Видео»** (Video), create a project and describe one action. For a trial, a few seconds, **0.3 MP**, and the standard accelerated profile are enough.
-
-   > A red paper boat floats in a puddle. The camera slowly lowers toward the water. Soft rain can be heard.
-
-4. Start video creation. You can compare takes within the scene. The complete assembled video opens on **«Фильм»** (Film).
-
-[↑ Back to top](#start)
-
-<a name="features"></a>
-
-## Features
-
-| Task | How it works |
-| --- | --- |
-| Create a scene from a description | Specify the action, camera movement, dialogue and sound. Add images, audio and video as references if desired. |
-| Bring a photo to life | Provide a first frame. Add a last frame if the ending matters. Extend the beginning or end of source video to continue it. |
-| Assemble a long video | Set the total duration. Studio prepares parts, passes the last 22 frames for continuation and assembles the film. A final guide applies to the end of the entire video. Check joins, especially when the description changes location. |
-| Keep a character consistent | Create a character card with reference materials and use it in different scenes. |
-| Compare LoRAs | Choose models, a shared seed and test descriptions. Ten LoRAs in one test produce ten videos. Choose the result visually. |
-| Set motion | Open the **Kimodo** example, compare the preview with the video, and install the components if you want to create your own motion. |
-| Improve a result | Face enhancement, automatic color correction, **RTX ×2** upscaling and **RIFE** motion smoothing are available. Availability depends on the selected mode and hardware. |
-
-### Record a line or create sound
-
-On **«Аудио»** (Audio), enter a phrase or describe an effect, such as footsteps in snow. You can provide a sound sample. The finished result is saved as a separate WAV for editing.
-
-![Creating speech and sound effects in Studio's light theme](docs/images/audio-en.png)
-
-[↑ Back to top](#start)
-
 <a name="writer"></a>
 
 ## Writer and memory
 
+Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Qwen 9B or 27B, or write your own prompts.
+
 - **Built-in GGUF model.** In **«Авто»** (Auto) mode, Studio first tries CUDA with MTP patches and falls back to official llama.cpp if startup fails. Supported Bonsai weights use PrismML. If a recognized model lacks its vision encoder, Studio offers to download it.
 - **Your own server.** Start LM Studio, vLLM or a compatible server with an image-capable model and click **«Поиск серверов»** (Find servers).
 - **Cloud API.** For frame analysis, check the recipient and permission to send images. Text requests are available without that permission.
-- **Low VRAM.** The built-in writer offers a four-bit KV cache; the default is eight-bit. This is separate from H3 video model quantization.
+- Studio fits the built-in writer’s context to available GPU memory and retries if memory runs short. Auto mode keeps at least 16,384 tokens. Cards with less than 16 GB of VRAM default to a 4-bit KV cache. Cards with 16 GB or more use 8-bit. You can set the device, context and cache manually in writer settings.
+
+[↑ Back to top](#start)
+
+<a name="agents"></a>
+
+## OpenClaw and the built-in MCP server
+
+**Studio includes a control interface for an AI agent.** An agent can open a project, supply materials, start work, monitor progress and retrieve the result. You can open the same project in the regular interface at any time.
+
+- **OpenClaw.** Studio includes instructions for the agent. In an already configured OpenClaw installation, send an ordinary message to request work, provided the agent can run commands on the computer hosting Studio.
+- **MCP.** The server is included. Enable control under **«Настройки → Агенты»** (Settings → Agents), click **«Копировать MCP»** (Copy MCP) and add the configuration to your client. The tool catalog describes the available operations and parameters.
+- **Cloud agent.** Use a cloud model in a client with local access to the control interface. You do not need to expose Studio's port to the internet. Decide in advance which frames and audio may be sent for review.
+
+The writer prepares text for generation. Autonomous review and retakes require a connected agent with suitable capabilities and an explicit assignment. For a fully local workflow, choose local writer and agent models.
+
+[Connecting, commands, reviewing takes and managing jobs](docs/AGENTS.en.md)
 
 [↑ Back to top](#start)
 
@@ -248,7 +184,74 @@ Under **«Настройки → Агенты»** (Settings → Agents), allow l
 
 The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring and cancellation. The [user guide](docs/GUIDE.en.md) explains modes and settings. If you encounter an error, start with [troubleshooting](TESTING.en.md).
 
----
+<a name="installation"></a>
 
-Powered by MiniMax H3 · [Model license](MiniMax-H3-Community-LICENSE.txt) · [NOTICE](NOTICE) · [Report an issue](https://github.com/Dr-Beck/minimax-studio-lite/issues/new)
+## Download and install MiniMax Studio for Windows
+
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.172](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+
+First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt). The H3 license has regional restrictions.
+
+<details><summary>MiniMax H3 terms and regional restrictions</summary>
+
+**Before using H3.** This is an independent application supporting MiniMax H3. MiniMax does not publish this build. The demo video was generated with MiniMax H3. Model weights download separately. The H3 community license excludes the EU, UK, Republic of Korea and US. Check your authorization to use the model and share outputs wherever they will be accessible. The restrictions also cover previously installed models. [Full terms and acceptable use policy](MiniMax-H3-Community-LICENSE.txt) · [Report misuse](https://github.com/Dr-Beck/minimax-studio-lite/issues/new).
+
+Setup asks you to read and accept the terms. If running from source or without the installer, open H3 terms in Studio. Acceptance stays local. Share the clean installer so each recipient can review the terms independently.
+
+</details>
+
+1. Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from the official release and run it.
+
+   **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
+
+2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies the selected package. You can minimize the window.
+3. Select **Launch Studio**. Next time, use the desktop or Start menu shortcut.
+4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
+   - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
+   - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
+5. Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Qwen 9B or 27B, or write your own prompts. A green check by the engine means Studio found the FL and REF files.
+6. Once the engine and video models are ready, select **Open Studio**.
+
+**[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
+
+**Already using Studio?** From 1.167 onward, Studio checks for updates on launch and installs missed fixes in one go. Your projects and models stay in place.
+
+**If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.
+
+<details><summary>Setup details, updates and troubleshooting</summary>
+
+If setup is unfinished, the wizard opens again next time. Kawaii is the default theme.
+
+**Interface language** is selected from Windows. Change it in the setup wizard or under **Settings → Appearance → Language**. Save any edits before reloading. Your prompts, dialogue and projects stay in their original language.
+
+You can enter an idea in English. The writer still drafts the editable screenplay and scene titles in Russian. The generation prompt is in English. Switching the interface language leaves existing projects and dialogue intact.
+
+If you already have all parts of the selected package, place them beside the installer. Setup extracts them automatically.
+
+**The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
+
+You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
+
+Studio automatically installs the video and writer engines, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Realism People LoRA. Studio downloads alternative INT4 video models, the INT8 encoder and the FP16 video VAE only when you select them in settings and apply the changes.
+
+Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Realism People for individual scenes.
+
+| If you are… | What to do |
+| --- | --- |
+| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
+| Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
+| Already using models with ComfyUI | **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing. |
+
+Studio checks for updates on launch. If an update arrives while you work, Studio prepares it in the background. Finish your work or select Install in the header. See **Settings → Version and update**.
+
+The **Source code** and **Code → Download ZIP** links contain this repository's contents. The application is under **Releases → Assets**.
+
+</details>
+
+[Guide](docs/GUIDE.en.md) · [Help](TESTING.md) · [Make your first video](#first-video)
+
+Independent project · [Studio source](source/README-RU.md) · [AGPL-3.0](LICENSE) · [Third-party notices](licenses/THIRD-PARTY-NOTICES.md)
+
+Powered by MiniMax H3 · [H3](MiniMax-H3-Community-LICENSE.txt) · [NVIDIA RTX Video SDK](licenses/NVIDIA_RTX_Video_SDK_License.pdf) · [Issues](https://github.com/Dr-Beck/minimax-studio-lite/issues/new)
+
 [↑ Back to top](#start)
