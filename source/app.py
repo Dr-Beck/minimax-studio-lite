@@ -69,6 +69,15 @@ def main():
     server = StudioHTTPServer(('127.0.0.1',args.port),service)
     if args.desktop:
         import threading
+        def prepare_shortcuts():
+            try:
+                from studio.storage import read_json
+                if read_json(ROOT / 'BUILD.json', {}).get('edition') == 'lite':
+                    from studio.desktop_shortcut import ensure_on_launch
+                    ensure_on_launch(ROOT)
+            except Exception as exc:
+                print('Shortcut setup deferred:', type(exc).__name__, file=sys.stderr)
+        threading.Thread(target=prepare_shortcuts, name='studio-shortcuts', daemon=True).start()
         def prepare_engine():
             try:
                 from studio.storage import read_json
