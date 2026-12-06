@@ -12,7 +12,7 @@ Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/m
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-Only the EXE is needed. Setup downloads the rest (5.26 GB). Choose your models on first launch.
+Download the EXE. It downloads Studio (5.26 GB). On first launch Studio automatically installs all video and writing tools (about 127 GB more on a new PC).
 
 **Already installed Lite 1.164?** Close Studio, run the new EXE, select your existing MiniMax Studio folder and confirm **Update wizard**. Your models, projects and settings stay in place. If setup is still downloading, close the old installer and select the original destination to resume.
 
@@ -122,7 +122,7 @@ The writer prepares text for generation. Autonomous review and retakes require a
 
 ## Installation
 
-Windows x64 · NVIDIA RTX · About 120 GB free with models
+Windows x64 · NVIDIA RTX · Allow about 160 GB of free space including models
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt).
 
@@ -132,7 +132,7 @@ First setup requires internet access. Before installing, check the [requirements
 
 2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies three parts (5.26 GB). You can minimize the window.
 3. Select **Launch Studio**. For later launches, open `MiniMax Studio.exe` in the installed folder.
-4. In the wizard, choose **Install recommended INT8**. Studio downloads and connects the models and components automatically (about 64 GB more on a fresh installation).
+4. Wait for **All set**. Studio sets up the engine, models and writer automatically. You can hide the setup window.
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
 
@@ -140,17 +140,17 @@ If you already have the three release parts, place them beside the installer. Se
 
 **The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
 
-The recommended setup includes both INT8 models, the text encoder, VAEs and both Turbo LoRAs. Realism People is available in the library and can be enabled when needed.
+Setup shows transfer speed and progress. Restarting Studio resumes the download automatically. If you pressed **Pause**, press **Resume** when ready.
 
-**Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
+Setup includes both INT8 and INT4 video models, both text encoders, video and audio VAEs, both Turbo LoRAs, Realism People, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the built-in Qwen 9B writer with vision. Existing writer settings are preserved.
 
-**Install all, including INT4** (about 119.5 GB from scratch) adds FP16 video VAE, an alternative text encoder, Maxine and two INT4 video models. **Use INT4 video only for very simple clips. Quality can be noticeably lower.** The recommended NVFP4 text encoder works with INT8 video. For an optional local writer, install Qwen 3.5 9B and its vision encoder on the Writer step. Existing writer selections are preserved.
+Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Realism People for individual scenes.
 
 | If you are… | What to do |
 | --- | --- |
 | First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
-| Already using models with ComfyUI | Select your ComfyUI, Portable or models folder in the wizard. Review the files found and connect the folder. Studio shows what is missing. |
+| Already using models with ComfyUI | Click **I already have models** and choose a ComfyUI or models folder. Studio links it and downloads missing files. |
 
 After installation, Studio checks for new releases. The header shows download percentage and speed; the patch is installed at the next launch. Disable updates under **«Настройки → Версия и обновление»** (Settings → Version and update). If GitHub requires sign-in, download the patch through your browser.
 
@@ -162,7 +162,7 @@ The **Source code** and **Code → Download ZIP** links contain this repository'
 
 ## Which models should I choose?
 
-**For your first launch, select the recommended INT8 set in the wizard.** Studio has been practically tested with this combination for reference-guided and keyframe-guided generation. For long and complex scenes, we recommend **Qwen 27B** with image support as the writer. You do not need to find the files manually using the links.
+New installations use INT8 by default. You can change the model before generating.
 
 | Component | What to choose | Source |
 | --- | --- | --- |
@@ -183,8 +183,8 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 ## Your first video
 
-1. Open **MiniMax Studio.exe**. The wizard offers to connect models. For a first installation, the recommended **INT8** set is a good starting point.
-2. Choose a writer. For complex scenes we recommend **Qwen 27B** with image support. For simple descriptions, start with **9B**. If you want to write the H3 prompt yourself, use manual input.
+1. Open **MiniMax Studio.exe** and let setup finish.
+2. Try the built-in Qwen 9B writer for your first clip. For complex scenes you can connect Qwen 27B with vision.
 3. On **«Видео»** (Video), create a project and describe one action. For a trial, a few seconds, **0.3 MP**, and the standard accelerated profile are enough.
 
    > A red paper boat floats in a puddle. The camera slowly lowers toward the water. Soft rain can be heard.

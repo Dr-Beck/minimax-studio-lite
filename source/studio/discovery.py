@@ -240,7 +240,7 @@ def installation_paths(root, configured='', supplied=''):
         try:
             for child in list(seed.iterdir())[:200]:
                 if child.is_dir() and ('comfy' in child.name.lower() or 'minimax' in child.name.lower()):
-                    for path in (child, child / 'ComfyUI'):
+                    for path in (child, child / 'ComfyUI', child / 'MiniMaxRuntime' / 'ComfyUI'):
                         if (path / 'main.py').is_file() and (path / 'comfy').is_dir():
                             candidates.append(path.resolve())
         except OSError:

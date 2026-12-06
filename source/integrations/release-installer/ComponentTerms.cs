@@ -40,17 +40,18 @@ internal static class ComponentTerms {
         var page = new SetupPage(ru, 580);
         page.Step.Text = T("1 из 3     Условия","1 of 3     Terms");
         page.Heading.Text = T("Перед установкой","Before you install");
-        page.Paragraph(T("Установщик найдёт файлы рядом с собой или скачает их с GitHub (до 5,3 ГБ). Модели вы выберете позже в Studio.",
-                         "Setup uses the files next to the installer or downloads them from GitHub (up to 5.3 GB). Choose your models later in Studio."), 8);
+        page.Paragraph(T("Установщик скачает до 5,3 ГБ. При первом запуске Studio сама установит полный комплект для видео и сценариста (ещё около 127 ГБ).",
+                         "Setup downloads up to 5.3 GB. On first launch Studio automatically installs the full video and writing tools (about 127 GB more)."), 8);
         page.Paragraph(T("MiniMax Studio — независимая программа. Код доступен по AGPL-3.0 без гарантий. Для сторонних компонентов действуют отдельные условия.",
                          "MiniMax Studio is an independent application. Studio code is available under AGPL-3.0 without warranty. Third-party components have separate terms."), 14);
         page.Paragraph(T("Базовая лицензия MiniMax H3 исключает ЕС, Великобританию, Республику Корея и США. Ограничения касаются также готовых моделей и результатов. Используйте H3 только там, где у вас есть право. Соблюдайте раздел V и приложение A.",
                          "The MiniMax H3 community license excludes the EU, UK, Republic of Korea and US. This covers existing models and outputs. Use H3 only where authorized. Follow Section V and Exhibit A."), 10);
-        page.Paragraph(T("Мастер отдельно скачивает модели H3 и модуль улучшения видео из выпуска Enhancer. К модулю применяются условия RTX Video.",
-                         "The wizard downloads H3 models and the video enhancement module separately. The module comes from Enhancer and uses the RTX Video terms."), 10);
+        page.Paragraph(T("Загрузку можно приостановить. Если модели уже есть, укажите их папку в Studio.",
+                         "You can pause the download. If you already have models, link their folder in Studio."), 10);
         var links = new FlowLayoutPanel {AutoSize=true, WrapContents=true};
         links.Controls.Add(Link(page,"MiniMax H3",Files[3]));
         links.Controls.Add(Link(page,"RTX Video (PDF)",Files[4]));
+        links.Controls.Add(Link(page,"Maxine (PDF)","NVIDIA-Software-License-Agreement-2025.05.05.pdf"));
         links.Controls.Add(Link(page,T("Условия компонентов","Component terms"),Files[5]));
         links.Controls.Add(Link(page,"AGPL-3.0",Files[0]));
         var source=Link(page,T("Исходники","Source"),Files[2]);
@@ -59,8 +60,8 @@ internal static class ComponentTerms {
         page.Row(links,13);
         var agree = new SweetCheck {
             Name="agree", AutoSize=true, UseCompatibleTextRendering=false, CheckAlign=ContentAlignment.MiddleLeft,
-            Text=T("Я вправе использовать H3 в своей стране. Принимаю условия H3, включая ограничения на результаты, и условия RTX Video.",
-                   "I am authorized to use H3 in my territory. I accept the H3 terms, including restrictions on outputs, and the RTX Video terms.")
+            Text=T("Я вправе использовать H3 в своей стране. Принимаю условия H3, включая ограничения на результаты, и условия NVIDIA RTX Video и Maxine.",
+                   "I am authorized to use H3 in my territory. I accept the H3 terms, including restrictions on outputs, and the NVIDIA RTX Video and Maxine terms.")
         };
         page.PinConsent(agree);
         // Focusing the first license link would scroll past the introduction.
@@ -494,8 +495,8 @@ internal sealed class SetupWindow : SetupPage {
                 string root=Path.GetPathRoot(target);
                 if(String.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return;
                 long bytes=new DriveInfo(root).AvailableFreeSpace;
-                string msg=String.Format(T("Свободно {0:N1} ГБ. С рекомендуемыми моделями запланируйте около 120 ГБ.",
-                    "{0:N1} GB free. Allow about 120 GB with the recommended models."),bytes/1000000000.0);
+                string msg=String.Format(T("Свободно {0:N1} ГБ. Для полной установки оставьте около 160 ГБ.",
+                    "{0:N1} GB free. Allow about 160 GB for the full installation."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
                 string installed=FindInstalled==null ? null : FindInstalled(Path.GetDirectoryName(target));
                 long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
@@ -547,7 +548,7 @@ internal sealed class SetupWindow : SetupPage {
             ResumeButtons(-1);
             Primary.Enabled=root.Length!=0;
             space.ForeColor=Muted;
-            space.Text=T("С рекомендуемыми моделями запланируйте около 120 ГБ.","Allow about 120 GB with the recommended models.");
+            space.Text=T("Для полной установки оставьте около 160 ГБ.","Allow about 160 GB for the full installation.");
             if(root.Length!=0) spaceDelay.Start();
         }
     }

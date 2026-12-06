@@ -51,6 +51,7 @@ def compile_installer(out, url, wizard=None):
     root = src.parents[2].parent
     docs = [root/'LICENSE',root/'NOTICE',root/'MiniMax-H3-Community-LICENSE.txt']
     docs += [root/'licenses'/n for n in ('NVIDIA_RTX_Video_SDK_License.pdf','COMPONENTS.txt','SOURCE.txt','Enhancer-MIT-LICENSE.txt')]
+    docs.append(src.parents[2]/'frontend/maxine-licenses/NVIDIA-Software-License-Agreement-2025.05.05.pdf')
     resources = ['/resource:'+str(p)+','+p.name for p in docs]
     resources.append('/resource:'+str(out/'manifest.json')+',release-manifest.json')
     if wizard is not None:

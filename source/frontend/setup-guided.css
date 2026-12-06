@@ -1,0 +1,51 @@
+/* First-run wizard. Keep progress and the current action together. */
+#connections-dialog .guide[hidden], #connections-dialog .guide [hidden],
+#connections-dialog .wizard-actions [hidden], #connections-dialog .wizard-step[hidden],
+#connections-dialog .wizard-steps[hidden], #connections-dialog details[hidden] { display:none!important }
+#connections-dialog .guide { padding:0; margin:0; border:none; background:transparent; min-width:0 }
+#connections-dialog .guide-intro { display:grid; grid-template-columns:minmax(0,1fr) 112px; align-items:center; gap:18px; padding:6px 0 14px }
+#connections-dialog .guide-intro img { width:106px; height:106px; object-fit:contain; justify-self:end }
+#connections-dialog .guide h3 { font-size:clamp(21px,2.4vw,27px); line-height:1.25; margin:0 0 8px }
+#connections-dialog .guide p { margin:5px 0; line-height:1.5; overflow-wrap:anywhere; font-size:15px }
+#connections-dialog .guide .guide-note { font-size:14px; opacity:.87 }
+#connections-dialog .guide progress { width:100%; height:14px; margin:8px 0; accent-color:var(--accent,#ae3268) }
+#connections-dialog .guide .guide-metrics { font-variant-numeric:tabular-nums; font-weight:650 }
+#connections-dialog .guide .guide-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:12px 0 }
+#connections-dialog .guide .guide-row button { min-height:44px; white-space:normal; height:auto }
+#connections-dialog .guide details { margin:12px 0 }
+#connections-dialog .guide summary { cursor:pointer; padding:7px 0 }
+#connections-dialog .guide .guide-alert { padding:10px 14px; border-inline-start:3px solid #d29237; background:color-mix(in srgb,#e0a744 9%,transparent) }
+#connections-dialog .wizard-actions { display:flex; gap:10px; margin-top:14px }
+#connections-dialog #wizard-later { margin-inline-start:auto }
+#studio-first-run p { overflow-wrap:anywhere }
+#connections-dialog #guide-log { border:0; margin:4px 0; padding:0 }
+#connections-dialog .guide-intro { padding:0 0 6px }
+#connections-dialog .guide-intro img { width:86px; height:86px }
+#connections-dialog .guide .guide-row { margin:8px 0 }
+#connections-dialog .guide p:empty { display:none }
+#connections-dialog #wizard-later[hidden] { display:none!important }
+#connections-dialog .guide #guide-found button { flex-shrink:0 }
+@media(max-width:580px){
+ #connections-dialog>.section-heading { display:grid!important; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; padding-bottom:6px }
+ #connections-dialog>.section-heading h2 { grid-column:1; grid-row:1; margin:0; font-size:20px }
+ #connections-dialog #connections-close { grid-column:2; grid-row:1; justify-self:end }
+ #connections-dialog>.section-heading>:not(h2):not(#connections-close) { grid-column:1/-1; max-width:100%; margin:0 }
+}
+@media(max-height:640px){
+ #connections-dialog .guide .guide-row,#connections-dialog .wizard-actions { margin:4px 0 }
+ #connections-dialog .guide progress { margin:2px 0 }
+}
+@media(max-width:580px),(max-height:600px){
+ #connections-dialog .guide-intro { grid-template-columns:1fr; padding:4px 0 8px }
+ #connections-dialog .guide-intro img { display:none }
+}
+
+#connections-dialog .guide #guide-step { font-weight:700; font-size:14px }
+#connections-dialog .guide #guide-metrics { white-space:pre-wrap }
+#connections-dialog .guide #guide-folder { margin:6px 0; font-size:14px; min-height:38px; white-space:normal }
+#connections-dialog .guide #guide-settings { margin-top:14px; border-top:1px solid color-mix(in srgb,currentColor 15%,transparent); padding-top:6px }
+#connections-dialog .guide #guide-action { min-width:125px }
+#connections-dialog .guide #guide-bar { border:none; border-radius:9px; overflow:hidden; height:13px }
+#guide-bar::-webkit-progress-bar { background:#e8dae5 }
+#guide-bar::-webkit-progress-value { background:linear-gradient(100deg,#b15389,#995bb4); border-radius:9px }
+#studio-first-run[hidden],#connections-dialog>p[hidden],#connections-dialog #connections-scan[hidden],#connections-dialog label[hidden] { display:none!important }

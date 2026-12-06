@@ -76,9 +76,21 @@ class WriterSetup:
     def status(self):
         with self.lock:
             result = dict(self.state)
+            pending = getattr(self, 'pending_sizes', {})
+            runtime = getattr(self, 'runtime_stage', False)
         if result['status'] in ('downloading', 'cancelling'):
             progress = self.downloader.status()
             result.update({k: v for k, v in progress.items() if k != 'status'})
+            # The downloader reports bytes for the current file only.
+            if runtime:
+                result['setup_bytes'] = sum(pending.values()) + progress.get('bytes', 0)
+            else:
+                done = 0
+                for name, size in pending.items():
+                    if name == progress.get('filename'):
+                        result['setup_bytes'] = done + min(size, progress.get('bytes', 0))
+                        break
+                    done += size
         return result
 
     def start(self, choice):
@@ -96,6 +108,10 @@ class WriterSetup:
                 self.downloader.cancel.clear()
                 self.downloader.state = {'status': 'downloading', 'message': 'Подготавливаем сценариста…', 'bytes': 0,
                                          'total_bytes': offered['result']['download_bytes']}
+                target = self.writer.root / 'models/writer' / offered['meta']['repo'].replace('/', '--')
+                self.pending_sizes = {f['name']: f['bytes'] for f in offered['files']
+                                      if not (target/f['name']).is_file() or (target/f['name']).stat().st_size != f['bytes']}
+                self.runtime_stage = False
                 self.state = dict(self.downloader.state)
                 self.thread = threading.Thread(target=self.run, args=(offered, baseline), daemon=True, name='writer-setup')
                 self.downloader.thread = self.thread
@@ -119,6 +135,9 @@ class WriterSetup:
                 raise StudioError(state.get('message', 'Скачивание не завершено.'))
             if self.downloader.cancel.is_set(): raise StudioError('Настройка остановлена.')
             if not installed(self.writer.root, offered['kind']):
+                with self.lock:
+                    self.downloader.update(bytes=0, stage='downloading')
+                    self.runtime_stage = True
                 self.downloader.run({'runtime': offered['kind'], 'variant': 'standard'})
                 state = self.downloader.status()
                 if state.get('status') != 'completed': raise StudioError(state.get('message', 'Установка движка не завершена.'))

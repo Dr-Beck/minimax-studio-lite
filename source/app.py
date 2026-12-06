@@ -72,12 +72,18 @@ def main():
         def prepare_engine():
             try:
                 from studio.storage import read_json
-                if read_json(ROOT / 'BUILD.json', {}).get('includes_models') is False:
+                build = read_json(ROOT / 'BUILD.json', {})
+                if build.get('guided_setup') and build.get('edition') == 'lite':
+                    with server.setup_admission_lock:
+                        server.automatic_setup.prepare_on_open()
+                    # The successful setup worker also handles Resume after a pause.
+                    return
+                if build.get('includes_models') is False:
                     from studio.discovery import inspect_installation
                     s = service.settings.get()
                     inspection = inspect_installation(ROOT, ROOT / s['comfy_path'], s['python_path'], s['text_encoder'])
                     if not any(profile['ready'] for profile in inspection['profiles'].values()):
-                        service.engine.startup_error = 'Модели для видео не найдены. Откройте мастер настройки и подключите или скачайте модели.'
+                        service.engine.startup_error = 'Studio готовится к первому видео. Ход настройки доступен в мастере.'
                         return
                 service.engine.start()
             except Exception as exc:

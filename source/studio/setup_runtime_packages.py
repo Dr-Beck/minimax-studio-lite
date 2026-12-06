@@ -146,6 +146,11 @@ class RuntimePackages:
         self.thread = None
         self.state = {'status':'idle', 'bytes':0, 'total_bytes':0, 'message':''}
 
+    def progress_snapshot(self):
+        # Avoid walking thousands of installed files five times per second.
+        with self.lock:
+            return dict(self.state)
+
     def status(self):
         packages = ([MAXINE] if _manifest(self.root) is not None else None) if self.optional else _manifest(self.root)
         if packages is None:

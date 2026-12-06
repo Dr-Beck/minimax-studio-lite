@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.164.3.0")]
-[assembly: AssemblyFileVersion("1.164.3.0")]
+[assembly: AssemblyVersion("1.164.4.0")]
+[assembly: AssemblyFileVersion("1.164.4.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -567,7 +567,7 @@ internal static partial class Installer {
                                 else if (failure != null) window.ShowError(failure.Message + (cacheSaved ? LabelFor("\nЗагруженные части сохранены. Повторите установку в ту же папку, чтобы продолжить.", "\nDownloaded parts were saved. Retry in the same folder to resume.") : ""));
                                 else {
                                     installed = update ?? Path.Combine(Path.GetFullPath(selected), "MiniMax Studio");
-                                    window.ShowSuccess(update != null ? LabelFor("Мастер обновлён. Можно запускать Studio.", "Wizard updated. You can launch Studio.") : LabelFor("Запустите Studio, чтобы выбрать модели в мастере первой настройки.", "Launch Studio to choose models in the first-run wizard."));
+                                    window.ShowSuccess(update != null ? LabelFor("Мастер обновлён. Можно запускать Studio.", "Wizard updated. You can launch Studio.") : LabelFor("Запустите Studio. Она сама установит всё необходимое.", "Launch Studio to finish setup automatically."));
                                 }
                             });
                         });

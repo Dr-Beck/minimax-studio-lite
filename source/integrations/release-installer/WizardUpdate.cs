@@ -51,15 +51,19 @@ internal static partial class Installer {
                 var needed = new List<string[]>();
                 for (int i=lines.Length-1; i>=0; --i) {
                     CheckCancelled();
-                    string[] row = lines[i].Split(' ');
-                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(studio/[a-z_]+\.py|frontend/setup-wizard\.js|BUILD\.json|bundle-manifest\.json)$"))
+                    int boundary = lines[i].LastIndexOf(' ');
+                    int nameEnd = boundary > 0 ? lines[i].LastIndexOf(' ', boundary - 1) : -1;
+                    if (nameEnd < 1) throw new InvalidDataException();
+                    string[] row = {lines[i].Substring(0,nameEnd), lines[i].Substring(nameEnd+1,boundary-nameEnd-1), lines[i].Substring(boundary+1)};
+                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_]+\.py|app\.py|frontend/setup-(wizard\.js|guided\.css|cat\.png)|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);
                     if (before == row[2]) continue;
-                    if (before != row[1] || Directory.Exists(target))
+                    if (Array.IndexOf(row[1].Split(','), before) < 0 || Directory.Exists(target))
                         throw new IOException(LabelFor("Обновление подходит только для исходной Lite 1.164. Отличается файл ",
                             "This update requires the original Lite 1.164. Different file: ") + row[0]);
+                    row[1] = before;
                     needed.Add(row);
                 }
                 if (existing) {

@@ -208,7 +208,8 @@ class WriterDownloads:
                 if needed and shutil.disk_usage(self.root).free<needed+512*1024**2:
                     raise StudioError('Недостаточно места для скачивания.')
                 for item in plan['files']:
-                    self.update(message='Скачиваем '+item['name'], filename=item['name'], threads=16)
+                    self.update(message='Скачиваем '+item['name'], filename=item['name'], threads=16,
+                                bytes=0, bytes_per_second=0, stage='verifying' if (target/item['name']).exists() else 'downloading')
                     started=time.monotonic(); initial=[None]
                     def progress(done,total):
                         if initial[0] is None: initial[0]=done

@@ -56,6 +56,11 @@ class StudioHTTPServer(ThreadingHTTPServer):
         # TCPServer.__init__ calls server_close itself if bind/listen fails,
         # before our service is assigned. Do not close the shared service when
         # the caller will try the next port.
+        if hasattr(self, 'automatic_setup'):
+            setup = self.automatic_setup
+            if setup.thread and setup.thread.is_alive():
+                setup.stop(closing=True)
+                setup.thread.join(timeout=4)
         if hasattr(self, 'service'):
             from .motion_workspace import shutdown as shutdown_motion
             shutdown_motion(self.service)
@@ -143,14 +148,14 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 raise
             path = unquote(urlsplit(self.path).path)
-            setup_actions = {'/api/setup/automatic', '/api/setup/runtime-packages',
+            setup_actions = {'/api/setup/prepare', '/api/setup/automatic', '/api/setup/runtime-packages',
                 '/api/setup/runtime-packages/cancel', '/api/setup/runtime-packages/maxine',
                 '/api/setup/runtime-packages/maxine/cancel', '/api/setup/download',
                 '/api/setup/download-cancel', '/api/loras/download', '/api/loras/download-cancel'}
             if self.command == 'POST' and path in setup_actions:
                 with self.server.setup_admission_lock:
                     automatic = self.server.automatic_setup
-                    if path != '/api/setup/automatic' and automatic.thread and automatic.thread.is_alive():
+                    if path not in ('/api/setup/automatic', '/api/setup/prepare') and automatic.thread and automatic.thread.is_alive():
                         raise StudioError('Идёт автоматическая установка. Дождитесь окончания или остановите её.', 409)
                     self.route()
             else:
@@ -186,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.file(service.store.root / 'integrations/release/licenses/MiniMax-H3-Community-LICENSE.txt')
         if path in ('/h3-terms.html', '/h3-terms.js') and method == 'GET':
             return self.file(service.store.root / 'frontend' / path.lstrip('/'))
+        if path == '/api/setup/prepare' and method == 'POST':
+            self.json_body()
+            return self.send_json(self.server.automatic_setup.prepare_on_open())
         if path == '/api/setup/automatic':
             if method == 'GET':
                 return self.send_json(self.server.automatic_setup.status())
@@ -454,6 +462,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.media(path[len("/media/"):])
             if path == '/results-gallery.js':
                 return self.file(service.store.root / 'frontend' / 'results-gallery.js')
+            if path in ('/setup-guided.css', '/setup-cat.png'):
+                return self.file(service.store.root / 'frontend' / path[1:])
             if path == '/clip-extension.js':
                 return self.file(service.store.root / 'frontend' / 'clip-extension.js')
             if path in ("/clip-region.js", "/clip-characters.js", "/clip-video-references.js", "/video-crop.js", "/scene-memory.js", "/", "/index.html", "/favicon.ico", "/studio-icon.png", "/styles.css", "/app.js", "/image-crop.js", "/workspace-controls.js", "/workspace-controls.css", '/clip-editor.html', '/clip-editor.js', '/clip-editor.css', '/audio.html', '/audio.js', '/audio.css', '/audio-references.js', '/studio-nav.js', '/studio-nav.css', '/studio-shell.js', '/model-sources.js', '/setup-wizard.js', '/studio-shell.css', '/studio-progress.js', '/h3-models.js', '/film-extension.js', '/face-reference.js', '/loras.html', '/generation-lora.js', '/number-stepper.js', '/take-upscale.js', '/studio-themes.js', '/theme-init.js', '/compact-ui.css', '/bookends.js', '/theme-flowers.png','/local-writer.js','/local-writer.css', '/idea-first.js', '/auto-director.js', '/scene-output-contract.js', '/seed-control.js', '/seed-panel.js', '/idea-first.css', '/flowers-design.js', '/flowers-design.css', '/blossom-design.js', '/blossom-design.css', '/blossom-reference.css', '/blossom-dark.css', '/theme-unified.css', '/shared-theme-layout.css', '/chrome-state.js', '/fonts/nunito-latin.woff2', '/fonts/nunito-cyrillic.woff2', '/fonts/comfortaa-latin.woff2', '/fonts/comfortaa-cyrillic.woff2', '/theme-flower-corner.png'):
@@ -567,7 +577,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(service.model_downloads.plan(payload.get('path', ''),payload.get('pack','base')))
         if path == '/api/setup/model-sources' and method == 'POST':
             from .model_sources import update
-            return self.send_json(update(service, payload))
+            result = update(service, payload)
+            with self.server.automatic_setup.lock:
+                self.server.automatic_setup.plans = None
+            return self.send_json(result)
         if path == '/api/setup/model-sources/inspect' and method == 'POST':
             from .model_sources import inspect
             return self.send_json(inspect(service, payload))
