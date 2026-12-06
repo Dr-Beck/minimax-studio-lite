@@ -53,6 +53,10 @@ def compile_installer(out, url):
     docs += [root/'licenses'/n for n in ('NVIDIA_RTX_Video_SDK_License.pdf','COMPONENTS.txt','SOURCE.txt','Enhancer-MIT-LICENSE.txt')]
     resources = ['/resource:'+str(p)+','+p.name for p in docs]
     resources.append('/resource:'+str(out/'manifest.json')+',release-manifest.json')
+    artwork = src.parents[2] / 'frontend'
+    resources.extend(['/win32manifest:'+str(src.with_name('Setup.manifest')),
+                      '/win32icon:'+str(artwork/'favicon.ico'),
+                      '/resource:'+str(artwork/'studio-icon.png')+',studio-icon.png'])
     subprocess.run([str(compiler), '/nologo', '/codepage:65001', '/target:winexe', '/platform:anycpu', '/optimize+',
                     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Web.Extensions.dll',
                     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
