@@ -12,9 +12,9 @@ Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/m
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-**Installer 1.164.4.** Download just the EXE. Setup downloads Studio (5.26 GB). On first launch Studio automatically installs models, video effects and the writer. A new installation downloads about 127 GB more. Allow about 160 GB of free space.
+**Installer 1.164.5.** Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
-**Already using Lite 1.164?** Close Studio. Run the new EXE, select your existing MiniMax Studio folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and models stay in place. Studio downloads missing files.
+**Already using Lite 1.164?** Pause any download and close Studio. Run the new EXE, select your existing `MiniMax Studio` folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and downloaded models stay in place. The old 1.164.4 download queue will not resume.
 
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
@@ -120,7 +120,7 @@ The writer prepares text for generation. Autonomous review and retakes require a
 
 ## Installation
 
-Windows x64 · NVIDIA RTX · Allow about 160 GB of free space including models
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt).
 
@@ -130,7 +130,11 @@ First setup requires internet access. Before installing, check the [requirements
 
 2. Review the terms and select **Choose drive**. In **This PC**, choose a drive or folder. Confirm the destination and select **Install**. Setup downloads and verifies three parts (5.26 GB). You can minimize the window.
 3. Select **Launch Studio**. For later launches, open `MiniMax Studio.exe` in the installed folder.
-4. Wait for **All set**. Studio sets up the engine, models and writer automatically. You can hide the setup window.
+4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
+   - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
+   - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
+5. If you want a writer, connect your own model or choose **Download Qwen 9B** (another 6.6 GB including vision support). You can also write your own prompts.
+6. Once the engine and video models are ready, select **Open Studio**.
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
 
@@ -140,7 +144,7 @@ If you already have the three release parts, place them beside the installer. Se
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-Setup includes both INT8 and INT4 video models, both text encoders, video and audio VAEs, both Turbo LoRAs, Realism People, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the built-in Qwen 9B writer with vision. Existing writer settings are preserved.
+Studio automatically installs the video and writer engines, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Realism People LoRA. Studio downloads alternative INT4 video models, the INT8 encoder and the FP16 video VAE only when you select them in settings and apply the changes.
 
 Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Realism People for individual scenes.
 
@@ -148,7 +152,7 @@ Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Re
 | --- | --- |
 | First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
-| Already using models with ComfyUI | Click **I already have models** and choose a ComfyUI or models folder. Studio links it and downloads missing files. |
+| Already using models with ComfyUI | **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing. |
 
 After installation, Studio checks for new releases. The header shows download percentage and speed; the patch is installed at the next launch. Disable updates under **«Настройки → Версия и обновление»** (Settings → Version and update). If GitHub requires sign-in, download the patch through your browser.
 
@@ -166,10 +170,10 @@ New installations use INT8 by default. You can change the model before generatin
 | --- | --- | --- |
 | Description and reference generation | [H3 Ref2VA Pruned INT8](https://huggingface.co/Comfy-Org/MiniMax-H3) | The wizard connects local weights or downloads them |
 | First and last frame, video beginning and end | [H3 FL2VA Pruned INT8](https://huggingface.co/Comfy-Org/MiniMax-H3) | Same |
-| Text encoder for both H3 models | **Qwen3-VL 32B NVFP4 AWQ**, 14.61 GiB | Selected by default and downloaded with the basic set if missing |
+| Text encoder for both H3 models | **Qwen3-VL 32B NVFP4 AWQ**, 14.61 GiB | Selected by default and downloaded with FL and REF if missing |
 | Acceleration and video/audio encoding | Two standard Turbo LoRAs, INT8 video VAE and audio VAE | Setup wizard |
 | Local writer for complex scenes | [Unsloth Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) with a vision encoder | Installed separately from the writer catalog |
-| Lighter writer for simple scenes | [Unsloth Qwen3.5 9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) or [Heretic build](https://huggingface.co/llmfan46/Qwen3.5-9B-Ultra-Uncensored-Heretic-GGUF) | Installed separately from the writer catalog |
+| Lighter writer for simple scenes | [Unsloth Qwen3.5 9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) or [Heretic build](https://huggingface.co/llmfan46/Qwen3.5-9B-Ultra-Uncensored-Heretic-GGUF) | Get Unsloth in the wizard or choose another build from the catalog |
 
 The recommended set uses a four-bit **encoder** with eight-bit **video models**. If you select H3 INT4 video models to save memory, start with a short description and one simple action.
 
@@ -181,8 +185,8 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 ## Your first video
 
-1. Open **MiniMax Studio.exe** and let setup finish.
-2. Try the built-in Qwen 9B writer for your first clip. For complex scenes you can connect Qwen 27B with vision.
+1. Open **MiniMax Studio.exe**. On first launch, connect or download the video models.
+2. Write your own prompt or connect a writer. Try Qwen 9B for a simple scene or Qwen 27B with vision for more complex scenes.
 3. On **«Видео»** (Video), create a project and describe one action. For a trial, a few seconds, **0.3 MP**, and the standard accelerated profile are enough.
 
    > A red paper boat floats in a puddle. The camera slowly lowers toward the water. Soft rain can be heard.

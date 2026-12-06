@@ -10,7 +10,7 @@ from unittest.mock import patch
 SOURCE = Path(__file__).resolve().parents[1] / 'source'
 if not (SOURCE / 'studio').is_dir(): SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE))
-from studio.setup_automatic import AutomaticSetup
+from studio.setup_automatic import AutomaticSetup, _PackageInstaller
 from studio.storage import StudioError
 
 
@@ -50,7 +50,7 @@ class SetupTests(unittest.TestCase):
         self.models, self.runtime, self.maxine, self.lora = Manager(20), Manager(10), Manager(5), Manager(3)
         self.service = SimpleNamespace(store=SimpleNamespace(root=root, lock=threading.RLock()), settings=settings,
                                        model_downloads=self.models, jobs={})
-        self.setup = AutomaticSetup(self.service, self.runtime, self.maxine)
+        self.setup = _PackageInstaller(self.service, self.runtime, self.maxine)
         self.rtx_missing = patch('studio.setup_automatic.rtx_download.missing', return_value=[])
         self.rtx_install = patch('studio.setup_automatic.rtx_download.install', side_effect=AssertionError('unexpected network'))
         self.rtx_missing.start(); self.addCleanup(self.rtx_missing.stop)
@@ -63,7 +63,7 @@ class SetupTests(unittest.TestCase):
         self.find_patch.start(); self.addCleanup(self.find_patch.stop)
         self.writer = Manager(8)
         self.writer.plan = lambda choice: dict(download_bytes=self.writer.total, connected=not self.writer.total)
-        for mock in (patch.object(AutomaticSetup, '_writer', return_value=self.writer),
+        for mock in (patch.object(_PackageInstaller, '_writer', return_value=self.writer),
                      patch('studio.setup_automatic.metadata', return_value=(None,dict(edition='lite',guided_setup=True)))):
             mock.start()
             self.addCleanup(mock.stop)
@@ -72,7 +72,7 @@ class SetupTests(unittest.TestCase):
 
     def test_h3_consent_required_but_rtx_remains_available(self):
         (self.service.store.root / 'data/private/h3-terms-v1.accepted').unlink()
-        for pack in ('base', 'full', 'all'):
+        for pack in ('base', 'full'):
             with self.assertRaises(StudioError) as error:
                 self.setup.start({'confirmed': True, 'pack': pack})
             self.assertEqual(error.exception.details.get('code'), 'h3_terms_required')
@@ -96,19 +96,57 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.maxine.starts, 1)
         self.assertEqual(self.lora.starts, 0)
 
-    def test_first_launch_full_without_browser_or_second_confirmation(self):
-        self.setup.prepare_on_open()
-        self.setup.prepare_on_open()
+    def guided(self):
+        self.writer.runtime_plan = lambda: dict(download_bytes=0)
+        self.service.closing = threading.Event()
+        self.setup = AutomaticSetup(self.service,self.runtime,self.maxine)
+        self.addCleanup(self.setup.shutdown)
+        return self.setup
+
+    def test_open_never_selects_models_even_after_old_full_queue(self):
+        self.guided().preference.write_text('{"phase":"running","total":126000000000}')
+        setup = self.guided()
+        setup.prepare_on_open()
+        setup.prepare_on_open()
         self.assertEqual(self.wait()['status'], 'completed')
-        self.assertEqual(self.models.args[1:], (16, 'full'))
-        self.assertEqual([m.starts for m in (self.runtime,self.maxine,self.models,self.writer)], [1]*4)
-        again = AutomaticSetup(self.service,self.runtime,self.maxine)
-        again.prepare_on_open()
-        again.thread.join(3)
-        self.assertEqual(again.status()['status'], 'completed')
-        self.assertEqual([m.starts for m in (self.runtime,self.maxine,self.models,self.writer)], [1]*4)
+        setup.tasks['discovery'].join(2)
+        self.assertEqual(setup.status()['video']['status'],'waiting')
+        self.assertEqual([m.starts for m in (self.runtime,self.maxine,self.models,self.writer)], [1,1,0,0])
+
+    def test_video_can_finish_while_components_install(self):
+        setup = self.guided()
+        started = threading.Event()
+        engine = threading.Event()
+        self.service.desktop_mode = True
+        self.service.engine = SimpleNamespace(start=engine.set)
+        def hold(*args):
+            self.runtime.state.update(status='downloading')
+            started.set()
+        self.runtime.start = hold
+        setup.prepare_on_open()
+        self.assertTrue(started.wait(2))
+        setup.choose('video',dict(action='start'))
+        setup.tasks['video'].join(2)
+        self.assertEqual(self.models.args[1:],(16,'standard'))
+        self.assertEqual(setup.status()['video']['status'],'completed')
+        self.assertEqual(setup.status()['status'],'running')
+        self.assertFalse(engine.is_set())
+        self.runtime.total=0
+        self.runtime.state.update(status='completed')
+        self.assertTrue(engine.wait(2))
+        self.assertEqual(self.writer.starts,0)
+
+    def test_installed_models_connect_without_transfer(self):
+        setup=self.guided()
+        self.models.total=0
+        setup.prepare_on_open()
+        self.wait()
+        setup.tasks['discovery'].join(2)
+        self.assertTrue(setup.status()['connected'])
+        self.assertEqual(self.models.starts,0)
 
     def test_no_start_full_agent_or_without_consent(self):
+        self.guided()
         with patch('studio.setup_automatic.metadata',return_value=(None,dict(edition='full',guided_setup=True))):
             self.setup.prepare_on_open()
         self.service.agent_mode=True
@@ -118,55 +156,53 @@ class SetupTests(unittest.TestCase):
         self.setup.prepare_on_open()
         self.assertIsNone(self.setup.thread)
 
-    def test_desktop_resume_starts_engine_without_reopening_studio(self):
-        started = threading.Event()
-        self.service.desktop_mode = True
-        self.service.closing = threading.Event()
-        self.service.engine = SimpleNamespace(start=started.set)
-        self.setup._remember('paused')
-        self.setup.prepare_on_open()
-        self.assertFalse(started.is_set())
-        self.setup.start(dict(pack='all',confirmed=True))
-        self.assertEqual(self.wait()['status'],'completed')
-        self.assertTrue(started.is_set())
+    def test_writer_choice_queues_only_until_runtime_is_available(self):
+        setup=self.guided()
+        self.writer.runtime_plan=lambda:dict(download_bytes=3)
+        self.writer.start_runtime=lambda:self.writer.state.update(status='completed',bytes=3,total_bytes=3)
+        self.assertEqual(setup.choose('writer',dict(action='start'))['writer']['status'],'queued')
+        setup.prepare_on_open()
+        self.wait()
+        setup.tasks['writer'].join(2)
+        self.assertEqual(self.writer.starts,1)
+        self.assertEqual(self.models.starts,0)
+        self.assertEqual(setup.status()['writer']['status'],'completed')
 
     def test_maxine_required(self):
-        self.maxine.fail = True
+        self.guided()
+        self.setup.cancel.wait=lambda timeout:False
+        self.maxine.fail=True
         self.setup.prepare_on_open()
-        self.assertEqual(self.wait()['status'], 'error')
-        self.assertEqual(self.maxine.starts, 4)
-        self.assertEqual(self.models.starts, 0)
+        self.assertEqual(self.wait()['status'],'error')
+        self.assertEqual(self.maxine.starts,4)
+        self.assertEqual(self.models.starts,0)
 
-    def test_writer_failure_never_reports_ready(self):
-        self.writer.fail = True
-        self.setup.prepare_on_open()
-        self.assertEqual(self.wait()['status'], 'error')
-        self.writer.fail = False
-        self.setup.start(dict(pack='all',confirmed=True))
-        self.assertEqual(self.wait()['status'], 'completed')
-        self.assertEqual(self.models.starts, 1)
-
-    def test_pause_survives_restart_but_shutdown_resumes(self):
-        for closing in (False, True):
-            started = threading.Event()
-            original = self.models.start
-            def hold(*args, **kwargs):
+    def test_pause_is_independent_and_only_interrupted_choices_resume(self):
+        for closing in (False,True):
+            setup=self.guided()
+            started=threading.Event()
+            original=self.models.start
+            def hold(*args,**kwargs):
                 self.models.state.update(status='downloading')
                 started.set()
-            self.models.total = 20
-            self.models.start = hold
-            self.setup = AutomaticSetup(self.service,self.runtime,self.maxine)
-            self.setup.start(dict(pack='all',confirmed=True))
+            self.models.total=20
+            self.models.start=hold
+            setup.prepare_on_open()
+            setup.choose('video',dict(action='start'))
             self.assertTrue(started.wait(2))
-            self.setup.stop(closing=closing)
-            self.assertEqual(self.wait()['status'],'cancelled')
-            self.models.start = original
-            self.setup = AutomaticSetup(self.service,self.runtime,self.maxine)
-            self.setup.prepare_on_open()
-            if not closing:
-                self.assertIsNone(self.setup.thread)
-                self.setup.start(dict(pack='all',confirmed=True))
+            if not closing:setup.choose('video',dict(action='pause'))
             self.assertEqual(self.wait()['status'],'completed')
+            setup.shutdown()
+            self.models.start=original
+            again=self.guided()
+            again.prepare_on_open()
+            if not closing:
+                self.assertEqual(again.status()['video']['status'],'cancelled')
+                again.choose('video',dict(action='start'))
+            again.tasks['video'].join(2)
+            self.assertEqual(again.status()['video']['status'],'completed')
+            self.assertEqual(self.writer.starts,0)
+
 
     def test_conflict_confirmation_and_core_failure(self):
         with self.assertRaises(StudioError): self.setup.start({'pack': 'base'})
@@ -198,11 +234,11 @@ class SetupTests(unittest.TestCase):
         with patch('studio.setup_automatic.rtx_download.missing', return_value=['nvngx_vsr.dll']):
             with patch('studio.setup_automatic.rtx_download.install', side_effect=RuntimeError('offline')) as install:
                 self.assertEqual(self.setup.status()['plans']['base']['bytes'], 35 + rtx_download.ESTIMATE)
-                for pack in ('base', 'full', 'all'):
+                for pack in ('base', 'full'):
                     self.setup.start({'pack': pack, 'confirmed': True})
                     result = self.wait()
                     self.assertEqual(result['status'], 'error')
-                self.assertEqual(install.call_count, 12)
+                self.assertEqual(install.call_count, 8)
 
     def test_rtx_only_retry_and_cancel_without_models(self):
         from studio import rtx_download

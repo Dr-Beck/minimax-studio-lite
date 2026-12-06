@@ -1,0 +1,22 @@
+{
+  "studio/download_network.py": "8faa65a105eb20444215e0d6ca8dff004825f21db06deb86ec0d1d9e1131616c",
+  "studio/download_ranges.py": "a9e74247f28d56b35733631ca15a03f96630659d0d06b8f67d3a48f087aee1b1",
+  "studio/download_files.py": "f0d5c3e53ae230e6cd450eb75a4c02f3848e5326e082e76ac7aa640d19210d89",
+  "studio/model_downloads.py": "3aa92a5dcac58149b5f22d1a3ab1d1e8a19565d95f2d2949a8ae8b290d93cecf",
+  "studio/prism_runtime.py": "b8bf9795a1c8a90c01da852acfd012769859b2616596bf42ed5222ade5669a0b",
+  "studio/rtx_download.py": "1fe568cce73809ae6eac0b1f8a795cfdf454f7840f9a33c3ce188e5a9f6449e6",
+  "studio/setup_runtime_packages.py": "4cd702fca125414b90909ac2d36e1e1cc30f58100870a67325ca4b081ad39972",
+  "studio/writer_downloads.py": "8163bfa3a59f48bfbd4e592d5ea9e3d8e522441c166ad15124dca63cdb51043a",
+  "studio/writer_setup.py": "6e755ff995685969abedf9d2c1533af7e926c5bdbbf7e83cf25dcdcc626124fd",
+  "studio/setup_automatic.py": "491f509046941ccae3e44bc703bfa7f56df186790a5094808a643c550e5639ac",
+  "studio/lora_downloads.py": "f89d1c09acbb5e5d8895d9d45c31100eaf669734c71258d60342d021950d0abb",
+  "studio/http.py": "5dd3ace99b40fb3452aafb918d8180b21c2d39242e21086d3d6ca9210099ebb8",
+  "studio/discovery.py": "5920baac5b51a83d4ddcae71c63e092a485de9832d8bbedcd25f8776ffbe717a",
+  "ПЕРВЫЙ ЗАПУСК.txt": "b384dfa79c892e8989451dfe917fd02ceba63d212d196ec6dba99c869524a333",
+  "app.py": "1e2877473c8bcd15176e4da432b3dfbff5d3aa7d19c65406c11e05917c69c2aa",
+  "frontend/setup-wizard.js": "084a9615433ae3ccceae09f56e0f4ef3fefd12032ec7832ab66be7fb24795ea1",
+  "frontend/setup-guided.css": "f29dbec67f5aa6beed54373a9f75b9bdefd72a88fc21a7e4fe5893299428b57c",
+  "frontend/setup-cat.png": "5a318236b6833edc75fbcbf412da402082f156d7e8476d7ac9b7f82ce9565b29",
+  "bundle-manifest.json": "d52c073f0eeb92b424b3eb6b57fdb9593c0288ffde034f31589622cd0e7ebe41",
+  "BUILD.json": "7b8bd6f6e1ce1dbd6f5be2f33193948f2b09ed46349c926ff78c2ee5f01f10a9"
+}

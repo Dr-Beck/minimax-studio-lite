@@ -8,7 +8,7 @@ def should_show(service):
         _, build = metadata(service.store.root)
         if build.get('edition') != 'lite':
             return False
-        if read_json(service.store.data / 'setup-welcome.json', {}).get('shown'):
+        if read_json(service.store.data / 'setup-welcome.json', {}).get('parallel_shown'):
             return False
         if any(job.get('status') in ('queued', 'running', 'cancelling') for job in service.jobs.values()):
             return False
@@ -17,4 +17,4 @@ def should_show(service):
 
 def mark_shown(service):
     with service.store.lock:
-        atomic_json(service.store.data / 'setup-welcome.json', {'shown': True})
+        atomic_json(service.store.data / 'setup-welcome.json', {'shown': True, 'parallel_shown': True})

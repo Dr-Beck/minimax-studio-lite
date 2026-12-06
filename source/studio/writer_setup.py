@@ -46,6 +46,18 @@ class WriterSetup:
         self.state = {'status': 'idle', 'message': 'Настройка ещё не запускалась.'}
         self.offered = None
 
+    def runtime_plan(self):
+        """Plan only the executable and libraries, without selecting a writer."""
+        from .gpu_telemetry import snapshot
+        configured = self.writer.settings.get().get('builtin_devices', 'auto')
+        kind = 'cpu' if configured == 'cpu' else 'cuda'
+        if configured == 'auto':
+            available = any(g.get('uuid') and (g.get('memory_total_mb') or 0) - (g.get('memory_used_mb') or 0) > 2048
+                            for g in snapshot()['gpus'])
+            kind = 'cuda' if available else 'cpu'
+        size = 0 if installed(self.writer.root, kind) else sum(size for _, size, _ in RUNTIME[kind])
+        return {'runtime_kind': kind, 'download_bytes': size}
+
     def plan(self, choice):
         if choice != '9b':
             raise StudioError('Выберите доступную модель сценариста.')
@@ -55,14 +67,12 @@ class WriterSetup:
                  for name in (preset['file'], preset['projector'])]
         if any(f is None for f in files):
             raise StudioError('Источник не вернул модель и её vision-компонент. Повторите проверку позже.')
-        from .gpu_telemetry import snapshot
-        configured = self.writer.settings.get().get('builtin_devices', 'auto')
-        available = any(g.get('uuid') and (g.get('memory_total_mb') or 0) - (g.get('memory_used_mb') or 0) > 2048 for g in snapshot()['gpus'])
-        kind = 'cpu' if configured == 'cpu' or configured == 'auto' and not available else 'cuda'
+        runtime = self.runtime_plan()
+        kind = runtime['runtime_kind']
         target = self.writer.root / 'models/writer' / preset['repo'].replace('/', '--')
         remaining = sum(f['bytes'] for f in files if not (target / f['name']).is_file()
                         or (target / f['name']).stat().st_size != f['bytes'])
-        runtime_bytes = 0 if installed(self.writer.root, kind) else sum(size for _, size, _ in RUNTIME[kind])
+        runtime_bytes = runtime['download_bytes']
         cfg = self.writer.settings.get()
         connected = (not remaining and not runtime_bytes and cfg.get('provider') == 'builtin' and
                      cfg.get('builtin_model') == model_id(target / files[0]['name'], self.writer.root))
@@ -93,6 +103,56 @@ class WriterSetup:
                     done += size
         return result
 
+    def _launch(self, target, args, size, pending=None):
+        # Caller holds setup.lock. Reserve the shared downloader before starting
+        # either kind of job so stop() only affects a transfer that we own.
+        with self.downloader.lock:
+            if self.downloader.thread and self.downloader.thread.is_alive():
+                raise StudioError('Другая загрузка сценариста уже идёт.', 409)
+            self.downloader.cancel.clear()
+            self.downloader.state = {'status': 'downloading', 'message': 'Подготавливаем сценариста…',
+                                     'bytes': 0, 'total_bytes': size}
+            self.pending_sizes = pending or {}
+            self.runtime_stage = pending is None
+            self.state = dict(self.downloader.state)
+            self.thread = threading.Thread(target=target, args=args, daemon=True, name='writer-setup')
+            self.downloader.thread = self.thread
+            self.thread.start()
+
+    def start_runtime(self):
+        plan = self.runtime_plan()
+        kind, size = plan['runtime_kind'], plan['download_bytes']
+        with self.lock:
+            if self.thread and self.thread.is_alive():
+                raise StudioError('Настройка сценариста уже идёт.', 409)
+            if not size:
+                self.state = dict(status='completed', message='Движок сценариста готов.', runtime_kind=kind,
+                                  bytes=0, total_bytes=0, setup_bytes=0, network_speed=0)
+            else:
+                self._launch(self._run_runtime, (kind, size), size)
+                self.state['runtime_kind'] = kind
+        return self.status()
+
+    def _run_runtime(self, kind, size):
+        try:
+            self.downloader.run({'runtime': kind, 'variant': 'standard'})
+            result = self.downloader.status()
+            ready = result.get('status') == 'completed' and installed(self.writer.root, kind)
+        except Exception as exc:
+            ready = False
+            result = dict(status='error', message=str(exc) if isinstance(exc, StudioError) else '')
+        with self.lock:
+            done = result.get('bytes', 0)
+            if self.downloader.cancel.is_set():
+                status, message = 'cancelled', 'Настройка приостановлена.'
+            elif ready:
+                status, message, done = 'completed', 'Движок сценариста готов.', size
+            else:
+                status = 'error'
+                message = (result.get('message') if result.get('status') == 'error' else None) or 'Не удалось установить движок сценариста.'
+            self.state = dict(status=status, message=message, runtime_kind=kind,
+                              bytes=done, total_bytes=size, setup_bytes=done, network_speed=0)
+
     def start(self, choice):
         with self.lock:
             if self.thread and self.thread.is_alive():
@@ -102,26 +162,17 @@ class WriterSetup:
             offered = self.offered
             with self.service.store.lock:
                 baseline = selection_snapshot(self.writer.settings)
-            with self.downloader.lock:
-                if self.downloader.thread and self.downloader.thread.is_alive():
-                    raise StudioError('Другая загрузка сценариста уже идёт.', 409)
-                self.downloader.cancel.clear()
-                self.downloader.state = {'status': 'downloading', 'message': 'Подготавливаем сценариста…', 'bytes': 0,
-                                         'total_bytes': offered['result']['download_bytes']}
-                target = self.writer.root / 'models/writer' / offered['meta']['repo'].replace('/', '--')
-                self.pending_sizes = {f['name']: f['bytes'] for f in offered['files']
-                                      if not (target/f['name']).is_file() or (target/f['name']).stat().st_size != f['bytes']}
-                self.runtime_stage = False
-                self.state = dict(self.downloader.state)
-                self.thread = threading.Thread(target=self.run, args=(offered, baseline), daemon=True, name='writer-setup')
-                self.downloader.thread = self.thread
-                self.thread.start()
+            target = self.writer.root / 'models/writer' / offered['meta']['repo'].replace('/', '--')
+            pending = {f['name']: f['bytes'] for f in offered['files']
+                       if not (target/f['name']).is_file() or (target/f['name']).stat().st_size != f['bytes']}
+            self._launch(self.run, (offered, baseline), offered['result']['download_bytes'], pending)
         return self.status()
 
     def stop(self):
         with self.lock:
             with self.downloader.lock:
-                if self.thread and self.thread.is_alive() and self.downloader.thread is self.thread:
+                if (self.state['status'] == 'downloading' and self.thread and self.thread.is_alive()
+                        and self.downloader.thread is self.thread):
                     self.downloader.cancel.set()
                     self.state['status'] = 'cancelling'
         return self.status()

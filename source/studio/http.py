@@ -57,10 +57,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         # before our service is assigned. Do not close the shared service when
         # the caller will try the next port.
         if hasattr(self, 'automatic_setup'):
-            setup = self.automatic_setup
-            if setup.thread and setup.thread.is_alive():
-                setup.stop(closing=True)
-                setup.thread.join(timeout=4)
+            self.automatic_setup.shutdown()
         if hasattr(self, 'service'):
             from .motion_workspace import shutdown as shutdown_motion
             shutdown_motion(self.service)
@@ -148,14 +145,18 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 raise
             path = unquote(urlsplit(self.path).path)
-            setup_actions = {'/api/setup/prepare', '/api/setup/automatic', '/api/setup/runtime-packages',
+            setup_actions = {'/api/setup/video', '/api/setup/writer', '/api/setup/prepare', '/api/setup/automatic', '/api/setup/runtime-packages',
                 '/api/setup/runtime-packages/cancel', '/api/setup/runtime-packages/maxine',
                 '/api/setup/runtime-packages/maxine/cancel', '/api/setup/download',
                 '/api/setup/download-cancel', '/api/loras/download', '/api/loras/download-cancel'}
             if self.command == 'POST' and path in setup_actions:
                 with self.server.setup_admission_lock:
                     automatic = self.server.automatic_setup
-                    if path not in ('/api/setup/automatic', '/api/setup/prepare') and automatic.thread and automatic.thread.is_alive():
+                    if path in ('/api/setup/download','/api/setup/download-cancel') and automatic.lanes['video']['status'] in ('running','cancelling'):
+                        raise StudioError('Дождитесь загрузки видео или приостановите её в мастере.', 409)
+                    if (path not in ('/api/setup/automatic','/api/setup/prepare','/api/setup/video','/api/setup/writer',
+                                    '/api/setup/download','/api/setup/download-cancel')
+                            and automatic.thread and automatic.thread.is_alive()):
                         raise StudioError('Идёт автоматическая установка. Дождитесь окончания или остановите её.', 409)
                     self.route()
             else:
@@ -194,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/setup/prepare' and method == 'POST':
             self.json_body()
             return self.send_json(self.server.automatic_setup.prepare_on_open())
+        if path in ('/api/setup/video','/api/setup/writer') and method == 'POST':
+            return self.send_json(self.server.automatic_setup.choose(path.rsplit('/',1)[1], self.json_body()), 202)
         if path == '/api/setup/automatic':
             if method == 'GET':
                 return self.send_json(self.server.automatic_setup.status())
@@ -416,7 +419,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(inventory(service.store.root, service.settings.get()))
             if path == '/api/models/h3':
                 from .h3_models import inventory
-                return self.send_json(inventory(service.store.root, service.settings.get()))
+                from .model_downloads import selectable_models
+                result = inventory(service.store.root, service.settings.get())
+                result['downloads'] = selectable_models()
+                return self.send_json(result)
             if path == '/api/models/encoders':
                 from .discovery import encoders
                 root = service.store.root
@@ -603,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise StudioError('Сначала проверьте список и размер скачивания.')
             return self.send_json(service.model_downloads.start(payload.get('path', ''), payload.get('threads', 16),payload.get('pack','base')), 202)
         if path == '/api/setup/download-cancel' and method == 'POST':
-            return self.send_json(service.model_downloads.stop())
+            return self.send_json(service.model_downloads.stop(payload.get('transfer_id')))
         if path == '/api/setup/package/open' and method == 'POST':
             return self.send_json(service.portable.open_folder())
         if path == '/api/results/open' and method == 'POST':

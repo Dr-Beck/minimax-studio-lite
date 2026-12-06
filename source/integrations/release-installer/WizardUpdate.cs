@@ -55,7 +55,7 @@ internal static partial class Installer {
                     int nameEnd = boundary > 0 ? lines[i].LastIndexOf(' ', boundary - 1) : -1;
                     if (nameEnd < 1) throw new InvalidDataException();
                     string[] row = {lines[i].Substring(0,nameEnd), lines[i].Substring(nameEnd+1,boundary-nameEnd-1), lines[i].Substring(boundary+1)};
-                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_]+\.py|app\.py|frontend/setup-(wizard\.js|guided\.css|cat\.png)|BUILD\.json|bundle-manifest\.json)$"))
+                    if (row.Length != 3 || !Regex.IsMatch(row[0], @"^(ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_]+\.py|app\.py|frontend/h3-models\.js|frontend/setup-(wizard\.js|guided\.css|cat\.png)|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);

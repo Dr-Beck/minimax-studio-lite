@@ -16,7 +16,7 @@ from .user_loras import user_folder
 LORA_SIZE = 131229656
 
 
-class AutomaticSetup:
+class _PackageInstaller:
     def __init__(self, service, runtime, maxine):
         self.service, self.runtime, self.maxine = service, runtime, maxine
         self.lock = threading.RLock()
@@ -62,7 +62,7 @@ class AutomaticSetup:
         return self.rtx_cached
 
     def _remember(self, phase, warnings=()):
-        value = dict(phase=phase, warnings=list(warnings), saved=self.state.get('bytes', 0) if phase == 'paused' else 0,
+        value = dict(profile='standard', phase=phase, warnings=list(warnings), saved=self.state.get('bytes', 0) if phase == 'paused' else 0,
                      total=self.state.get('total_bytes', 0), stage=self.state.get('stage', ''))
         atomic_json(self.preference, value)
         self.preparation = value
@@ -90,23 +90,6 @@ class AutomaticSetup:
             if writer.setup is None:
                 writer.setup = WriterSetup(writer, self.service)
             return writer.setup
-
-    def _remaining(self):
-        return (self._preparation_plan()['bytes']
-                + self.service.model_downloads.plan(str(self._engine()), 'full')['bytes']
-                + self._writer().plan('9b')['download_bytes'])
-
-    def prepare_on_open(self):
-        """Desktop startup and the browser share a single idempotent admission path."""
-        root = self.service.store.root
-        _, build = metadata(root)
-        with self.lock:
-            if (build.get('edition') != 'lite' or not build.get('guided_setup')
-                    or not accepted(root) or getattr(self.service, 'agent_mode', False)
-                    or self.state['status'] != 'idle' or self.preparation.get('phase') == 'paused'
-                    or any(j.get('status') in ('queued', 'running', 'cancelling') for j in self.service.jobs.values())):
-                return self.status()
-            return self.start(dict(pack='all', confirmed=True))
 
     def _prepare(self, tail=0):
         # One preparation path for first launch, repairs and the legacy API.
@@ -210,7 +193,7 @@ class AutomaticSetup:
         if payload.get('confirmed') is not True:
             raise StudioError('Подтвердите загрузку компонентов и моделей.')
         pack = payload.get('pack')
-        if pack not in ('all', 'prepare', 'video', 'base', 'full', 'rtx'):
+        if pack not in ('prepare', 'video', 'base', 'full', 'rtx'):
             raise StudioError('Выберите базовый или полный комплект.')
         if pack != 'rtx':
             from .h3_terms import require
@@ -221,10 +204,7 @@ class AutomaticSetup:
             managers = (self.runtime, self.maxine, self.service.model_downloads, lora_manager(self.service))
             if any(m.status().get('status') in ('downloading', 'verifying', 'cancelling') for m in managers):
                 raise StudioError('Другая загрузка уже выполняется. Дождитесь её завершения.', 409)
-            if pack == 'all':
-                plans = {'all': {'bytes': 0}}
-                self._remember('running')
-            elif pack == 'prepare':
+            if pack == 'prepare':
                 plans = {'prepare': self._preparation_plan()}
             else:
                 self.plans = None
@@ -289,10 +269,8 @@ class AutomaticSetup:
                     self.state.update(status='completed', stage='done', bytes=transferred,
                                       total_bytes=transferred, message='RTX Video установлен.')
                 return
-            complete = pack == 'all'
-            selection = 'full' if complete or pack == 'full' else 'recommended'
-            writer = self._writer() if complete else None
-            writer_size = writer.plan('9b')['download_bytes'] if writer else 0
+            selection = 'full' if pack == 'full' else 'recommended'
+            writer_size = 0
             model_size = self.service.model_downloads.plan(str(self._engine()), selection)['bytes']
             done = self._prepare(model_size + writer_size)
             initial = self.service.settings.get()
@@ -336,40 +314,14 @@ class AutomaticSetup:
                     with self.lock:
                         self.state['warnings'].append('Комплект скачан; прежние или занятые настройки сохранены. Подключите комплект через поиск после завершения текущих задач.')
             if self.cancel.is_set(): raise InterruptedError()
-            if writer:
-                from .writer_setup import factory_selection, selection_snapshot
-                with self.lock:
-                    self.state.update(stage='writer', bytes=done, detail='')
-                plan = writer.plan('9b')
-                if plan['download_bytes'] or (not plan['connected'] and factory_selection(selection_snapshot(writer.writer.settings))):
-                    if self.cancel.is_set():
-                        raise InterruptedError()
-                    writer.start('9b')
-                    self._wait(writer, 'writer', done)
-                done += plan['download_bytes']
-                if self._remaining():
-                    raise StudioError('Не все файлы установлены. Продолжите загрузку.')
             with self.lock:
-                if self.cancel.is_set():
-                    raise InterruptedError()
-                if complete:
-                    self._remember('attention' if self.state['warnings'] else 'ready', self.state['warnings'])
-                    self.state.update(total_bytes=done, detail='')
                 self.state.update(status='completed_with_warnings' if self.state['warnings'] else 'completed',
                                   stage='done', bytes=done, message='Проверьте подключение движка.' if self.state['warnings'] else 'Установка завершена.')
-            if (complete and connected and getattr(self.service, 'desktop_mode', False)
-                    and not self.service.closing.is_set() and not self.cancel.is_set()):
-                try:
-                    self.service.engine.start()
-                except Exception as exc:
-                    self.service.engine.startup_error = str(exc)
         except InterruptedError:
             with self.lock: self.state.update(status='cancelled', message='Установка остановлена. Повторный запуск продолжит установку.')
         except Exception as exc:
             with self.lock:
                 self.state.update(status='error', message=str(exc))
-                if pack == 'all':
-                    self._remember('error')
         finally:
             with self.lock:
                 self.active = None
@@ -396,3 +348,304 @@ class AutomaticSetup:
         except rtx_download.Cancelled as exc:
             raise InterruptedError() from exc
         return downloaded
+
+
+class AutomaticSetup(_PackageInstaller):
+    """Software starts on open. Each model transfer needs its own saved choice."""
+
+    def __init__(self, service, runtime, maxine):
+        super().__init__(service, runtime, maxine)
+        self.choices_path = self.preference.with_name('setup-choices.json')
+        self.choices = read_json(self.choices_path, {})
+        # A pause in the old 127 GB queue was a pause of that obsolete queue.
+        # Never turn it into consent for either independent model download.
+        if self.preparation.get('profile') != 'parallel':
+            self.preparation = {}
+        self.opened = False
+        self.closing = False
+        self.runtime_ready = False
+        self.connected = False
+        self.connecting = False
+        self.tasks = {}
+        self.stops = {key: threading.Event() for key in ('video', 'writer')}
+        self.owned = {}
+        self.lanes = {key: dict(status='cancelled' if self.choices.get(key)=='paused' else 'waiting',
+                                bytes=0, total_bytes=0, remaining_bytes=None, network_speed=0, message='')
+                      for key in self.stops}
+
+    def _save_choice(self, key, value):
+        with self.lock:
+            self.choices[key] = value
+            atomic_json(self.choices_path, self.choices)
+
+    def _remember(self, phase, warnings=()):
+        self.preparation = dict(profile='parallel', phase=phase, warnings=list(warnings),
+            saved=self.state['bytes'], total=self.state['total_bytes'], stage=self.state['stage'])
+        atomic_json(self.preference, self.preparation)
+
+    def status(self):
+        with self.lock:
+            return dict(**copy.deepcopy(self.state), **self._speed(),
+                        accepted=accepted(self.service.store.root), preparation=dict(self.preparation),
+                        writer_runtime_ready=self.runtime_ready, connected=self.connected, **copy.deepcopy(self.lanes))
+
+    def prepare_on_open(self):
+        root = self.service.store.root
+        _, build = metadata(root)
+        if (build.get('edition') != 'lite' or not build.get('guided_setup') or not accepted(root)
+                or getattr(self.service, 'agent_mode', False)
+                or any(j.get('status') in ('queued','running','cancelling') for j in self.service.jobs.values())):
+            return self.status()
+        with self.lock:
+            if self.opened or self.closing:
+                return self.status()
+            self.opened = True
+            if self.preparation.get('phase') != 'paused':
+                self._start_components()
+            for key in self.lanes:
+                if self.choices.get(key) == 'running':
+                    self._begin(key)
+            self.tasks['discovery'] = threading.Thread(target=self._discover, daemon=True, name='studio-local-models')
+            self.tasks['discovery'].start()
+            return self.status()
+
+    def _discover(self):
+        # Read local inventory only. No HTTP model metadata or network download.
+        try:
+            plan = self.service.model_downloads.plan(str(self._engine()), 'standard')
+            with self.lock:
+                lane = self.lanes['video']
+                if lane['status'] in ('waiting','cancelled'):
+                    lane.update(remaining_bytes=plan['remaining_bytes'])
+                    if not plan['bytes']:
+                        lane.update(status='completed')
+            self._connect_if_ready()
+        except Exception as exc:
+            with self.lock:
+                if self.lanes['video']['status'] == 'waiting':
+                    self.lanes['video'].update(status='error', message=str(exc))
+        try:
+            plan = self._writer().plan('9b')
+            with self.lock:
+                lane = self.lanes['writer']
+                if lane['status'] in ('waiting','cancelled'):
+                    lane.update(remaining_bytes=max(0,plan['download_bytes']-plan.get('runtime_bytes',0)))
+                    if plan['connected']:
+                        lane.update(status='completed')
+        except Exception:
+            pass  # A writer choice can be retried independently of video.
+
+    def start(self, payload):
+        if payload.get('pack') not in ('prepare','all'):
+            return super().start(payload)
+        if payload.get('confirmed') is not True:
+            raise StudioError('Подтвердите установку.')
+        from .h3_terms import require
+        require(self.service.store.root)
+        with self.lock:
+            self._start_components()
+        return self.status()
+
+    def _start_components(self):
+        if self.closing or (self.thread and self.thread.is_alive()):
+            return
+        self.cancel.clear()
+        self.state = dict(status='running', pack='components', stage='starting', message='',
+                          bytes=0, total_bytes=0, warnings=[])
+        self._remember('running')
+        self.thread = threading.Thread(target=self._components, daemon=True, name='studio-components')
+        self.thread.start()
+
+    def _components(self):
+        try:
+            writer = self._writer()
+            size = writer.runtime_plan()['download_bytes']
+            if not size:
+                self._runtime_available()
+            done = self._prepare(size)
+            if self.cancel.is_set():
+                raise InterruptedError()
+            if size:
+                writer.start_runtime()
+                self._wait(writer, 'writer_runtime', done)
+                done += size
+                self._runtime_available()
+            with self.lock:
+                if self.cancel.is_set():
+                    raise InterruptedError()
+                self.state.update(status='completed', stage='done', bytes=done, total_bytes=done, message='')
+                self._remember('ready')
+            self._connect_if_ready()
+        except Exception as exc:
+            with self.lock:
+                stopped = self.cancel.is_set() or isinstance(exc, InterruptedError)
+                self.state.update(status='cancelled' if stopped else 'error', message='' if stopped else str(exc))
+                if not stopped:
+                    self._remember('error')
+        finally:
+            with self.lock:
+                self.active = None
+                self.rtx_cached = None
+
+    def _runtime_available(self):
+        with self.lock:
+            self.runtime_ready = True
+            if self.lanes['writer']['status'] == 'queued' and not self.closing:
+                self._begin('writer')
+
+    def stop(self, *, closing=False):
+        with self.lock:
+            if closing:
+                self.closing = True
+                for key in self.lanes:
+                    self._pause(key, closing=True)
+            if self.state['status'] == 'running' and not closing:
+                self._remember('paused')
+            if self.state['status'] in ('running','cancelling'):
+                self.cancel.set()
+                self.state.update(status='cancelling')
+                if self.active is not None:
+                    self.active.stop()
+            return self.status()
+
+    def shutdown(self):
+        self.stop(closing=True)
+        for task in [self.thread, *list(self.tasks.values())]:
+            if task and task.is_alive():
+                task.join(timeout=4)
+
+    def choose(self, key, payload):
+        from .h3_terms import require
+        require(self.service.store.root)
+        with self.lock:
+            if self.closing or key not in self.lanes:
+                raise StudioError('Настройка недоступна.')
+            action = payload.get('action')
+            if action == 'pause':
+                self._pause(key)
+            elif action == 'start':
+                if self.lanes[key]['status'] == 'cancelling':
+                    raise StudioError('Дождитесь остановки загрузки.',409)
+                self._begin(key)
+            else:
+                raise StudioError('Неизвестное действие.')
+            return self.status()
+
+    def _pause(self, key, closing=False):
+        lane = self.lanes[key]
+        if lane['status'] not in ('running','queued','cancelling'):
+            return
+        if not closing:
+            self._save_choice(key, 'paused')
+        self.stops[key].set()
+        lane.update(status='cancelled' if lane['status']=='queued' else 'cancelling', network_speed=0)
+        if key in self.owned:
+            self.owned[key].stop()
+
+    def _begin(self, key):
+        if self.lanes[key]['status']=='running':
+            return
+        self._save_choice(key,'running')
+        if key=='video':
+            self.connected = False
+        stop = self.stops[key] = threading.Event()
+        lane = self.lanes[key]
+        if key=='writer' and not self.runtime_ready:
+            lane.update(status='queued',message='')
+            return
+        lane.update(status='running',bytes=0,total_bytes=0,network_speed=0,message='')
+        task = threading.Thread(target=self._transfer,args=(key,stop),daemon=True,name='studio-'+key+'-setup')
+        self.tasks[key] = task
+        task.start()
+
+    def _transfer(self,key,stop):
+        lane = self.lanes[key]
+        try:
+            if key=='video':
+                manager = self.service.model_downloads
+                engine = str(self._engine())
+                plan = manager.plan(engine,'standard')
+                size = plan['bytes']
+                start = lambda: manager.start(engine,16,'standard',configure=False)
+            else:
+                manager = self._writer()
+                plan = manager.plan('9b')
+                size = plan['download_bytes']
+                start = lambda: manager.start('9b')
+            with self.lock:
+                lane.update(total_bytes=size, remaining_bytes=plan.get('remaining_bytes',size))
+            if stop.is_set():
+                raise InterruptedError()
+            if size or (key=='writer' and not plan['connected']):
+                start()
+                with self.lock:
+                    self.owned[key] = manager
+                    if stop.is_set():
+                        manager.stop()
+                while True:
+                    current = manager.status()
+                    if current['status'] not in ('downloading','verifying','cancelling'):
+                        break
+                    network = meter(getattr(manager,'cancel',stop))
+                    with self.lock:
+                        done = current.get('setup_bytes',current.get('bytes',0))
+                        lane.update(bytes=min(size,done), remaining_bytes=max(0,size-done),
+                                    network_speed=network['network_speed'] or current.get('network_speed') or current.get('bytes_per_second',0),
+                                    detail=current.get('stage',''),message=current.get('message',''))
+                    time.sleep(.18)
+                if current['status'] not in ('ready','completed') and not stop.is_set():
+                    raise StudioError(current.get('message') or 'Не удалось завершить загрузку.')
+            if key=='video' and not stop.is_set() and manager.plan(engine,'standard')['bytes']:
+                raise StudioError('Часть файлов не найдена. Продолжите загрузку.')
+            with self.lock:
+                self.owned.pop(key,None)
+                if stop.is_set():
+                    raise InterruptedError()
+                self._save_choice(key,'ready')
+                lane.update(status='completed',bytes=size,remaining_bytes=0,network_speed=0,message='')
+        except Exception as exc:
+            with self.lock:
+                self.owned.pop(key,None)
+                lane.update(status='cancelled' if stop.is_set() else 'error',network_speed=0,
+                            message='' if stop.is_set() else str(exc))
+            return
+        if key=='video':
+            self._connect_if_ready()
+
+    def _connect_if_ready(self):
+        with self.lock:
+            if (self.closing or self.connected or self.connecting or self.state['status']!='completed'
+                    or self.lanes['video']['status']!='completed'):
+                return
+            self.connecting = True
+        try:
+            from .discovery import inspect_installation
+            root = self.service.store.root
+            engine = self._engine()
+            settings = self.service.settings.get()
+            selected = (root/settings.get('comfy_path','')).resolve()
+            if (selected/'main.py').is_file() and (selected/'comfy').is_dir():
+                engine = selected
+            item = inspect_installation(root,engine,settings.get('python_path',''),settings.get('text_encoder',''))
+            if not item['ready'] or not all(p['ready'] for p in item.get('profiles',{}).values()):
+                raise StudioError('Проверьте подключение моделей и движка в настройках.')
+            with self.service.store.lock:
+                current = self.service.settings.get()
+                updates = {}
+                for key,value in [('comfy_path',item['comfy_path']),('python_path',item['python_path']),('text_encoder',item['encoder'])]:
+                    if current.get(key)==settings.get(key) and current.get(key)!=value:
+                        updates[key]=value
+                if updates and not any(j['status'] in ('queued','running','cancelling') for j in self.service.jobs.values()):
+                    self.service.settings.update(updates)
+            if (getattr(self.service,'desktop_mode',False) and not self.closing and not self.service.closing.is_set()):
+                self.service.engine.start()
+            with self.lock:
+                self.connected = True
+        except Exception as exc:
+            with self.lock:
+                self.lanes['video'].update(status='error',message=str(exc))
+        finally:
+            with self.lock:
+                self.connecting = False
+
+

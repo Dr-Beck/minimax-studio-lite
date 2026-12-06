@@ -92,9 +92,14 @@ def install_runtime(root, kind, cancel, progress, variant='standard'):
         raise StudioError('В этой копии нет сборки с патчами MTP. Установите полный комплект обновления Studio с этой сборкой или выберите официальный движок.')
     staging=root/'runtime/tmp'/('writer-runtime-'+kind)
     staging.mkdir(parents=True,exist_ok=True)
+    total=sum(size for _,size,_ in RUNTIME[kind])
+    completed=0
     for name,size,sha in RUNTIME[kind]:
         package=root/'runtime/writer-downloads'/name
-        download(f'https://github.com/ggml-org/llama.cpp/releases/download/{RELEASE}/{name}',package,size,sha,cancel,progress)
+        download(f'https://github.com/ggml-org/llama.cpp/releases/download/{RELEASE}/{name}',package,size,sha,cancel,
+                 lambda count,_,offset=completed:progress(offset+count,total))
+        completed+=size
+        progress(completed,total)
         with zipfile.ZipFile(package) as z:
             for item in z.infolist():
                 path=Path(item.filename)

@@ -11,14 +11,14 @@ You can enter an idea in English. In 1.164 the writer still drafts the editable 
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.164.4.** Download just the EXE. Setup downloads Studio (5.26 GB). On first launch Studio automatically installs models, video effects and the writer. A new installation downloads about 127 GB more. Allow about 160 GB of free space.
+- **Installer 1.164.5.** Download just the EXE. It fetches Studio (5.26 GB). On first launch Studio automatically installs the required components (about 1.5 GB). You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
 
 ## Installation
 
-Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. The wizard needs internet access for missing models.
+Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. First launch requires internet access for missing components and models.
 
 Setup shows the transfer rate and amount received. An estimated time appears when the speed settles. You can browse tips, copy example prompts or minimize the window.
 
@@ -47,24 +47,23 @@ If the release is active, you trust it and Windows only reports an unrecognized 
 ## First launch and video models
 
 1. Select **Launch Studio**. For later launches open **MiniMax Studio.exe**.
-2. Studio prepares the engine and effects, connects video models and sets up the writer. The wizard shows progress and speed. Each step starts automatically.
-3. When you see **All set**, click **Open Studio**. Keep the defaults for your first clip.
+2. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
+   - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
+   - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
+3. If you want a writer, connect your own model or choose **Download Qwen 9B** (another 6.6 GB including vision support). You can also write your own prompts.
+4. Once the engine and video models are ready, select **Open Studio**.
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-If you have models elsewhere, click **I already have models** and select your ComfyUI or models folder. Studio uses those files in place and recalculates the download.
-
-**Already using Lite 1.164?** Close Studio. Run the new EXE, select your existing MiniMax Studio folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and models stay in place. Studio downloads missing files.
+**Already using Lite 1.164?** Pause any download and close Studio. Run the new EXE, select your existing `MiniMax Studio` folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and downloaded models stay in place. The old 1.164.4 download queue will not resume.
 
 If the initial Studio download was interrupted, reopen the installer and select the original destination. For a separate clean installation choose an empty folder. Keep existing projects in place.
-
-
 
 <a id="models"></a>
 
 ## Tested set and model links
 
-Studio installs the full H3 set and selects **Pruned INT8** for everyday work. Both Turbo LoRAs, Realism People, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Qwen 3.5 9B vision writer install automatically. The links below are for reference.
+Studio automatically installs the video and writer engines, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Realism People LoRA. We recommend **Pruned INT8** for video. The seven files are listed below for reference. The wizard connects or downloads them after you choose a source.
 
 ### What was tested
 
@@ -95,7 +94,9 @@ These three files occupy about 53.67 GiB on disk, included in the total download
 
 The first accelerator is intended for the standard Ref2VA profile, the second for FL2VA. Studio chooses them by mode. The list of additional artistic LoRAs may remain empty. For models with built-in acceleration, such as appropriate DaSiWa variants, choose a separate Turbo only as prescribed by the profile. Do not add a second accelerator on top of one already active without a reason.
 
-### Other included H3 models
+### Optional H3 models
+
+Studio downloads alternative INT4 video models, the INT8 encoder and the FP16 video VAE only when you select them in settings and apply the changes.
 
 | Hugging Face file | GiB |
 | --- | ---: |
@@ -126,7 +127,7 @@ Before using or distributing weights, read the terms on the relevant author's pa
 
 ## Writer
 
-New installations use the built-in Qwen 3.5 9B writer. Studio preserves an existing writer selection. You can change it in settings.
+If you want a writer, connect your own model or choose **Download Qwen 9B** (another 6.6 GB including vision support). You can also write your own prompts. Studio keeps your existing writer selection. You can change it in settings.
 
 - **Local servers.** Start LM Studio, vLLM or another compatible server, select an image-capable model and click **«Поиск серверов»** (Find servers). If it is not found, expand manual entry and provide the API address and model name. Enter a key only if your server requires one.
 - **Built-in server.** Select a GGUF on your computer or download one of the offered models. A compatible vision encoder is needed for images. For recognized models, Studio can offer to download missing components. Built-in server settings offer a KV-cache choice. The four-bit option saves memory and can affect response quality. Compatibility depends on the engine and model.
@@ -278,7 +279,7 @@ For a manual update, download the release's cumulative ZIP, close Studio and wai
 
 ## If something does not work
 
-- **Models not found.** Check the path in the wizard. Expand the list of found files and sources. Make sure the folder is connected. If files are missing, check the download plan.
+- **Models not found.** Pause the model download if it is running. Select **Choose ComfyUI folder** in the wizard and point it to your ComfyUI or `models` folder. Studio downloads missing files.
 - **Not enough VRAM.** Try a lower resolution, a compact model set or a more economical KV cache for the built-in writer. Save results before closing unneeded tasks. First check that the chosen parameters suit the model.
 - **Local writer not found.** Make sure the server is running, the model is loaded and its API address is accessible. Click **«Поиск серверов»** (Find servers) or enter the address and model name manually.
 - **Cloud writer cannot see references.** Check image support for the selected model and permission to send images to the intended provider.

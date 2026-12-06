@@ -40,14 +40,14 @@ internal static class ComponentTerms {
         var page = new SetupPage(ru, 580);
         page.Step.Text = T("1 из 3     Условия","1 of 3     Terms");
         page.Heading.Text = T("Перед установкой","Before you install");
-        page.Paragraph(T("Установщик скачает до 5,3 ГБ. При первом запуске Studio сама установит полный комплект для видео и сценариста (ещё около 127 ГБ).",
-                         "Setup downloads up to 5.3 GB. On first launch Studio automatically installs the full video and writing tools (about 127 GB more)."), 8);
+        page.Paragraph(T("Установщик скачает Studio (5,3 ГБ). При первом запуске Studio сама подготовит движки и эффекты (около 1,5 ГБ).",
+                         "Setup downloads Studio (5.3 GB). On first launch Studio sets up the engines and effects automatically (about 1.5 GB)."), 8);
         page.Paragraph(T("MiniMax Studio — независимая программа. Код доступен по AGPL-3.0 без гарантий. Для сторонних компонентов действуют отдельные условия.",
                          "MiniMax Studio is an independent application. Studio code is available under AGPL-3.0 without warranty. Third-party components have separate terms."), 14);
         page.Paragraph(T("Базовая лицензия MiniMax H3 исключает ЕС, Великобританию, Республику Корея и США. Ограничения касаются также готовых моделей и результатов. Используйте H3 только там, где у вас есть право. Соблюдайте раздел V и приложение A.",
                          "The MiniMax H3 community license excludes the EU, UK, Republic of Korea and US. This covers existing models and outputs. Use H3 only where authorized. Follow Section V and Exhibit A."), 10);
-        page.Paragraph(T("Загрузку можно приостановить. Если модели уже есть, укажите их папку в Studio.",
-                         "You can pause the download. If you already have models, link their folder in Studio."), 10);
+        page.Paragraph(T("Пока идёт установка, можно подключить папку ComfyUI или скачать модели для видео (63,6 ГБ с нуля). Сценарист Qwen 9B загружается отдельно (6,6 ГБ).",
+                         "During setup you can link a ComfyUI folder or download the video models (63.6 GB from scratch). The Qwen 9B writer is a separate 6.6 GB download."), 10);
         var links = new FlowLayoutPanel {AutoSize=true, WrapContents=true};
         links.Controls.Add(Link(page,"MiniMax H3",Files[3]));
         links.Controls.Add(Link(page,"RTX Video (PDF)",Files[4]));
@@ -495,8 +495,8 @@ internal sealed class SetupWindow : SetupPage {
                 string root=Path.GetPathRoot(target);
                 if(String.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return;
                 long bytes=new DriveInfo(root).AvailableFreeSpace;
-                string msg=String.Format(T("Свободно {0:N1} ГБ. Для полной установки оставьте около 160 ГБ.",
-                    "{0:N1} GB free. Allow about 160 GB for the full installation."),bytes/1000000000.0);
+                string msg=String.Format(T("Свободно {0:N1} ГБ. Для установки оставьте около 110 ГБ.",
+                    "{0:N1} GB free. Allow about 110 GB for setup."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
                 string installed=FindInstalled==null ? null : FindInstalled(Path.GetDirectoryName(target));
                 long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
@@ -548,7 +548,7 @@ internal sealed class SetupWindow : SetupPage {
             ResumeButtons(-1);
             Primary.Enabled=root.Length!=0;
             space.ForeColor=Muted;
-            space.Text=T("Для полной установки оставьте около 160 ГБ.","Allow about 160 GB for the full installation.");
+            space.Text=T("Для установки оставьте около 110 ГБ.","Allow about 110 GB for setup.");
             if(root.Length!=0) spaceDelay.Start();
         }
     }

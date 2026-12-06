@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,7 +13,8 @@ SOURCE = Path(__file__).resolve().parents[1] / 'source'
 if not (SOURCE / 'studio').is_dir(): SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE))
 from studio.settings import Settings
-from studio.storage import Store, atomic_json
+from studio.storage import Store, StudioError, atomic_json
+from studio.writer_runtime import installed
 from studio.writer_catalog import PRESETS
 from studio.writer_setup import WriterSetup
 from studio.gguf_catalog import model_id
@@ -106,6 +108,74 @@ class SetupTests(unittest.TestCase):
             self.assertGreater(result['runtime_bytes'], 0)
             self.assertTrue(self.start()['connected'])
         self.assertEqual(plans[1], {'runtime': 'cpu', 'variant': 'standard'})
+
+    def test_runtime_only_cuda_archives_report_combined_progress_and_preserve_settings(self):
+        root = self.store.root
+        license_file = root / 'integrations/llama.cpp/LICENSE'
+        license_file.parent.mkdir(parents=True, exist_ok=True)
+        license_file.write_text('test')
+        atomic_json(self.settings.secret_path, {'example': 'encrypted'})
+        before = self.settings.path.read_bytes(), self.settings.secret_path.read_bytes()
+        gpu = dict(uuid='test', memory_total_mb=12000, memory_used_mb=500)
+        packages = {'cuda': [('server.zip', 10, 'a'*64), ('libs.zip', 20, 'b'*64)]}
+        seen = []
+        def fake_download(url, target, size, sha, cancel, progress):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            progress(size//2, size)
+            state = self.setup.status()
+            seen.append((target.name, state['bytes'], state['total_bytes'], state['setup_bytes']))
+            with zipfile.ZipFile(target, 'w') as archive:
+                archive.writestr('llama-server.exe' if size == 10 else 'library.dll', b'test')
+            progress(size, size)
+        with patch('studio.gpu_telemetry.snapshot', return_value={'gpus':[gpu]}), \
+             patch('studio.writer_setup.installed', installed), \
+             patch('studio.writer_setup.RUNTIME', packages), \
+             patch('studio.writer_downloads.RUNTIME', packages), \
+             patch('studio.writer_downloads.download', side_effect=fake_download), \
+             patch('studio.writer_downloads.download_model') as models:
+            self.assertEqual(self.setup.runtime_plan(), dict(runtime_kind='cuda', download_bytes=30))
+            self.assertEqual(self.setup.plan('9b')['runtime_bytes'], 30)
+            self.setup.start_runtime()
+            self.setup.thread.join(3)
+            state = self.setup.status()
+            self.assertEqual(state['status'], 'completed', state)
+            self.assertEqual((state['bytes'], state['total_bytes'], state['network_speed']), (30,30,0))
+            self.assertEqual(self.setup.runtime_plan()['download_bytes'], 0)
+            self.assertEqual(self.setup.start_runtime()['total_bytes'], 0)
+            self.assertEqual(self.setup.plan('9b')['download_bytes'], 8)
+            models.assert_not_called()
+        self.assertEqual(seen, [('server.zip',5,30,5),('libs.zip',20,30,20)])
+        self.assertFalse(self.target.exists())
+        self.assertEqual(before, (self.settings.path.read_bytes(), self.settings.secret_path.read_bytes()))
+
+    def test_runtime_pause_retry_and_missing_installation(self):
+        active = threading.Event()
+        def hold(root, kind, cancel, progress, variant):
+            progress(12, 100)
+            active.set()
+            cancel.wait(3)
+            raise StudioError('cancelled')
+        with patch('studio.writer_setup.installed', return_value=False), \
+             patch('studio.writer_downloads.install_runtime', side_effect=hold):
+            self.assertEqual(self.setup.runtime_plan()['runtime_kind'], 'cpu')
+            self.setup.start_runtime()
+            self.assertTrue(active.wait(2))
+            self.assertEqual(self.setup.status()['bytes'], 12)
+            with self.assertRaises(StudioError):
+                self.setup.start_runtime()
+            self.setup.stop()
+            self.setup.thread.join(3)
+            self.assertEqual(self.setup.status()['status'], 'cancelled')
+        with patch('studio.writer_setup.installed', return_value=False), \
+             patch('studio.writer_downloads.install_runtime'):
+            self.setup.start_runtime()
+            self.setup.thread.join(3)
+            self.assertEqual(self.setup.status()['status'], 'error')
+        with patch('studio.writer_setup.installed', side_effect=[False,True]), \
+             patch('studio.writer_downloads.install_runtime'):
+            self.setup.start_runtime()
+            self.setup.thread.join(3)
+            self.assertEqual(self.setup.status()['status'], 'completed')
 
 
 if __name__ == '__main__': unittest.main()

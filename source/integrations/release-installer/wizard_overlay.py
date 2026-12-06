@@ -11,8 +11,8 @@ BASE = {
 FILES = ['studio/' + name + '.py' for name in (
     'download_network', 'download_ranges', 'download_files', 'model_downloads',
     'prism_runtime', 'rtx_download', 'setup_runtime_packages', 'writer_downloads', 'writer_setup',
-    'setup_automatic', 'lora_downloads', 'http', 'discovery')] + [
-        'ПЕРВЫЙ ЗАПУСК.txt', 'app.py', 'frontend/setup-wizard.js', 'frontend/setup-guided.css', 'frontend/setup-cat.png']
+    'setup_automatic', 'setup_welcome', 'lora_downloads', 'http', 'discovery')] + [
+        'ПЕРВЫЙ ЗАПУСК.txt', 'app.py', 'frontend/h3-models.js', 'frontend/setup-wizard.js', 'frontend/setup-guided.css', 'frontend/setup-cat.png']
 
 
 def sha(data):
@@ -40,16 +40,17 @@ def build(base, output):
         info['local_overlay_sha256'][name] = sha(data)
         payload[name] = data
     manifest['files'] = list(rows.values())
-    info['setup_profile'] = 'automatic-full'
+    info['setup_profile'] = 'parallel-standard'
     info['required_runtime_packages'] = info.pop('optional_runtime_packages', [])
     info.update(files_in_manifest=len(rows), files_verified=len(rows),
-                bytes=sum(r['bytes'] for r in rows.values()), wizard_update='1.164.4', guided_setup=True,
+                bytes=sum(r['bytes'] for r in rows.values()), wizard_update='1.164.5', guided_setup=True,
                 updated=list(dict.fromkeys(info['updated'] + FILES)))
     payload['bundle-manifest.json'] = encode(manifest)
     payload['BUILD.json'] = encode(info)
-    prior = json.loads(Path(__file__).with_name('wizard-1.164.3.json').read_bytes())
-    for name, digest in prior.items():
-        original[name] += ',' + digest
+    for version in ('1.164.3', '1.164.4'):
+        prior = json.loads(Path(__file__).with_name('wizard-' + version + '.json').read_bytes())
+        for name, digest in prior.items():
+            original[name] += ',' + digest
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('index', ''.join(f'{n} {original[n]} {sha(b)}\n' for n, b in payload.items()))
         for name, data in payload.items():

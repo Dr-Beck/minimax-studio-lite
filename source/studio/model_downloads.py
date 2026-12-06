@@ -7,6 +7,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from urllib.parse import urlsplit, unquote
 import re
 
@@ -15,7 +16,7 @@ from .storage import StudioError
 
 from .download_network import DownloadHTTPS
 from .download_files import read_receipt, receipt_for, save_receipt, spans, verified, space_needed
-from .download_ranges import RangeUnsupported, transient as _transient_network_error
+from .download_ranges import RangeUnsupported, meter, transient as _transient_network_error
 
 STREAM_COUNTS = (1, 4, 8, 16)
 
@@ -58,6 +59,24 @@ COMPACT_CATALOG = [
 
 def full_catalog():
     return list(dict(((row[0], row[1]), row) for row in (*CATALOG, *COMPACT_CATALOG)).values())
+
+
+def standard_catalog():
+    """The two INT8 video modes share one encoder, two VAEs and both accelerators."""
+    return [row for row in full_catalog() if not (
+        (row[0] == 'diffusion_models' and '_int4_' in row[1]) or
+        (row[0] == 'text_encoders' and '_int8_' in row[1]) or
+        row[1] == 'minimax_h3_video_vae_fp16.safetensors')]
+
+
+def selectable_models():
+    # Only these pinned files can be requested by name from the model picker.
+    return [dict(name=n, bytes=size, field=(
+        'encoder' if folder == 'text_encoders' else 'vae' if folder == 'vae'
+        else 'ref2va' if 'ref2va' in n else 'fl2va'))
+        for folder, n, size, _ in full_catalog()
+        if folder in ('diffusion_models', 'text_encoders') or
+        (folder == 'vae' and 'video_vae' in n)]
 
 
 def source_url(category, name):
@@ -116,8 +135,15 @@ class ModelDownloads:
         root = (self.service.store.root / (path or settings['comfy_path'])).resolve()
         if not (root / 'main.py').is_file() or not (root / 'comfy').is_dir():
             raise StudioError('Сначала выберите папку ComfyUI.')
-        if pack not in ('base','recommended','compact','full','vae_fp16'):raise StudioError('Неизвестный комплект моделей.')
+        if not isinstance(pack, list) and pack not in ('base','recommended','compact','full','vae_fp16','standard'):raise StudioError('Неизвестный комплект моделей.')
         catalog=(*COMPACT_CATALOG, *(row for row in CATALOG if row[0]=='loras' or (row[0]=='vae' and 'audio_vae' in row[1]))) if pack=='compact' else CATALOG
+        if isinstance(pack, list):
+            known = {row[1] for row in full_catalog()}
+            if not pack or len(pack) > len(known) or any(not isinstance(n, str) or n not in known for n in pack):
+                raise StudioError('Выберите доступную модель Studio.')
+            catalog = [row for row in full_catalog() if row[1] in pack]
+        if pack == 'standard':
+            catalog = standard_catalog()
         if pack=='full':
             catalog = full_catalog()
         if pack=='vae_fp16':
@@ -175,13 +201,16 @@ class ModelDownloads:
 
     def status(self):
         with self.lock:
-            return dict(self.state)
+            return dict(self.state, **meter(self.cancel))
 
     def start(self, path, threads=16, pack='base', configure=True):
         from .h3_terms import require
         require(self.service.store.root)
         if type(threads) is not int or threads not in STREAM_COUNTS:
             raise StudioError('Выберите 1, 4, 8 или 16 потоков.')
+        if isinstance(pack, list):
+            # The picker applies the user's settings only after all files arrive.
+            configure = False
         plan = self.plan(path) if pack=='base' else self.plan(path,pack)
         needed = sum(space_needed(Path(plan['path']) / 'models' / f['folder'] / f['name'], f['bytes'])
                      for f in plan['files'])
@@ -191,16 +220,19 @@ class ModelDownloads:
             if self.state['status'] in ('downloading', 'cancelling'):
                 raise StudioError('Скачивание уже идёт.', 409)
             self.cancel.clear()
-            self.state = {'status': 'downloading', 'message': 'Начинаем скачивание', 'bytes': 0, 'total_bytes': plan['bytes'], 'threads': threads}
+            self.state = {'status': 'downloading', 'message': 'Начинаем скачивание', 'bytes': 0, 'total_bytes': plan['bytes'], 'threads': threads, 'transfer_id': uuid.uuid4().hex}
+            started = dict(self.state)
         threading.Thread(target=self._run, args=(plan, threads, configure), daemon=True, name='studio-model-download').start()
-        return self.status()
+        return started
 
-    def stop(self):
-        self.cancel.set()
+    def stop(self, transfer_id=None):
         with self.lock:
+            if transfer_id is not None and transfer_id != self.state.get('transfer_id'):
+                raise StudioError('Эта загрузка уже завершена.', 409)
+            self.cancel.set()
             if self.state['status'] == 'downloading':
                 self.state['status'] = 'cancelling'
-        return self.status()
+            return dict(self.state)
 
     def _run(self, plan, threads=16, configure=True):
         completed = 0
@@ -239,6 +271,15 @@ class ModelDownloads:
                     lock.release()
                 completed += file['bytes']
             self.service.discovery.cached = None
+            if isinstance(plan.get('pack'), list):
+                # A user can cancel just as the last file arrives. Keep the file,
+                # but never signal the picker to apply a cancelled selection.
+                with self.lock:
+                    if self.cancel.is_set():
+                        raise StudioError('Скачивание остановлено.')
+                    self.state.update(status='ready', message='Выбранные файлы загружены.',
+                                      bytes=completed, bytes_per_second=0)
+                return
             from .discovery import inspect_installation
             settings = self.service.settings.get()
             item = inspect_installation(self.service.store.root, plan['path'], settings.get('python_path', ''), settings.get('text_encoder', ''))
