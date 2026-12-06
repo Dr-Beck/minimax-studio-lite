@@ -50,6 +50,11 @@ class Engine:
         self._status_key = None
         self._status_lock = threading.RLock()
         self.startup_error = None
+        # A small snapshot lets setup follow the same engine as generation,
+        # without opening a second socket on every download progress tick.
+        self.launch_state = {'status': 'idle', 'message': ''}
+        from .cuda_recovery import Compatibility
+        self.compat = Compatibility(self)
         self.switching = False
         self.stopping_pid = None
 
@@ -61,6 +66,9 @@ class Engine:
         return request_json((base_url or self.settings.get()["comfy_url"]) + path, body, timeout=timeout)
 
     def status(self, fresh=False):
+        preparation = self.compat.state
+        if preparation is not None:
+            return dict(preparation, owned=False, url=self.settings.get()['comfy_url'])
         # Concurrent UI heartbeats share one observation; explicit actions can
         # still request a fresh check after any in-flight request completes.
         with self._status_lock:
@@ -137,12 +145,13 @@ class Engine:
                 self.stopping_pid = None
             elif self.startup_error:
                 result.update(status="error", message=self.startup_error)
-            elif self.process and self.process.poll() is None:
+            elif self.process and (self.process.poll() is None or getattr(self.process, '_reading_output', False)):
                 result.update(status="starting", owned=True, message="Запускается отдельный движок MiniMax…")
             elif self.process:
-                result.update(status="error", message="Движок завершился. Подробности: runtime/logs/engine.log")
-            elif self.startup_error:
-                result.update(status="error", message=self.startup_error)
+                diagnostic = getattr(self.process, '_startup_diagnostic', None)
+                result.update(status="error", message="Движок завершился. Подробности в runtime/logs/engine.log")
+                if diagnostic:
+                    result.update(message=diagnostic['message'], diagnostic=diagnostic)
         if self.switching and result['status'] not in ('ready', 'error', 'configuration_changed'):
             result.update(status='starting', owned=True, elapsed_seconds=round(time.time()-getattr(self,'switch_started_at',time.time())),
                           message='Запускается выбранный GPU; заявки сохраняются в очереди.')
@@ -152,10 +161,22 @@ class Engine:
             if result['status']=='ready':
                 from .engine_identity import ready_message
                 result['message']=ready_message(result)
+        if process is self.process or self.process is None:
+            state = result['status']
+            if state == 'ready':
+                self.launch_state = dict(status='ready', message=result['message'])
+            elif state in ('error', 'configuration_changed') and not getattr(self, 'start_pending', None):
+                self.launch_state = dict(status='error', message=result['message'], diagnostic=result.get('diagnostic'))
+            elif state == 'stopping' or (state == 'offline' and self.launch_state['status'] == 'ready'):
+                self.launch_state = dict(status='stopped', message='')
         self._status, self._status_at, self._status_key = result, time.monotonic(), key
         return dict(result)
 
     def start(self, *, allow_switch=False, switch_serial=None, cancelled=None):
+        if not (self.process and self.process.poll() is None):
+            deferred = self.compat.begin(dict(allow_switch=allow_switch, switch_serial=switch_serial, cancelled=cancelled))
+            if deferred is not None:
+                return deferred
         # Reserve a single startup without holding the store lock over I/O.
         requested_serial = getattr(self, 'switch_serial', 0) if switch_serial is None else switch_serial
         with self.store.lock:
@@ -171,8 +192,16 @@ class Engine:
                 return {'status':'starting', 'owned':True, 'message':'Запуск движка ещё выполняется.'}
             token = (serial, object())
             self.start_pending = token
+        self.launch_state = dict(status='starting', message='Запускается движок Studio…')
         try:
-            return self._start_reserved(serial, allow_switch, cancelled, token)
+            result = self._start_reserved(serial, allow_switch, cancelled, token)
+            if result['status'] == 'cancelled' and self.start_pending is token:
+                self.launch_state = dict(status='stopped', message='')
+            return result
+        except Exception as exc:
+            if self.start_pending is token:
+                self.launch_state = dict(status='error', message=str(exc))
+            raise
         finally:
             with self.store.lock:
                 if self.start_pending is token:
@@ -254,6 +283,8 @@ class Engine:
         environment['PYTHONIOENCODING'] = 'utf-8'
         environment['PYTHONUNBUFFERED'] = '1'
         environment['STUDIO_H3_MEMORY_MODE'] = selected_memory
+        from .cuda_check import configure_attention
+        configure_attention(root, python, arguments, environment)
         with self.store.lock:
             if self.start_pending is not token or serial != getattr(self, 'switch_serial', 0) or cancelled and cancelled():
                 return {'status':'cancelled', 'message':'Запуск отменён выгрузкой или новым переключением.'}
@@ -262,6 +293,9 @@ class Engine:
         with self.store.lock:
             is_cancelled = self.start_pending is not token or serial != getattr(self, 'switch_serial', 0) or bool(cancelled and cancelled())
             if not is_cancelled:
+                process._reading_output = True
+                process._studio_launch = dict(allow_switch=allow_switch, switch_serial=serial, cancelled=cancelled)
+                self.launch_state = dict(status='starting', message='Запускается движок Studio…')
                 self.process = process
                 self.started_at = time.time()
                 atomic_json(root / "runtime" / "engine-process.json", {"pid": process.pid, "started_at": self.started_at, "url": settings["comfy_url"]})
@@ -282,20 +316,63 @@ class Engine:
 
 
     def watch_process(self, process, log_path):
-        with log_path.open('ab',buffering=0) as log:
+        # Keep only this child's startup markers and a bounded tail. A previous
+        # crash in the append-only log must never diagnose a later process.
+        markers, tail = {}, bytearray()
+        log = None
+        try:
+            log = log_path.open('ab', buffering=0)
+        except OSError:
+            pass
+        try:
             for line in process.stdout:
-                log.write(line)
-                if b'To see the GUI go to:' in line:
-                    self._status=None
-                    state=self.status(True)
-                    event={'id':'engine','status':state.get('status','starting')}
-                    if state.get('status')=='ready':
+                if log:
+                    try:
+                        log.write(line)
+                    except OSError:
+                        log.close()
+                        log = None
+                tail.extend(line[-65536:])
+                del tail[:-65536]
+                if line.startswith((b'STUDIO_CUDA=', b'STUDIO_CUDA_BEGIN=')):
+                    markers[line.partition(b'=')[0]] = line[:16384]
+                if b'To see the GUI go to:' in line and self.process is process:
+                    self._status = None
+                    state = self.status(True)
+                    event = {'id':'engine', 'status':state.get('status','starting')}
+                    if state.get('status') == 'ready':
                         from .engine_identity import ready_message, recorded_engine
-                        event['engine_ready']={'actual_engine':recorded_engine(state.get('actual_engine')),
-                                               'selected_gpu':state.get('selected_gpu'), 'message':ready_message(state)}
+                        event['engine_ready'] = {'actual_engine':recorded_engine(state.get('actual_engine')),
+                                                 'selected_gpu':state.get('selected_gpu'), 'message':ready_message(state)}
                     self.service.events.publish(event)
-        process.wait()
-        self.service.events.publish({'id':'engine','status':'exited'})
+                    process._studio_launch = None
+                    markers.clear()
+                    tail.clear()
+        finally:
+            if log:
+                log.close()
+            code = process.wait()
+            diagnostic = None
+            try:
+                if self.process is process and self.stopping_pid != process.pid and code:
+                    from .cuda_check import failure_from_output
+                    output = b'\n'.join([*markers.values(), bytes(tail)]).decode('utf-8', 'replace')
+                    diagnostic = failure_from_output(output, code)
+            except Exception:
+                # Diagnostics must never strand the launch in the starting state.
+                diagnostic = None
+            with self._status_lock:
+                process._startup_diagnostic = diagnostic
+                process._reading_output = False
+                if self.process is process:
+                    self._status = None
+                    if self.stopping_pid == process.pid:
+                        self.launch_state = dict(status='stopped', message='')
+                    else:
+                        message = (diagnostic or {}).get('message') or 'Движок завершился. Подробности в runtime/logs/engine.log'
+                        self.launch_state = dict(status='error', message=message, diagnostic=diagnostic)
+            self.compat.after_exit(process, diagnostic)
+            self.service.events.publish({'id':'engine','status':'exited'})
 
     def stop(self, *, allow_switch=False):
         with self.store.lock:

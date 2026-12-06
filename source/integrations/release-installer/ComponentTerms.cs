@@ -40,14 +40,18 @@ internal static class ComponentTerms {
         var page = new SetupPage(ru, 580);
         page.Step.Text = T("1 из 3     Условия","1 of 3     Terms");
         page.Heading.Text = T("Перед установкой","Before you install");
-        page.Paragraph(T("Установщик скачает Studio (5,3 ГБ). При первом запуске Studio сама подготовит движки и эффекты (около 1,5 ГБ).",
-                         "Setup downloads Studio (5.3 GB). On first launch Studio sets up the engines and effects automatically (about 1.5 GB)."), 8);
+        double size = Installer.CompatibleBytes / 1000000000.0;
+        page.Paragraph(size > 0 ? String.Format(T(
+            "Установщик скачает Studio ({0:N1} ГБ). При первом запуске Studio сама загрузит совместимый движок и эффекты (около 4,3 ГБ).",
+            "Setup downloads Studio ({0:N1} GB). On first launch Studio downloads the compatible engine and effects automatically (about 4.3 GB)."), size)
+            : T("Установщик скачает Studio (5,3 ГБ). При первом запуске Studio сама подготовит движки и эффекты (около 1,5 ГБ).",
+                "Setup downloads Studio (5.3 GB). On first launch Studio sets up the engines and effects automatically (about 1.5 GB)."), 8);
         page.Paragraph(T("MiniMax Studio — независимая программа. Код доступен по AGPL-3.0 без гарантий. Для сторонних компонентов действуют отдельные условия.",
                          "MiniMax Studio is an independent application. Studio code is available under AGPL-3.0 without warranty. Third-party components have separate terms."), 14);
         page.Paragraph(T("Базовая лицензия MiniMax H3 исключает ЕС, Великобританию, Республику Корея и США. Ограничения касаются также готовых моделей и результатов. Используйте H3 только там, где у вас есть право. Соблюдайте раздел V и приложение A.",
                          "The MiniMax H3 community license excludes the EU, UK, Republic of Korea and US. This covers existing models and outputs. Use H3 only where authorized. Follow Section V and Exhibit A."), 10);
-        page.Paragraph(T("Пока идёт установка, можно подключить папку ComfyUI или скачать модели для видео (63,6 ГБ с нуля). Сценарист Qwen 9B загружается отдельно (6,6 ГБ).",
-                         "During setup you can link a ComfyUI folder or download the video models (63.6 GB from scratch). The Qwen 9B writer is a separate 6.6 GB download."), 10);
+        page.Paragraph(T("Можно подключить папку ComfyUI или скачать модели для видео (63,6 ГБ). Сценарист загружается отдельно. Qwen 9B занимает 6,6 ГБ, Qwen 27B — 13 ГБ.",
+                         "Link a ComfyUI folder or download the video models (63.6 GB). Writer models download separately. Qwen 9B takes 6.6 GB and Qwen 27B takes 13 GB."), 10);
         var links = new FlowLayoutPanel {AutoSize=true, WrapContents=true};
         links.Controls.Add(Link(page,"MiniMax H3",Files[3]));
         links.Controls.Add(Link(page,"RTX Video (PDF)",Files[4]));

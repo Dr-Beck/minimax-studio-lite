@@ -47,7 +47,7 @@ function explainError(raw) {
   if(/out of memory|CUDA.*memory|недостаточно.*видеопам/i.test(text))return (globalThis.studioEnglish?"Not enough GPU memory. Choose Quick test or reduce the frame size. If other programs use the GPU, close them and retry this take.":'Не хватает видеопамяти. Выберите «Быстрая проба» или уменьшите кадр. Если другие программы используют видеокарту, завершите их работу и повторите этот дубль.');
   if(/401|unauthorized|invalid.api.key/i.test(text))return (globalThis.studioEnglish?"Writer authorization failed. Open Connections and sign in or check the selected server key.":'Сценарист не принял авторизацию. Откройте «Подключения» и войдите в аккаунт или проверьте ключ выбранного сервера.');
   if(/429|rate.limit|quota/i.test(text))return (globalThis.studioEnglish?"The writer reached its request limit. Wait for the limit to reset or choose another writer in Connections.":'Сценарист достиг лимита запросов. Дождитесь восстановления лимита или выберите другого сценариста в «Подключениях».');
-  if(/DLL|ModuleNotFound|No module named|не найден.*Python|CUDA.*driver/i.test(text))return (globalThis.studioEnglish?"MiniMax components are missing. Open Connections → Check computer. To move Studio, unpack the full bundle.":'Не хватает компонентов MiniMax. Откройте «Подключения → Проверить компьютер». Для переноса распакуйте полный комплект целиком.');
+  if(/DLL|ModuleNotFound|No module named|не найден.*Python|CUDA.*driver/i.test(text))return wrShellSystem(text);
   if(/ConnectionRefused|WinError 10061|Failed to fetch|Connection reset|timed? ?out/i.test(text))return (globalThis.studioEnglish?"Connection to the server was interrupted. Check Connections and the current job before retrying. Saved takes remain available.":'Связь с сервером прервалась. Проверьте «Подключения» и состояние текущего задания перед повторным запуском. Сохранённые дубли остаются доступны.');
   if(/В движке отсутствуют узлы|class_type|node_errors/i.test(text))return (globalThis.studioEnglish?"The selected MiniMax does not support the required nodes. Choose a compatible build in Connections or use the full Studio bundle.":'Выбранный MiniMax не поддерживает необходимые узлы. Выберите совместимую сборку в «Подключениях» или используйте полный комплект Studio.');
   if(/Traceback|RuntimeError|AssertionError|Внутренняя ошибка/i.test(text))return (globalThis.studioEnglish?"Could not complete the action. Saved takes remain available. Check the computer in Connections; expand the error details below.":'Не удалось завершить действие. Сохранённые дубли остаются доступны. Проверьте компьютер в «Подключениях»; подробности ошибки можно раскрыть ниже.');
@@ -74,6 +74,141 @@ function notify(message) {
 const message=document.createElement('div');message.id='shell-message';message.hidden=true;message.setAttribute('role','alert');
 message.innerHTML=`<span></span><button type="button" aria-label="${globalThis.studioEnglish?"Close message":"Закрыть сообщение"}">×</button>`;
 document.querySelector('.studio-nav').after(message);message.querySelector('button').onclick=()=>message.hidden=true;
+// A failed engine is independent of the Studio install and the model queue.
+// Render the same recovery in the workspace, settings and first-run dialog.
+const engineUI=(()=>{
+  const t=(ru,en)=>globalThis.studioEnglish?en:ru;
+  const cards=[];
+  let retrying=false,requestError='',epoch=0,setupEngine=null;
+  const set=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+  function describe(engine){
+    const d=engine?.diagnostic||{};
+    const message=(globalThis.studioEnglish&&(d.title_en||d.message_en||engine?.message_en))||wrShellSystem(d.title||d.message||engine?.message||'');
+    const action=(globalThis.studioEnglish&&d.action_en)||wrShellSystem(d.action||'');
+    return {message,action,diagnostic:d};
+  }
+  function summary(d){
+    // Copy only typed diagnostic fields. Exclude messages, paths, environment,
+    // account names, serial numbers and raw tracebacks even on unknown errors.
+    const token=x=>/^[a-zA-Z0-9_.+\-]{1,64}$/.test(String(x??''))?String(x):'—';
+    const names=(Array.isArray(d.gpu)?d.gpu:[]).filter(n=>typeof n==='string'&&/^[\w ()+.,\-]{1,96}$/.test(n));
+    const details=String(d.error||'').match(/\b(?:cudaGetDeviceCount|cudaError[A-Za-z]{1,48}|0xC0000005)\b/g)||[];
+    return ['Studio '+token(state.status.version||state.status.build_version),
+      'GPU '+(names.join(', ')||'—'),'NVIDIA driver '+token(d.driver),'CUDA '+token(d.cuda),
+      'PyTorch '+token(d.torch),'Code '+token(d.code),
+      ...(Number.isInteger(d.cuda_error)?['CUDA error '+d.cuda_error]:[]),...new Set(details)].join('\n');
+  }
+  function create(prefix,onRetry){
+    const host=document.createElement('div');
+    host.className='engine-notice';host.hidden=true;
+    const progress=document.createElement('section');
+    progress.id=prefix+'-engine-progress';progress.className='engine-compatibility';progress.hidden=true;
+    progress.innerHTML=`<strong role="status"></strong><progress max="100" aria-label="${t('Подготовка видеодвижка','Video engine setup')}"></progress><small></small>`;
+    const box=document.createElement('section');
+    host.append(progress,box);
+    box.id=prefix+'-engine-error';box.className='engine-recovery';box.hidden=true;
+    box.innerHTML=`<div class="engine-reason" role="status"><strong></strong><p></p><small></small></div>
+      <div class="engine-actions">
+        <button type="button" id="${prefix}-engine-retry" class="primary"></button>
+        <button type="button" id="${prefix}-engine-copy">${t('Скопировать диагностику','Copy diagnostics')}</button>
+      </div><p class="engine-feedback" role="status"></p>
+      <textarea readonly hidden rows="7" aria-label="${t('Диагностика','Diagnostics')}"></textarea>`;
+    const [again,copy]=box.querySelectorAll('button');
+    const fallback=box.querySelector('textarea'),feedback=box.querySelector('.engine-feedback');
+    let current=null,signature='';
+    again.onclick=()=>onRetry?onRetry():retry();
+    copy.onclick=async()=>{
+      const value=summary(current?.diagnostic||{});
+      try{
+        await navigator.clipboard.writeText(value);
+        set(feedback,t('Диагностика скопирована.','Diagnostics copied.'));
+      }catch{
+        fallback.value=value;fallback.hidden=false;fallback.focus();fallback.select();
+        const copied=document.execCommand?.('copy');
+        fallback.hidden=!!copied;
+        set(feedback,copied?t('Диагностика скопирована.','Diagnostics copied.'):t('Нажмите Ctrl+C, чтобы скопировать.','Press Ctrl+C to copy.'));
+      }
+    };
+    function drawProgress(engine){
+      const stage=engine.stage;
+      const fallback=stage==='download'?t('Загружаем совместимую версию CUDA для Studio','Downloading a compatible CUDA version for Studio'):
+        stage==='testing'||!engine.compatibility?t('Проверяем видеокарту','Checking the GPU'):
+        t('Подбираем компоненты Studio для вашей видеокарты','Finding compatible Studio components for your GPU');
+      set(progress.querySelector('strong'),describe(engine).message||fallback);
+      const bar=progress.querySelector('progress'),metrics=[];
+      const number=x=>x.toLocaleString(t('ru-RU','en-US'),{maximumFractionDigits:1});
+      const size=x=>x>=1e9?number(x/1e9)+t(' ГБ',' GB'):number(x/1e6)+t(' МБ',' MB');
+      if(stage==='download'&&engine.total_bytes>0){
+        const done=Math.max(0,Math.min(engine.total_bytes,Number(engine.bytes)||0));
+        bar.value=Math.floor(100*done/engine.total_bytes);
+        metrics.push(bar.value+'%',size(done)+t(' из ',' of ')+size(engine.total_bytes));
+      }else{
+        bar.removeAttribute('value');
+        if(stage==='download'&&engine.bytes>0)metrics.push(size(engine.bytes));
+      }
+      if(stage==='download'&&engine.network_speed>0)
+        metrics.push(number(engine.network_speed/1e6)+t(' МБ/с',' MB/s'));
+      set(progress.querySelector('small'),metrics.join(' · '));
+    }
+    function render(engine){
+      current=engine;
+      progress.hidden=!(engine?.status==='starting'&&(engine.compatibility||engine.early));
+      box.hidden=engine?.status!=='error';
+      host.hidden=progress.hidden&&box.hidden;
+      if(!progress.hidden)drawProgress(engine);
+      if(box.hidden){signature='';return;}
+      const {message,action,diagnostic:d}=describe(engine);
+      const key=JSON.stringify([message,action,d,requestError]);
+      if(key!==signature){signature=key;fallback.hidden=true;set(feedback,requestError);}
+      set(box.querySelector('strong'),message||t('Не удалось запустить видеодвижок','The video engine could not start'));
+      set(box.querySelector('.engine-reason p'),action);
+      const gpu=Array.isArray(d.gpu)?d.gpu.join(', '):'';
+      set(box.querySelector('small'),[gpu&&!message.includes(gpu)&&gpu,
+        d.driver&&!message.includes(d.driver)&&t('Драйвер ','Driver ')+d.driver,
+        Number.isInteger(d.cuda_error)&&!message.includes(String(d.cuda_error))?t('Ошибка CUDA ','CUDA error ')+d.cuda_error:''
+      ].filter(Boolean).join(' · '));
+      again.disabled=retrying;
+      set(again,engine.early
+        ? (retrying?t('Проверяем…','Checking…'):t('Проверить снова','Check again'))
+        : (retrying?t('Запускаем…','Starting…'):t('Повторить запуск','Retry start')));
+    }
+    const card={box:host,render,redraw:()=>render(current)};
+    cards.push(card);
+    return card;
+  }
+  const main=create('studio'),settings=create('settings');
+  message.after(main.box);
+  function update(engine){
+    if(engine?.status==='ready')requestError='';
+    main.render(engine);settings.render(engine);
+  }
+  function current(renderer){
+    if((!renderer||['offline','idle'].includes(renderer.status))&&['error','starting'].includes(setupEngine?.status))
+      return setupEngine;
+    return renderer;
+  }
+  function setup(engine){
+    setupEngine=engine;
+    if(!retrying)update(current(state.status.renderer));
+  }
+  async function retry(){
+    if(retrying)return;
+    retrying=true;requestError='';epoch++;cards.forEach(c=>c.redraw());
+    sessionStorage.removeItem('minimax:engine-stopped');
+    try{
+      const snapshot=await api('/api/setup/automatic/engine','POST',{action:'retry'});
+      update(snapshot.engine);
+      window.dispatchEvent(new CustomEvent('studio:engine-attempt',{detail:snapshot}));
+      return snapshot;
+    }catch(e){
+      requestError=wrShellSystem(e.message);
+      if(cards.every(c=>c.box.hidden))notify(requestError);
+      return {error:requestError};
+    }finally{retrying=false;epoch++;cards.forEach(c=>c.redraw());}
+  }
+  return {create,describe,retry,update,current,setup,settings,get epoch(){return epoch;},get retrying(){return retrying;}};
+})();
+window.studioEngineUI=engineUI;
 function controls() {
   const locked=state.busy||(state.pageBusy&&!state.writerSelectionPending)||!state.online;
   $('settings-form').querySelector('[type="submit"]').disabled=locked||!state.settingsLoaded;
@@ -493,26 +628,59 @@ $('quick-effort').onchange=()=>saveInlineWriter();
   poll();
 })();
 (() => {
-  const box=document.createElement('section');box.innerHTML=`<h3>${globalThis.studioEnglish?"Check this computer":"Проверка этого компьютера"}</h3><p>${globalThis.studioEnglish?"Check MiniMax libraries and GPU availability. Models are not loaded.":"Проверим библиотеки MiniMax и доступность видеокарты. Модели не загружаются."}</p><button type="button" id="computer-check">${globalThis.studioEnglish?"Check computer":"Проверить компьютер"}</button><p id="computer-status" role="status"></p><ul id="computer-checks"></ul><p id="computer-gpus"></p><a href="https://www.nvidia.com/Download/index.aspx" target="_blank" rel="noopener">${globalThis.studioEnglish?"NVIDIA driver":"Драйвер NVIDIA"}</a>`;$('installation-list').after(box);
-  $('computer-check').onclick=async()=>{try{await api('/api/setup/computer','POST',{});$('computer-status').textContent=(globalThis.studioEnglish?"Checking environment…":'Проверяем окружение…');}catch(e){$('computer-status').textContent=explainError(e.message);}};
-  async function poll(){if($('connections-dialog').open){try{const s=await api('/api/setup/computer');$('computer-check').disabled=s.status==='checking';if(s.status!=='idle'){$('computer-status').textContent=wrShellSystem(s.message);$('computer-checks').replaceChildren();for(const c of s.checks||[]){const li=document.createElement('li');li.textContent=(c.ok?'✓ ':(globalThis.studioEnglish?"Fix required: ":'Нужно исправить: '))+wrShellSystem(c.name)+(c.ok?'':' — '+explainError(c.reason));$('computer-checks').append(li);}$('computer-gpus').textContent=(s.gpu||[]).map(g=>g.name+(globalThis.studioEnglish?": free ":': свободно ')+(g.free_bytes/1024**3).toFixed(1)+(globalThis.studioEnglish?" of ":' из ')+(g.total_bytes/1024**3).toFixed(1)+(globalThis.studioEnglish?" GB":' ГБ')).join(' · ');}}catch{}}setTimeout(poll,2000);}poll();
+  const box=document.createElement('section');box.innerHTML=`<h3>${globalThis.studioEnglish?"Check this computer":"Проверка этого компьютера"}</h3><p>${globalThis.studioEnglish?"Check MiniMax libraries and GPU availability. Models are not loaded.":"Проверим библиотеки MiniMax и доступность видеокарты. Модели не загружаются."}</p><button type="button" id="computer-check">${globalThis.studioEnglish?"Check computer":"Проверить компьютер"}</button><p id="computer-status" role="status"></p><ul id="computer-checks"></ul><p id="computer-gpus"></p>`;$('installation-list').after(box);
+  const check=$('computer-check');
+  const report=engineUI.create('computer',()=>check.onclick());
+  $('computer-status').before(report.box);
+  let lastCheck='';
+  function drawCheck(s){
+    if(!s.diagnostic&&s.cuda?.code&&s.cuda.code!=='ok')s={...s,diagnostic:s.cuda};
+    const wizardError=!$('guide-engine-error')?.hidden&&!!$('guide-engine-error');
+    const showDiagnostic=s.status==='error'&&!!s.diagnostic&&!wizardError;
+    const key=JSON.stringify([s,showDiagnostic,wizardError]);
+    if(key===lastCheck)return;
+    lastCheck=key;
+    report.render(showDiagnostic?{...s,early:true}:null);
+    check.hidden=showDiagnostic;
+    check.disabled=s.status==='checking';
+    $('computer-status').textContent=showDiagnostic||s.status==='idle'||(wizardError&&s.diagnostic)
+      ?'':wrShellSystem(s.message||'');
+    $('computer-checks').replaceChildren();
+    for(const c of s.checks||[]){
+      if(!c.ok&&s.diagnostic&&c.name.includes('NVIDIA'))continue;
+      const li=document.createElement('li');
+      const name=globalThis.studioEnglish&&c.name==='Видеокарта NVIDIA и драйвер'?'NVIDIA GPU and driver':wrShellSystem(c.name);
+      li.textContent=(c.ok?'✓ ':(globalThis.studioEnglish?'Fix required: ':'Нужно исправить: '))+
+        name+(c.ok?'':' — '+explainError(c.reason));
+      $('computer-checks').append(li);
+    }
+    $('computer-gpus').textContent=(s.gpu||[]).map(g=>g.name+(globalThis.studioEnglish?': free ':': свободно ')+
+      (g.free_bytes/1e9).toFixed(1)+(globalThis.studioEnglish?' of ':' из ')+(g.total_bytes/1e9).toFixed(1)+
+      (globalThis.studioEnglish?' GB':' ГБ')).join(' · ');
+  }
+  let checkEpoch=0;
+  check.onclick=async()=>{
+    const token=++checkEpoch;
+    drawCheck({status:'checking',message:globalThis.studioEnglish?'Checking environment…':'Проверяем окружение…'});
+    try{
+      const s=await api('/api/setup/computer','POST',{});
+      if(token===checkEpoch)drawCheck(s);
+    }catch(e){drawCheck({status:'error',message:explainError(e.message)});}
+  };
+  async function poll(){
+    // The guided dialog keeps these diagnostics collapsed until requested.
+    if($('connections-dialog').open&&(!$('guide-engine')||$('guide-engine').open)){
+      const token=checkEpoch;
+      try{const s=await api('/api/setup/computer');if(token===checkEpoch)drawCheck(s);}catch{}
+    }
+    setTimeout(poll,2000);
+  }
+  poll();
   const stop=document.createElement('button');stop.type='button';stop.id='stop-own-engine';stop.textContent=(globalThis.studioEnglish?"Stop this Studio’s MiniMax":'Остановить MiniMax этой Studio');$('computer-check').after(stop);
   stop.onclick=async()=>{try{await api('/api/engine/stop','POST',{});sessionStorage.setItem('minimax:engine-stopped','1');$('computer-status').textContent=(globalThis.studioEnglish?"Stop requested. Wait for MiniMax to disconnect.":'Остановка запрошена. Дождитесь отключения MiniMax.');}catch(e){$('computer-status').textContent=explainError(e.message);}};
-  let autoChecked=false,autoStarted=false,autoChecking=false;
-  async function prepareBundle(){try{
-    stop.disabled=!state.status.renderer?.owned;
-    if(state.checked&&state.online&&state.status.bundled_runtime&&writerVerified&&writerSettings.auto_discover!==false&&!sessionStorage.getItem('minimax:engine-stopped')&&!state.status.engine_online&&!['starting','switching'].includes(state.status.renderer?.status)&&!autoStarted&&!autoChecking){
-      autoChecking=true;
-      try{
-        const check=await api('/api/setup/computer');
-        if(check.status==='idle'&&!autoChecked){autoChecked=true;await api('/api/setup/computer','POST',{});}
-        else if(check.status==='ready'){
-          autoChecked=true;const models=await api('/api/setup/model-sources');
-          if(models.installation.ready&&!state.status.engine_online){autoStarted=true;await api('/api/engine/start','POST',{});}
-        }
-      }finally{autoChecking=false;}
-    }
-  }catch(e){$('computer-status').textContent=explainError(e.message);}setTimeout(prepareBundle,2000);}prepareBundle();
+  // The backend owns startup. A second timer here used to relaunch a failed
+  // process and replace its diagnostic while the user was reading it.
+  stop.disabled=true;
 })();
 (() => {
   const gpuAnchor=$('studio-progress')?.querySelector('.studio-progress-actions');if(!gpuAnchor){window.studioPageReady?.done('gpu');return;}
@@ -612,17 +780,22 @@ function showRendererBadge(renderer, online=true){
       label=(globalThis.studioEnglish?"Engine: ":'Движок: ')+names.join(' + ')+(globalThis.studioEnglish?" · ready":' · готов');
     }else label=(globalThis.studioEnglish?"Engine ready · GPU not confirmed":'Движок готов · видеокарта не подтверждена');
   }else label=({starting:(globalThis.studioEnglish?"Engine starting…":'Движок запускается…'),switching:(globalThis.studioEnglish?"Engine switching…":'Движок переключается…'),stopping:(globalThis.studioEnglish?"Engine stopping…":'Движок останавливается…'),offline:(globalThis.studioEnglish?"Engine not running":'Движок не запущен'),stopped:(globalThis.studioEnglish?"Engine not running":'Движок не запущен'),error:(globalThis.studioEnglish?"Engine error":'Ошибка движка'),configuration_changed:(globalThis.studioEnglish?"Engine settings changed":'Настройки движка изменены'),foreign:(globalThis.studioEnglish?"Another engine is connected":'Подключён другой движок')})[renderer?.status]||(globalThis.studioEnglish?"Engine state unknown":'Состояние движка неизвестно');
-  engineBadge.title=renderer?.cached?(globalThis.studioEnglish?"Checked at last poll; refreshed every few seconds.":'Проверено при последнем опросе; обновление каждые несколько секунд.'):wrShellSystem(renderer?.message)||'';
+  engineBadge.title=engineUI.describe(renderer).message;
   if(engineBadge.textContent!==label)engineBadge.textContent=label;
 }
 async function poll() {
   try {
-    state.status=await api('/api/status?view=1');state.online=true;state.checked=true;
+    const epoch=engineUI.epoch;
+    const next=await api('/api/status?view=1');
+    if(epoch!==engineUI.epoch||engineUI.retrying)return;
+    state.status=next;state.online=true;state.checked=true;
     window.studioProgress?.update(state.status);
-    const renderer=state.status.renderer||{};showRendererBadge(renderer);
+    const renderer=engineUI.current(state.status.renderer)||{};showRendererBadge(renderer);
+    engineUI.update(renderer);
+    $('stop-own-engine').disabled=!renderer.owned;
     $('connection').textContent=state.status.engine_online?(globalThis.studioEnglish?"MiniMax ready":'MiniMax готов'):renderer.status==='starting'?(globalThis.studioEnglish?"MiniMax starting…":'MiniMax запускается…'):renderer.status==='error'?(globalThis.studioEnglish?"MiniMax startup error":'Ошибка запуска MiniMax'):(globalThis.studioEnglish?"MiniMax will start automatically":'MiniMax запустится автоматически');
     $('connection').classList.toggle('online',!!state.status.engine_online);
-    $('renderer-status').textContent=wrShellSystem(renderer.message||state.status.message)||$('connection').textContent;
+    $('renderer-status').textContent=engineUI.describe(renderer).message||wrShellSystem(state.status.message)||$('connection').textContent;
 
     await refreshWriterBadge();
   } catch(error) {
@@ -642,13 +815,18 @@ async function ensureEngine(onStatus=()=>{}) {
     if(status.engine_online)return true;
     sessionStorage.removeItem('minimax:engine-stopped');
     onStatus((globalThis.studioEnglish?"Starting MiniMax. The job will start automatically after preparation…":'Запускаем MiniMax. После подготовки задание начнётся автоматически…'));
-    if(status.renderer?.status!=='starting')await api('/api/engine/start','POST',{});
-    const until=Date.now()+240000;
+    // An early compatibility check has no pending engine launch yet.
+    if(status.renderer?.status!=='starting'||status.renderer.early)await api('/api/engine/start','POST',{});
+    let until=Date.now()+240000;
     while(Date.now()<until){
       status=await api('/api/status');state.status=status;
       if(status.engine_online)return true;
-      if(['error','configuration_changed'].includes(status.renderer?.status))throw Error(status.renderer.message||status.message);
-      onStatus(wrShellSystem(status.message)||(globalThis.studioEnglish?"MiniMax starting…":'MiniMax запускается…'));
+      if(status.renderer?.compatibility&&status.renderer.status==='starting')until=Date.now()+240000;
+      if(['error','configuration_changed'].includes(status.renderer?.status)){
+        engineUI.update(status.renderer);
+        throw Error(engineUI.describe(status.renderer).message||status.message);
+      }
+      onStatus(engineUI.describe(status.renderer).message||wrShellSystem(status.message)||(globalThis.studioEnglish?"MiniMax starting…":'MiniMax запускается…'));
       await new Promise(resolve=>setTimeout(resolve,1000));
     }
     throw Error((globalThis.studioEnglish?"MiniMax did not start within 4 minutes. The job was not submitted. Check Connections.":'MiniMax не успел запуститься за 4 минуты. Задание не отправлено. Проверьте состояние в «Подключениях».'));
@@ -683,6 +861,7 @@ poll();
   const settings=document.createElement('dialog');settings.id='studio-settings-dialog';settings.className='studio-dialog';settings.setAttribute('aria-labelledby','studio-settings-title');
   settings.innerHTML=`<div class="section-heading"><h2 id="studio-settings-title">${globalThis.studioEnglish?"Studio settings":"Настройки Studio"}</h2><button type="button" aria-label="${globalThis.studioEnglish?"Close settings":"Закрыть настройки"}">×</button></div><p>${globalThis.studioEnglish?"Connections, writer, models and application data.":"Подключения, сценарист, модели и данные программы."}</p><div id="studio-settings-links" class="button-row"></div><section class="engine-settings"><h3>${globalThis.studioEnglish?"Data and disk space":"Данные и место на диске"}</h3><p>${globalThis.studioEnglish?"Delete projects, uploaded materials, finished videos and audio, Output and temporary files. Studio will close.":"Удалить проекты, загруженные материалы, готовые видео и звук, Output и временные файлы. Studio закроется."}</p><p><strong>${globalThis.studioEnglish?"Models, settings and account sign-ins will be preserved.":"Модели, настройки и входы в аккаунты сохранятся."}</strong></p><button type="button" id="data-cleanup-open">${globalThis.studioEnglish?"Delete project data…":"Удалить данные проектов…"}</button></section>`;
   document.body.append(settings);
+  settings.querySelector('.section-heading').after(window.studioEngineUI.settings.box);
   const settingsButton=document.getElementById('studio-settings-open')||document.createElement('button');settingsButton.id='studio-settings-open';settingsButton.type='button';settingsButton.textContent=(globalThis.studioEnglish?"Settings":'Настройки');settingsButton.setAttribute('aria-haspopup','dialog');document.querySelector('.top-actions').append(settingsButton);
   const versionButton=document.getElementById('studio-version-open')||document.createElement('span');versionButton.id='studio-version-open';if(!versionButton.isConnected){versionButton.textContent=(globalThis.studioEnglish?"Studio version":'Версия Studio');versionButton.className='studio-version';versionButton.setAttribute('role','status');settingsButton.before(versionButton);}
   const versionInfo=document.createElement('section');versionInfo.className='engine-settings';versionInfo.innerHTML=`<h3>${globalThis.studioEnglish?"Version and update":"Версия и обновление"}</h3><p id="studio-version" role="status">${globalThis.studioEnglish?"Checking version…":"Проверяем версию…"}</p><label><input id="studio-update-enabled" type="checkbox"> ${globalThis.studioEnglish?"Install updates automatically at startup":"Автоматически устанавливать обновления при запуске"}</label><p class="muted">${globalThis.studioEnglish?"On launch Studio checks for the latest version and installs all fixes together. While you work, updates download in the background.":"При запуске Studio проверяет последнюю версию и устанавливает все исправления сразу. Во время работы обновления скачиваются в фоне."}</p><p id="studio-update-status" role="status">${globalThis.studioEnglish?"Checking update status…":"Проверяем состояние обновления…"}</p><progress id="studio-update-progress" max="1" hidden aria-label="${globalThis.studioEnglish?"Downloading update":"Скачивание обновления"}"></progress><button id="studio-update-check" type="button">${globalThis.studioEnglish?"Check now":"Проверить сейчас"}</button>`;settings.querySelector('#studio-settings-links').after(versionInfo);

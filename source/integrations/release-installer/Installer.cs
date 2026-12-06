@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.168.0.0")]
-[assembly: AssemblyFileVersion("1.168.0.0")]
+[assembly: AssemblyVersion("1.169.0.0")]
+[assembly: AssemblyFileVersion("1.169.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -310,7 +310,7 @@ internal static partial class Installer {
             ShowStatus(LabelFor("Загрузка сведений о выпуске...", "Downloading release details…"));
             string manifestFile = Path.Combine(stage, "manifest.json");
             if (manifestUri.IsFile) Get(manifestUri, manifestFile);
-            else using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("release-manifest.json"))
+            else using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream(compatibleBase ? CompatibleManifest : "release-manifest.json"))
             using (var dest = File.Create(manifestFile)) source.CopyTo(dest);
             if (Hash(manifestFile) != manifestHash) throw new Exception(LabelFor("Манифест выпуска не соответствует установщику. Скачайте полный комплект заново.", "The release manifest does not match this installer. Download the complete set again."));
             var serializer = new JavaScriptSerializer(); serializer.MaxJsonLength = 4 * 1024 * 1024;
@@ -329,7 +329,7 @@ internal static partial class Installer {
             if(fresh) {
                 for(int i=0;i<parts.Count;i++) {
                     CheckCancelled();
-                    string file=Path.Combine(cache,String.Format("lite.zip.part{0:D4}",i+1));
+                    string file=Path.Combine(cache,PartFile(i+1));
                     DeleteCacheFile(file);
                     Transfer.ClearBlocks(file,Convert.ToInt64(((Dictionary<string,object>)parts[i])["bytes"]));
                 }
@@ -341,7 +341,7 @@ internal static partial class Installer {
                     ShowStatus(String.Format(LabelFor("Загрузка и проверка: часть {0} из {1}...", "Downloading and checking part {0} of {1}…"), i + 1, parts.Count));
                     var part = (Dictionary<string, object>)parts[i];
                     string name = (string)part["name"];
-                    if (name != String.Format("lite.zip.part{0:D4}", i + 1)) throw new Exception("Invalid part name or order.");
+                    if (name != PartFile(i+1)) throw new Exception("Invalid part name or order.");
                     long size = Convert.ToInt64(part["bytes"]);
                     string expected = (string)part["sha256"];
                     if (size <= 0 || size >= 2147483648L || !Regex.IsMatch(expected, @"^[0-9a-f]{64}$")) throw new Exception("Invalid part metadata.");
@@ -432,8 +432,8 @@ internal static partial class Installer {
             bool saved = false;
             if (cacheLock != null && cache != null && !committed) {
                 try {
-                    foreach (string file in Directory.GetFiles(cache, "lite.zip.part*")) {
-                        if (!Regex.IsMatch(Path.GetFileName(file), @"^lite\.zip\.part[0-9]{4,}(?:\.block-[0-9]+)?$")) continue;
+                    foreach (string file in Directory.GetFiles(cache, "lite*.zip.part*")) {
+                        if (!Regex.IsMatch(Path.GetFileName(file), @"^lite(?:-cu128)?\.zip\.part[0-9]{4,}(?:\.block-[0-9]+)?$")) continue;
                         using (var probe = SafeCacheFile(file, FileAccess.Read, FileMode.Open))
                             if (probe.Length > 0) { saved = true; break; }
                     }
@@ -500,6 +500,7 @@ internal static partial class Installer {
                 if (args.Length != 0) throw new Exception("Unsupported command line.");
                 parent = "";
             }
+            if (!updateOnly) SelectBase(ref manifest,ref manifestHash);
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             if (automatic) {
                 if (updateOnly) FinishSetup(ExistingLite(parent) ?? Path.GetFullPath(parent), true);
@@ -564,8 +565,8 @@ internal static partial class Installer {
                         }
                         catch (Exception ex) { window.ShowError(ex.Message); return; }
                         if (update != null && action==ExistingAction.Update && MessageBox.Show(window, LabelFor(
-                            "Обновить Studio до 1.168? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
-                            "Update Studio to 1.168? Close Studio first. Models, projects and settings will be kept.")
+                            "Обновить Studio до 1.169? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
+                            "Update Studio to 1.169? Close Studio first. Models, projects and settings will be kept.")
                             + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
                         if (update != null) window.SetDestination(update);

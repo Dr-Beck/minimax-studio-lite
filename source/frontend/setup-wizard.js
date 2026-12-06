@@ -32,6 +32,8 @@
       <img alt="" src="/setup-cat.png">
     </div>
     <p id="guide-offline" class="guide-error" role="alert"></p>
+    <button type="button" id="guide-engine-start" hidden>${t('Запустить движок','Start engine')}</button>
+    <p id="guide-engine-feedback" class="guide-error" role="status"></p>
     <div id="guide-video" class="guide-group">
       <h4 id="guide-video-title"></h4>
       <p id="guide-video-note"></p>
@@ -68,6 +70,26 @@
       <button type="button" id="guide-open" class="primary" hidden>${t('Перейти в Studio','Open Studio')}</button>
     </div>`;
   originalVideo.before(panel);
+  const engineNotice=window.studioEngineUI.create('guide');
+  $('guide-engine-start').before(engineNotice.box);
+  $('guide-engine-start').onclick=async()=>{
+    const start=$('guide-engine-start');
+    start.disabled=true;
+    note('guide-engine-feedback','');
+    try{
+      const result=await window.studioEngineUI.retry();
+      if(result?.error)note('guide-engine-feedback',result.error);
+    }finally{start.disabled=false;}
+  };
+  const manualStart=$('model-source-start');
+  if(manualStart)manualStart.onclick=async()=>{
+    manualStart.disabled=true;
+    try{
+      const result=await window.studioEngineUI.retry();
+      note('model-source-status',result?.error||'');
+      if(result?.engine?.status==='error')engineNotice.box.scrollIntoView({block:'nearest'});
+    }finally{manualStart.disabled=false;}
+  };
   // The guide owns the standard download. Keep the independent source browser
   // available for connecting folders, inspecting files and choosing other kits.
   function details(id,label,...children) {
@@ -103,12 +125,15 @@
   const ready=s=>s?.status==='completed';
   const failed=s=>['error','completed_with_warnings'].includes(s?.status);
   const waiting=s=>!s||['waiting','idle'].includes(s.status);
-  const connecting=s=>ready(s)&&ready(s.video)&&s.connected===false;
-  const finished=s=>ready(s)&&ready(s.video)&&s.connected!==false;
+  const filesReady=s=>ready(s)&&ready(s.video);
+  const engineFailed=s=>s?.engine?.status==='error';
+  const stopped=s=>s?.engine?.status==='stopped';
+  const connecting=s=>s?.engine?.status==='starting'||(!s?.engine&&filesReady(s)&&s.connected===false);
+  const finished=s=>filesReady(s)&&s.connected!==false&&!engineFailed(s)&&!stopped(s)&&!connecting(s);
   // The first snapshot can contain empty queues while local files are being
   // discovered. Only offer setup once there is actual work or a choice to make.
   function needsSetup(s) {
-    if(!s||finished(s)||connecting(s))return false;
+    if(!s||finished(s)||filesReady(s))return false;
     const v=s.video;
     return s.accepted===false||failed(s)||paused(s)||failed(v)||paused(v)||
       (running(s)&&s.total_bytes>0)||(running(v)&&v.total_bytes>0)||
@@ -183,23 +208,34 @@
   function render() {
     const s=last||{status:'idle'},v=s.video||{status:'waiting'},w=s.writer||{status:'waiting'};
     const terms=s.accepted===false,done=finished(s),choose=waiting(v)&&!v.external_active;
+    const problem=engineFailed(s),installed=filesReady(s);
+    const canEnter=done||problem||installed;
+    engineNotice.render(terms?null:s.engine);
+    $('guide-engine-start').hidden=terms||problem||connecting(s)||s.engine?.status==='ready'||
+      !(stopped(s)||(installed&&s.engine?.status==='idle'));
+    panel.classList.toggle('guide-engine-managed',problem||connecting(s)||!$('guide-engine-start').hidden||s.engine?.status==='ready');
     const videoBusy=!last||v.external_active||running(v)||pending.has('guide-video');
     panel.classList.toggle('guide-video-busy',!!videoBusy);
     panel.classList.toggle('guide-video-reserved',!!videoBusy||paused(v)||failed(v));
     panel.classList.toggle('guide-video-ready',ready(v));
     const title=terms?t('Условия использования','Terms of use'):
+      connecting(s)&&(s.engine?.early||s.engine?.compatibility)?(ready(s)?t('Studio установлена','Studio is installed'):t('Готовим Studio','Setting up Studio')):
+      problem&&installed?t('Модели установлены','Models installed'):
+      stopped(s)&&installed?t('Видеодвижок остановлен','Video engine stopped'):
+      done&&s.engine?.status==='idle'?t('Модели подключены','Models connected'):
       done?t('Всё готово','All set'):
-      connecting(s)?t('Подключаем видеодвижок…','Connecting the video engine…'):
+      connecting(s)&&installed?t('Подключаем видеодвижок…','Connecting the video engine…'):
       ready(s)?t('Studio установлена','Studio is installed'):
       failed(s)?t('Не удалось подготовить Studio','Studio setup needs attention'):
       paused(s)?t('Подготовка на паузе','Setup paused'):t('Готовим Studio','Setting up Studio');
     note('guide-title',title);
     note('guide-note',terms?t('Откройте условия, чтобы начать установку.','Review the terms to begin setup.'):
-      done?t('Можно создавать видео.','You can start creating videos.'):
+      problem&&installed?t('Скачивать модели заново не нужно. Проекты можно открыть уже сейчас.','Your models are saved. You can open your projects now.'):
+      done&&(!s.engine||s.engine.status==='ready')?t('Можно создавать видео.','You can start creating videos.'):
       transferNote(s)||(running(s)&&choose?t('Пока идёт установка, выберите модели для видео.','Choose your video models while Studio installs.'):''));
     drawMeter('guide',s);
     control('guide',s,terms?t('Открыть условия','Review terms'):actionLabel(s),!terms&&(ready(s)||(!paused(s)&&s.status==='idle')));
-    $('guide-video').hidden=terms||done;
+    $('guide-video').hidden=terms||installed;
     note('guide-video-title',!last?t('Проверяем модели…','Checking models…'):
       v.external_active?t('Загружаем модели для видео','Downloading video models'):
       ready(v)?t('Модели для видео готовы','Video models are ready'):
@@ -240,9 +276,9 @@
     $('guide-writer').hidden=running(w);
     $('guide-writer-settings').hidden=!$('guide-writing').hidden&&!$('guide-writer').hidden;
     note('guide-writer',ready(w)?t('Настройки сценариста','Writer settings'):t('Подключить своего сценариста','Connect my own writer'));
-    $('guide-open').hidden=!done;
-    $('guide-hide').hidden=done;
-    banner.hidden=done?(ready(w)||waiting(w)):!needsSetup(last)&&!opened;
+    $('guide-open').hidden=!canEnter;
+    $('guide-hide').hidden=canEnter;
+    banner.hidden=installed?(ready(w)||waiting(w)):!needsSetup(last)&&!opened;
     banner.querySelector('strong').textContent=done?$('guide-writer-title').textContent:choose?$('guide-video-title').textContent:title;
     const summary=[['guide',s,t('Studio','Studio')],['guide-video',v,t('Видео','Video')],['guide-writer',w,t('Сценарист','Writer')]]
       .filter(([,state])=>running(state)||paused(state)||failed(state))
@@ -257,6 +293,7 @@
       writerChoice='';changingWriter=false;
     }
     last=s; note('guide-offline','');
+    window.studioEngineUI.setup(s.engine);
     if(!waiting(s.video)&&!pending.has('guide-video'))note('guide-feedback','');
     publishTransfers(s);
     render();
@@ -275,7 +312,7 @@
       const retry=!!$('idea-form')&&s.accepted&&s.status==='idle'&&!paused(s);
       const active=connecting(s)||[s,s.video,s.writer].some(l=>running(l)||l?.external_active);
       const pickerOpen=$('local-writer-dialog')?.open||$('h3-models-form')?.closest('dialog')?.open;
-      if(retry||active||dialog.open||pickerOpen||(!finished(s)&&!paused(s)&&$('idea-form')))
+      if(retry||active||dialog.open||pickerOpen||engineFailed(s)||(!filesReady(s)&&!paused(s)&&$('idea-form')))
         timer=setTimeout(()=>poll(retry),active?900:4000);
     } catch(e) {
       if(token!==sequence)return;
@@ -358,6 +395,13 @@
   };
   window.addEventListener('studio:models-changed',e=>{if(e.detail?.origin!=='guided')poll();});
   window.addEventListener('studio:check-transfers',()=>poll());
+  window.addEventListener('studio:engine-attempt',event=>{
+    ++sequence;
+    note('guide-engine-feedback','');
+    accept(event.detail);
+    clearTimeout(timer);
+    timer=setTimeout(()=>poll(),650);
+  });
   render();
   let checkingWelcome=false, dismissed=false, editing=false;
   function canOffer() {
@@ -384,5 +428,5 @@
     document.addEventListener('close',()=>setTimeout(offerSetup,0),true);
     document.addEventListener('focusout',()=>setTimeout(offerSetup,0),true);
     poll(true);
-  }
+  }else poll();
 })();

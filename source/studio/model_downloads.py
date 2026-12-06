@@ -287,7 +287,11 @@ class ModelDownloads:
             configured = False
             with self.service.store.lock:
                 if configure and item['ready'] and not any(j['status'] in ('queued', 'running', 'cancelling') for j in self.service.jobs.values()):
-                    self.service.settings.update({'comfy_path': item['comfy_path'], 'python_path': item['python_path'], 'text_encoder': item['encoder']})
+                    # GPU setup may have selected a verified runtime while this
+                    # scan was reading models. Preserve concurrent user choices too.
+                    current = self.service.settings.get()
+                    found = {'comfy_path':item['comfy_path'], 'python_path':item['python_path'], 'text_encoder':item['encoder']}
+                    self.service.settings.update({k:v for k,v in found.items() if current.get(k)==settings.get(k)})
                     configured = True
             with self.lock:
                 self.state.update(status='ready', message='Модели скачаны и проверены. '+('Комплект подключён автоматически.' if configured else 'Завершите текущее задание или добавьте недостающие компоненты окружения, затем повторите поиск.'), bytes=completed)

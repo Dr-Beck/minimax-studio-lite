@@ -373,6 +373,7 @@ class AutomaticSetup(_PackageInstaller):
         self.seen_video_transfer = None
         self.connected = False
         self.connecting = False
+        self.engine_error = None
         self.tasks = {}
         self.stops = {key: threading.Event() for key in ('video', 'writer')}
         self.owned = {}
@@ -435,9 +436,12 @@ class AutomaticSetup(_PackageInstaller):
                           and (key == 'video' or bool(state.get('files'))))
                 lanes[key].update(external_active=active, external_files=state.get('files', []) if active else [],
                                   external_repo=state.get('repo', '') if active else '')
+            engine = self._engine_state()
+            desktop = getattr(self.service, 'desktop_mode', False)
+            connected = engine['status'] == 'ready' if desktop else self.connected
             return dict(**copy.deepcopy(self.state), **self._speed(),
                         accepted=accepted(self.service.store.root), preparation=dict(self.preparation),
-                        writer_runtime_ready=self.runtime_ready, connected=self.connected, **lanes)
+                        writer_runtime_ready=self.runtime_ready, connected=connected, engine=engine, **lanes)
 
     def prepare_on_open(self):
         root = self.service.store.root
@@ -450,6 +454,9 @@ class AutomaticSetup(_PackageInstaller):
             if self.opened or self.closing:
                 return self.status()
             self.opened = True
+            compat = getattr(getattr(self.service, 'engine', None), 'compat', None)
+            if compat and getattr(self.service, 'desktop_mode', False):
+                compat.begin()
             if self.preparation.get('phase') != 'paused':
                 self._start_components()
             for key in self.lanes:
@@ -550,6 +557,9 @@ class AutomaticSetup(_PackageInstaller):
 
     def shutdown(self):
         self.stop(closing=True)
+        compat = getattr(getattr(self.service, 'engine', None), 'compat', None)
+        if compat:
+            compat.close()
         for task in [self.thread, *list(self.tasks.values())]:
             if task and task.is_alive():
                 task.join(timeout=4)
@@ -670,6 +680,49 @@ class AutomaticSetup(_PackageInstaller):
         if key=='video':
             self._connect_if_ready()
 
+    def _engine_state(self):
+        engine = getattr(self.service, 'engine', None)
+        compat = getattr(engine, 'compat', None)
+        if compat and compat.state:
+            return dict(compat.state)
+        state = getattr(engine, 'launch_state', None) or {'status':'idle', 'message':''}
+        if state['status'] in ('ready', 'starting', 'stopped', 'error'):
+            return dict(state)
+        if self.engine_error:
+            return dict(status='error', message=self.engine_error)
+        if self.connecting:
+            return dict(status='starting', message='Подключаем движок…')
+        return dict(state)
+
+    def retry_engine(self):
+        from .h3_terms import require
+        require(self.service.store.root)
+        with self.lock:
+            if self.closing:
+                raise StudioError('Studio закрывается.')
+            state = self._engine_state()
+            if state['status'] == 'starting':
+                return self.status()
+            self.engine_error = None
+            engine = self.service.engine
+            compat = getattr(engine, 'compat', None)
+            early = state.get('early') and not (self.state['status'] == 'completed'
+                                                and self.lanes['video']['status'] == 'completed')
+            if compat and (state.get('compatibility') or state.get('diagnostic')):
+                launch = None if early else dict(cancelled=self.service.closing.is_set)
+                if compat.begin(launch, retry=True) is not None:
+                    return self.status()
+            # Reuse installed files, including setups with only one video mode.
+            engine.launch_state = dict(status='starting', message='Запускается движок Studio…')
+            def run():
+                try:
+                    engine.start(cancelled=self.service.closing.is_set)
+                except Exception as exc:
+                    engine.launch_state = dict(status='error', message=str(exc))
+            self.tasks['retry'] = threading.Thread(target=run, daemon=True, name='studio-retry-engine')
+            self.tasks['retry'].start()
+            return self.status()
+
     def _connect_if_ready(self):
         with self.lock:
             if (self.closing or self.connected or self.connecting or self.state['status']!='completed'
@@ -695,13 +748,18 @@ class AutomaticSetup(_PackageInstaller):
                         updates[key]=value
                 if updates and not any(j['status'] in ('queued','running','cancelling') for j in self.service.jobs.values()):
                     self.service.settings.update(updates)
-            if (getattr(self.service,'desktop_mode',False) and not self.closing and not self.service.closing.is_set()):
-                self.service.engine.start()
+            desktop = getattr(self.service, 'desktop_mode', False)
+            if desktop and not self.closing and not self.service.closing.is_set():
+                if self._engine_state()['status'] != 'stopped':
+                    self.service.engine.start()
             with self.lock:
+                # This flag means paths were configured. On desktop only a
+                # response from our running Studio bridge confirms readiness.
                 self.connected = True
+                self.engine_error = None
         except Exception as exc:
             with self.lock:
-                self.lanes['video'].update(status='error',message=str(exc))
+                self.engine_error = str(exc)
         finally:
             with self.lock:
                 self.connecting = False

@@ -7,6 +7,12 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
+// Screen tests compile ComponentTerms.cs without the download engine.
+internal static class Installer {
+    internal static long CompatibleBytes;
+    internal enum ExistingAction { Update, Shortcuts, Open }
+}
+
 class SetupScreens {
     static void Check(bool ok,string why) { if(!ok) throw new Exception(why); }
     static Control Find(Form f,string name) { return f.Controls.Find(name,true)[0]; }
@@ -98,11 +104,14 @@ class SetupScreens {
         try {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using(var terms=ComponentTerms.Build()) {
+            foreach(long bytes in new long[] {0,2693074892L}) {
+              Installer.CompatibleBytes=bytes;
+              using(var terms=ComponentTerms.Build()) {
                 Show(terms);
                 Check(!Find(terms,"next").Enabled,"terms must require consent");
                 ((CheckBox)Find(terms,"agree")).Checked=true;
                 Check(Find(terms,"next").Enabled,"terms checkbox");
+              }
             }
             foreach(bool ru in new[]{true,false}) { Test(ru,740,535); Test(ru,620,405); }
             Console.WriteLine("PASS: consent, RU/EN, 8 features, examples, timers, controls, resize, retry, finish");

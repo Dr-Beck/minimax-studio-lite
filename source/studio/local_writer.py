@@ -310,7 +310,12 @@ class LocalWriter:
             return
         from .gguf_catalog import prism_tensor_types
         formats = prism_tensor_types(model['path'])
-        variants=('prism',) if formats.intersection({142,143}) else (('standard',) if selected == 'cpu' else ('cuda_mtp','standard'))
+        # The Windows CUDA 12 package uses the bundled CUDA 12 writer.
+        # Do not start a CUDA 13 process just to observe it fail.
+        compatible = ((self.root/'MiniMaxRuntime/studio-cu128-base.json').is_file() or
+                      str(settings.get('python_path','')).replace(chr(92),'/').startswith('runtime/compat/cu128-'))
+        variants=('prism',) if formats.intersection({142,143}) else (
+            ('standard',) if selected == 'cpu' or compatible else ('cuda_mtp','standard'))
         failures=[]
         for variant in variants:
             if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409)

@@ -50,11 +50,16 @@ function describe(job,now=Date.now()){
   const recover=['interrupted','failed','cancelled'].includes(job.status)&&(job.submitted||job.engine_prompt_completed||job.sample_recovery_available||!!partial);
   const title=!active(job)&&job.save_warning?(globalThis.studioEnglish?"Video is ready, but saving did not finish":'Видео готово, сохранение не завершено'):names[job.status]||job.status;
   let message=wrProgressSystem((!active(job)&&job.save_warning)||job.message)||(globalThis.studioEnglish?"Checking job status…":'Проверяем состояние задания…');
+  const engine=job.error_details?.renderer;
+  if(engine?.diagnostic&&window.studioEngineUI)message=window.studioEngineUI.describe(engine).message;
+  const technical=engine?.diagnostic
+    ? [engine.diagnostic.code,engine.diagnostic.error].filter(Boolean).join(' · ')
+    : typeof job.error_details==='object'?[job.error_details?.code,job.error_details?.message].filter(Boolean).join(' · '):job.error_details;
   if(job.single_film && job.status==='completed' && !job.save_warning)
     message=message.replace((globalThis.studioEnglish?"Take ready. Watch the video and choose a suitable version.":'Дубль готов. Посмотрите видео и выберите подходящий вариант.'),(globalThis.studioEnglish?"Film ready to watch.":'Фильм готов к просмотру.'));
   return {title:`${title} · ${workspace}${job.project_title?' · '+job.project_title:''}`,
     message,details:details.join(' · '),
-    generation,features:job.features||[],forceStop,technical:[job.node_title,job.node_id!=null?(globalThis.studioEnglish?"node ":'узел ')+job.node_id:null,job.error_details].filter(Boolean).join(' · '),
+    generation,features:job.features||[],forceStop,technical:[job.node_title,job.node_id!=null?(globalThis.studioEnglish?"node ":'узел ')+job.node_id:null,technical].filter(Boolean).join(' · '),
     active:active(job),failed:['failed','interrupted'].includes(job.status)||(!active(job)&&!!job.save_warning),recover,
     retryOutput:!active(job)&&!!job.save_warning,
     recoveryLabel:job.engine_prompt_completed?(globalThis.studioEnglish?"Finish assembly":'Завершить сборку'):job.sample_recovery_available?(globalThis.studioEnglish?"Recover result":'Восстановить результат'):partial?`${globalThis.studioEnglish?"Graph after step ":"Граф после шага "}${partial.completed_steps}${globalThis.studioEnglish?" of ":" из "}${partial.total_steps}`:(globalThis.studioEnglish?"Reconnect":'Восстановить связь'),
@@ -161,10 +166,13 @@ function draw(){
   const child=current?.kind==='continuous_video'&&active(current)?jobs.find(j=>j.id===current.child_job_id):null;
   if(view&&child&&child.stage!=='download_vae'){const part=[wrProgressSystem(child.message),wrProgressSystem(child.stage),Number.isFinite(child.step)&&Number.isFinite(child.steps)&&child.steps>0?`${globalThis.studioEnglish?"Step ":"Шаг "}${child.step}${globalThis.studioEnglish?" of ":" из "}${child.steps}`:''].filter(Boolean).join(' · ');if(part)view.details=[view.details,part].filter(Boolean).join(' · ');}
   const downloadJob=[child,current].find(job=>active(job)&&job?.stage==='download_vae'&&job.download_vae);
-  const idle=!override&&!view?.active&&!view?.failed&&!current?.warnings?.length&&!['error','starting'].includes(status.renderer?.status);
+  // Engine recovery has its own shared controls. Keep this strip for jobs.
+  const idle=!override&&!view?.active&&!view?.failed&&!current?.warnings?.length&&status.renderer?.status!=='starting';
   host.classList.toggle('is-idle',idle);
   $('studio-progress-title').textContent=override?(problem?(globalThis.studioEnglish?"Could not complete the action":'Не удалось выполнить действие'):(globalThis.studioEnglish?"Preparation":'Подготовка')):view?(idle?(globalThis.studioEnglish?"Last job: ":'Последнее задание: '):'')+view.title:(status.renderer?.status==='starting'?(globalThis.studioEnglish?"MiniMax is starting…":'MiniMax запускается…'):status.engine_online?(globalThis.studioEnglish?"MiniMax ready":'MiniMax готов'):(globalThis.studioEnglish?"Ready to start automatically":'Готов к автоматическому запуску'));
-  $('studio-progress-message').textContent=override||(downloadJob===current?'':view?.message)||(downloadJob===current?'':status.renderer?.status==='error'?wrProgressSystem(status.renderer.message):(globalThis.studioEnglish?"No active jobs. Progress will appear here.":'Активных заданий нет. Здесь появится ход выполнения.'));
+  if(!override&&!view&&status.renderer?.status==='error')
+    $('studio-progress-title').textContent=globalThis.studioEnglish?'Video engine unavailable':'Видеодвижок недоступен';
+  $('studio-progress-message').textContent=override||(downloadJob===current?'':view?.message)||(downloadJob===current?'':(globalThis.studioEnglish?"No active jobs. Progress will appear here.":'Активных заданий нет. Здесь появится ход выполнения.'));
   $('studio-progress-detail').textContent=override?'':view?.details||'';
   generationInfo.textContent=view?.generation||'';generationInfo.hidden=!!override||!view?.generation;
   const featureItems=override?[]:idle?[]:[...(view?.features||[])];
@@ -186,7 +194,7 @@ function draw(){
     vaeDownload.textContent=parts.join(' · ');
   }else vaeDownload.textContent='';
   renderDownloads(downloadJob?.download_vae);
-  host.classList.toggle('error',!!problem||(!override&&!!view?.failed)||status.renderer?.status==='error');
+  host.classList.toggle('error',!!problem||(!override&&!!view?.failed));
   const bar=$('studio-progress-bar');bar.hidden=!pending&&!view?.active;
   if(!override&&downloadJob&&downloadProgress!==null)bar.value=downloadProgress;else if(!override&&!downloadJob&&view?.progress!=null)bar.value=view.progress;else bar.removeAttribute('value');
   const tech=$('studio-progress-technical');tech.hidden=!!override||(!view?.technical&&!view?.generation);tech.querySelector('span').textContent=view?.technical||'';

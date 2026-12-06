@@ -27,7 +27,8 @@ internal static partial class Installer {
             try {
                 string file=FileName(hash);
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                string temp=file+"."+Guid.NewGuid().ToString("N");
+                // File.Replace still has a legacy path limit on some Windows builds.
+                string temp=Path.Combine(Path.GetDirectoryName(file),Guid.NewGuid().ToString("N")+".tmp");
                 using(var s=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 using(var w=new StreamWriter(s,Encoding.UTF8)) { w.WriteLine(parent);w.WriteLine(Terms()); }
                 if(File.Exists(file)) File.Replace(temp,file,null);
@@ -49,8 +50,8 @@ internal static partial class Installer {
                 string marker=Path.Combine(cache,"owner.txt");
                 if(new FileInfo(marker).Length>128 || File.ReadAllText(marker)!="MiniMax Studio installer cache v1 "+hash) return -1;
                 long total=0;
-                foreach(var file in new DirectoryInfo(cache).GetFiles("lite.zip.part*")) {
-                    var m=Regex.Match(file.Name,@"^(lite\.zip\.part[0-9]{4,})(?:\.block-([0-9]+))?$");
+                foreach(var file in new DirectoryInfo(cache).GetFiles("lite*.zip.part*")) {
+                    var m=Regex.Match(file.Name,@"^(lite(?:-cu128)?\.zip\.part[0-9]{4,})(?:\.block-([0-9]+))?$");
                     if(!m.Success || (file.Attributes&FileAttributes.ReparsePoint)!=0) continue;
                     long overlap=0;
                     if(m.Groups[2].Success) {

@@ -15,7 +15,8 @@ LICENSE_SIDECARS = {
 }
 
 class Parts:
-    def __init__(self, directory, limit):
+    def __init__(self, directory, limit, prefix='lite'):
+        self.prefix = prefix
         self.directory, self.limit, self.offset = directory, limit, 0
         self.files, self.file, self.size, self.hash = [], None, 0, None
     def writable(self): return True
@@ -32,7 +33,7 @@ class Parts:
         view = memoryview(data)
         while view:
             if self.file is None:
-                self.name = 'lite.zip.part%04d' % (len(self.files) + 1)
+                self.name = self.prefix + '.zip.part%04d' % (len(self.files) + 1)
                 self.file = (self.directory / self.name).open('xb')
                 self.size, self.hash = 0, hashlib.sha256()
             block = view[:self.limit-self.size]
@@ -56,6 +57,17 @@ def compile_installer(out, url, wizard=None):
     resources.append('/resource:'+str(out/'manifest.json')+',release-manifest.json')
     if wizard is not None:
         resources.append('/resource:'+str(wizard)+',wizard.zip')
+    companion = out/'manifest-cu128.json'
+    if companion.is_file():
+        import cuda_base
+        profile = json.loads(companion.read_bytes())
+        if (wizard is None or profile.get('cuda_base') != 'cu128' or
+                profile.get('parent_manifest_sha256') != manifest_hash):
+            raise ValueError('The CUDA 12.8 profile must use this same base and an application overlay')
+        alternate = out/'wizard-cu128.zip'
+        cuda_base.overlay(wizard, profile, alternate)
+        resources.extend(['/resource:'+str(companion)+',manifest-cu128.json',
+                          '/resource:'+str(alternate)+',wizard-cu128.zip'])
     artwork = src.parents[2] / 'frontend'
     for name in ('kawaii.png', 'kawaii-folder.png', 'kawaii-finish.png'):
         resources.append('/resource:'+str(src.with_name(name))+','+name)
@@ -65,7 +77,7 @@ def compile_installer(out, url, wizard=None):
     subprocess.run([str(compiler), '/nologo', '/codepage:65001', '/target:winexe', '/platform:anycpu', '/optimize+',
                     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Web.Extensions.dll',
                     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
-                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), *[str(src.with_name(n)) for n in ('ComponentTerms.cs', 'Transfer.cs', 'NetworkPath.cs', 'Resume.cs', 'WizardUpdate.cs')], *resources], check=True)
+                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), *[str(src.with_name(n)) for n in ('ComponentTerms.cs', 'Transfer.cs', 'NetworkPath.cs', 'Resume.cs', 'WizardUpdate.cs', 'CudaBase.cs')], *resources], check=True)
     config.unlink()
 
 

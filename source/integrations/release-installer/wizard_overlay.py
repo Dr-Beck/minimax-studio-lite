@@ -9,11 +9,13 @@ BASE = {
     'bundle-manifest.json': 'a60ae1290d8e6b3e27190497fbd0d03515eb965496904cc6d9346406474ceaa4',
 }
 FILES = ['studio/' + name + '.py' for name in (
+    'engine', 'service', 'progress', 'refmods', 'computer_check', 'cuda_check', 'cuda_recovery', 'cuda_runtime', 'local_writer',
     'download_network', 'download_ranges', 'download_files', 'model_downloads',
     'prism_runtime', 'rtx_download', 'setup_runtime_packages', 'writer_downloads', 'writer_setup',
     'setup_automatic', 'setup_welcome', 'lora_downloads', 'http', 'discovery', 'patch_installer', 'desktop_shortcut', 'auto_update', 'update_startup', 'update_restart', 'update_apply_helper')] + [
         'MiniMax Studio.exe', 'frontend/theme-init.js', 'frontend/studio-themes.js', 'frontend/theme-unified.css',
         'frontend/studio-shell.js', 'frontend/local-writer.js', 'frontend/lora-library.js',
+        'engine_bootstrap.py', 'frontend/studio-progress.js', 'frontend/studio-shell.css',
         'frontend/model-sources.js', 'VERSION', 'DISTRIBUTION_VERSION', 'ПЕРВЫЙ ЗАПУСК.txt', 'app.py', 'frontend/h3-models.js', 'frontend/setup-wizard.js', 'frontend/setup-guided.css', 'frontend/setup-cat.png']
 
 
@@ -45,11 +47,11 @@ def build(base, output):
     info['setup_profile'] = 'parallel-standard'
     info['required_runtime_packages'] = info.pop('optional_runtime_packages', [])
     info.update(files_in_manifest=len(rows), files_verified=len(rows),
-                bytes=sum(r['bytes'] for r in rows.values()), version='1.168', distribution_version='1.168', wizard_update='1.168.0', guided_setup=True,
+                bytes=sum(r['bytes'] for r in rows.values()), version='1.169', distribution_version='1.169', wizard_update='1.169.0', guided_setup=True,
                 updated=list(dict.fromkeys(info['updated'] + FILES)))
     payload['bundle-manifest.json'] = encode(manifest)
     payload['BUILD.json'] = encode(info)
-    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167'):
+    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167', '1.168'):
         prior = json.loads(Path(__file__).with_name('wizard-' + version + '.json').read_bytes())
         for name, digest in prior.items():
             original[name] += ',' + digest

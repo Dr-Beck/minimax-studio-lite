@@ -119,6 +119,7 @@ def graph_for(service,job):
 def listen(service):
     # The dependency is bundled inside runtime/vendor, never installed globally.
     from websockets.sync.client import connect
+    last_error = None
     while not service.closing.is_set():
         try:
             endpoint = service.settings.get()["comfy_url"]
@@ -129,6 +130,7 @@ def listen(service):
                               parts.path.rstrip("/") + "/ws", "clientId=" + client_id, ""))
             with connect(url, open_timeout=3, close_timeout=1, max_size=8 * 1024 * 1024,
                          compression=None, proxy=None) as ws:
+                last_error = None
                 while not service.closing.is_set():
                     if service.settings.get()["comfy_url"] != endpoint:
                         break
@@ -149,12 +151,16 @@ def listen(service):
                             graph = graph_for(service,job)
                             if reduce_event(job, event, graph):
                                 service.persist_job(job)
-        except Exception:
+        except Exception as exc:
             # A lost telemetry socket must not cancel or resubmit generation.
             try:
                 import traceback
                 root = getattr(getattr(service, 'store', None), 'root', None)
-                if root:
+                # A stopped engine normally refuses localhost connections.
+                # Keep the first unexpected failure until the connection recovers.
+                signature = (type(exc), str(exc))
+                if root and not isinstance(exc, ConnectionRefusedError) and signature != last_error:
+                    last_error = signature
                     log = root / 'runtime/logs/progress.log'
                     log.parent.mkdir(parents=True, exist_ok=True)
                     with log.open('a', encoding='utf-8') as handle:

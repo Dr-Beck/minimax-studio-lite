@@ -197,6 +197,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.server.automatic_setup.prepare_on_open())
         if path in ('/api/setup/video','/api/setup/writer') and method == 'POST':
             return self.send_json(self.server.automatic_setup.choose(path.rsplit('/',1)[1], self.json_body()), 202)
+        if path == '/api/setup/automatic/engine' and method == 'POST':
+            if self.json_body().get('action') != 'retry':
+                raise StudioError('Неизвестное действие.')
+            return self.send_json(self.server.automatic_setup.retry_engine(), 202)
         if path == '/api/setup/automatic':
             if method == 'GET':
                 return self.send_json(self.server.automatic_setup.status())

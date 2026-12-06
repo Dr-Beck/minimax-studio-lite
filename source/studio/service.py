@@ -939,10 +939,16 @@ class Service:
                 raise MediaCancelled()
             state = self.engine.status(True)
             if state['status']=='ready':break
+            if state.get('compatibility') and state['status']=='starting':
+                # Package download time is independent of the engine boot timeout.
+                deadline = time.monotonic() + 180
+                job.update(stage=state['message'])
             if state['status'] in ('error', 'configuration_changed') or time.monotonic() >= deadline:
                 raise StudioError(state.get('message') or 'Движок не запустился за 180 секунд.', 409,
                                   code='engine_start_failed', renderer=state)
-            self.events.read(cursor,timeout=max(0,deadline-time.monotonic()))
+            # A child can announce its HTTP port before the bridge responds.
+            # Recheck even when no further progress events arrive.
+            self.events.read(cursor,timeout=min(1, max(0,deadline-time.monotonic())))
         from .engine_identity import ready_message, recorded_engine
         job['engine_ready']={'actual_engine':recorded_engine(state.get('actual_engine')), 'message':ready_message(state),
                              'selected_gpu':state.get('selected_gpu')}

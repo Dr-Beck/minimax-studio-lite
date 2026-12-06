@@ -26,7 +26,7 @@ internal static partial class Installer {
         using (var input = SafeCacheFile(path, FileAccess.Read, FileMode.Open)) return HashChecked(input);
     }
 
-    static readonly Version RepairVersion = new Version(1,168);
+    static readonly Version RepairVersion = new Version(1,169);
 
     static string RegisteredLite() {
         if(!HasWizard() || Environment.GetEnvironmentVariable("MINIMAX_QA_WORK")!=null) return null;
@@ -98,7 +98,7 @@ internal static partial class Installer {
             if (!HasWizard() || !File.Exists(python) || !File.Exists(script)) return false;
             HoldDirectories(Path.GetDirectoryName(python),dirs);
             HoldDirectories(Path.GetDirectoryName(script),dirs);
-            using (var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("wizard.zip"))
+            using (var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(WizardFor(root)))
             using (var zip=new ZipArchive(input,ZipArchiveMode.Read))
             using (var embedded=zip.GetEntry("studio/desktop_shortcut.py").Open())
             using (var helper=new FileStream(OpenSafe(script,ReadAccess,1,3,false),FileAccess.Read))
@@ -227,7 +227,7 @@ internal static partial class Installer {
                 if (!Directory.Exists(folder)) throw new IOException("Missing Lite folder: " + name);
                 HoldDirectories(folder, dirs);
             }
-            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("wizard.zip"))
+            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(WizardFor(root)))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
                 string[] lines;
                 using (var reader = new StreamReader(zip.GetEntry("index").Open(), Encoding.UTF8))
@@ -243,7 +243,7 @@ internal static partial class Installer {
                     int nameEnd = boundary > 0 ? lines[i].LastIndexOf(' ', boundary - 1) : -1;
                     if (nameEnd < 1) throw new InvalidDataException();
                     string[] row = {lines[i].Substring(0,nameEnd), lines[i].Substring(nameEnd+1,boundary-nameEnd-1), lines[i].Substring(boundary+1)};
-                    if (!replaced.Add(row[0]) || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|MiniMax Studio\.exe|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_][a-z_0-9]*\.py|app\.py|frontend/[a-z0-9-]+\.(js|css)|frontend/setup-cat\.png|BUILD\.json|bundle-manifest\.json)$"))
+                    if (!replaced.Add(row[0]) || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|MiniMax Studio\.exe|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_][a-z_0-9]*\.py|app\.py|engine_bootstrap\.py|frontend/[a-z0-9-]+\.(js|css)|frontend/setup-cat\.png|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);

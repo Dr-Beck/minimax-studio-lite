@@ -231,13 +231,7 @@ def run(service,pid,data):
 
 def worker(service,job):
     cancel=service.cancel_events[job['id']]
-    if service.engine.status(True)['status']!='ready':
-        service.engine.start(cancelled=lambda: cancel.is_set() or service.closing.is_set())
-        for _ in range(120):
-            if cancel.wait(1) or service.closing.is_set():
-                raise StudioError('Создание отменено до отправки.')
-            if service.engine.status(True)['status']=='ready':
-                break
+    service.ensure_engine(job)
     info=service.engine.preflight()
     if 'StudioCreateRefMod' not in info:
         raise StudioError('Движок не загрузил RefMods. Закройте его после завершения работ и запустите снова.')
