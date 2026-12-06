@@ -12,11 +12,9 @@ Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/m
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-Download the EXE. It downloads Studio (5.26 GB). On first launch Studio automatically installs all video and writing tools (about 127 GB more on a new PC).
+**Installer 1.164.4.** Download just the EXE. Setup downloads Studio (5.26 GB). On first launch Studio automatically installs models, video effects and the writer. A new installation downloads about 127 GB more. Allow about 160 GB of free space.
 
-**Already installed Lite 1.164?** Close Studio, run the new EXE, select your existing MiniMax Studio folder and confirm **Update wizard**. Your models, projects and settings stay in place. If setup is still downloading, close the old installer and select the original destination to resume.
-
-The wizard shows speed and active connections. Large downloads use up to 16 connections and reconnect slow transfers or adapt to network changes. Servers that only return whole files use a single connection and may require a fresh download after an interruption.
+**Already using Lite 1.164?** Close Studio. Run the new EXE, select your existing MiniMax Studio folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and models stay in place. Studio downloads missing files.
 
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
@@ -140,7 +138,7 @@ If you already have the three release parts, place them beside the installer. Se
 
 **The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
 
-Setup shows transfer speed and progress. Restarting Studio resumes the download automatically. If you pressed **Pause**, press **Resume** when ready.
+You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
 Setup includes both INT8 and INT4 video models, both text encoders, video and audio VAEs, both Turbo LoRAs, Realism People, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the built-in Qwen 9B writer with vision. Existing writer settings are preserved.
 

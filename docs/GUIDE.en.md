@@ -11,7 +11,7 @@ You can enter an idea in English. In 1.164 the writer still drafts the editable 
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- Space for installer files, Studio, models, temporary files and your results. For a clean installation with the standard model set, around 120 GB of free space is convenient. The exact requirement depends on the models chosen and files already on disk.
+- **Installer 1.164.4.** Download just the EXE. Setup downloads Studio (5.26 GB). On first launch Studio automatically installs models, video effects and the writer. A new installation downloads about 127 GB more. Allow about 160 GB of free space.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -30,7 +30,7 @@ If one connection slows down, setup can reconnect that block and keep its receiv
 
 ### Windows SmartScreen
 
-Malwarebytes flagged an earlier installer. Microsoft Defender found no threats in the updated file. This build has not been checked with Malwarebytes. If your antivirus reports a threat, stop and keep protection enabled.
+The installer is unsigned. Malwarebytes flagged an earlier version. Check the file you downloaded. If security software reports a threat or quarantines the file, stop installation and keep protection enabled.
 
 If you see “Windows protected your PC”, select **More info**. Windows may show an unknown publisher because the EXE is currently unsigned.
 
@@ -44,25 +44,19 @@ Compare all 64 characters with the EXE entry in `SHA256SUMS.txt` from the same [
 
 If the release is active, you trust it and Windows only reports an unrecognized app, you can choose **Run anyway**. Stop if the checksum differs, a threat is detected or the file is quarantined. If the button is unavailable, keep your security settings in place.
 
-### First setup
-
-**Video enhancement.** Both setup options download the same RTX Video module from [Enhancer v7.0](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0). A typical transfer is about 18 MB. If the server cannot supply individual ranges, the wizard downloads the entire archive (543 MB). Studio installs only three verified files. If this fails, you can generate without RTX and retry RTX separately in the wizard. Maxine remains a separate component.
-
 ## First launch and video models
 
-In Studio choose **Install recommended INT8** for everyday use. One click installs the required components, both INT8 video models, the text encoder, VAEs and Turbo LoRAs. Studio connects the models automatically. Realism People is added to the library and applied only when selected. Allow about 64 GB for a fresh download.
+1. Select **Launch Studio**. For later launches open **MiniMax Studio.exe**.
+2. Studio prepares the engine and effects, connects video models and sets up the writer. The wizard shows progress and speed. Each step starts automatically.
+3. When you see **All set**, click **Open Studio**. Keep the defaults for your first clip.
 
-**Install all, including INT4** (about 119.5 GB from scratch) adds FP16 video VAE, an alternative text encoder, Maxine and two INT4 video models. **Use INT4 video only for very simple clips. Quality can be noticeably lower.** The recommended NVFP4 text encoder works with INT8 video. For an optional local writer, install Qwen 3.5 9B and its vision encoder on the Writer step. Existing writer selections are preserved.
+You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
 
-The wizard helps find models and choose a writer. If you postponed setup, open **«Настройки» → «Мастер настройки»** (Settings → Setup wizard).
+If you have models elsewhere, click **I already have models** and select your ComfyUI or models folder. Studio uses those files in place and recalculates the download.
 
-For an existing library, expand **Installed models, other downloads and existing folders**.
+**Already using Lite 1.164?** Close Studio. Run the new EXE, select your existing MiniMax Studio folder, choose **Update wizard** and confirm. Reopen Studio. Your projects, settings and models stay in place. Studio downloads missing files.
 
-1. If you already have ComfyUI, click **«Выбрать папку ComfyUI или Portable»** (Choose a ComfyUI or Portable folder). Select the installation itself, its parent folder or its models folder. Folder names can differ. Studio checks standard directories, their subfolders and additional paths from `extra_model_paths.yaml`.
-2. Review the names found and click **«Подключить папку»** (Connect folder). Files remain where they are. If several installations are found, choose the one you want.
-3. If files are missing, click **«Скачать недостающее»** (Download missing files) and check the contents and size before starting. Progress and speed appear in notifications. If resuming is available after a disconnect, retry the download.
-
-Checkmarks mean files were found. A summary separately shows readiness for description-based and first/last-frame modes. This checks files; GPU and driver compatibility and engine loading are checked during use.
+If the initial Studio download was interrupted, reopen the installer and select the original destination. For a separate clean installation choose an empty folder. Keep existing projects in place.
 
 
 
@@ -70,7 +64,7 @@ Checkmarks mean files were found. A summary separately shows readiness for descr
 
 ## Tested set and model links
 
-To get started, open the wizard and choose the recommended **Pruned INT8** set. If the files are already on disk, point Studio to your library first. The links below are useful for manual installation, checking filenames and reading each model's terms.
+Studio installs the full H3 set and selects **Pruned INT8** for everyday work. Both Turbo LoRAs, Realism People, face enhancement, [RTX Video](https://github.com/Merserk/dlss5-visual-enhancer/releases/tag/v7.0), Maxine and the Qwen 3.5 9B vision writer install automatically. The links below are for reference.
 
 ### What was tested
 
@@ -78,7 +72,7 @@ In a clean installation of Lite 1.164, the English wizard connected to an existi
 
 With recommended Ref2VA and FL2VA Pruned INT8 and the standard accelerators, Studio 1.161 produced two three-second videos on an RTX 4090 at 0.3 MP and eight steps. Representative frames were inspected. RIFE and RTX ×2 were tested separately. For 1.163, the package contents, model paths and interface operation were checked. This validates the basic combination. Long-film quality, speed and memory use depend on the scene and hardware.
 
-### What the wizard downloads when the library is empty
+### Main video models and text encoder
 
 | Hugging Face file | GiB |
 | --- | ---: |
@@ -86,7 +80,7 @@ With recommended Ref2VA and FL2VA Pruned INT8 and the standard accelerators, Stu
 | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | 19,53 |
 | [qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors) | 14,61 |
 
-This is approximately **53.67 GiB** in addition to Lite if all three files are missing. These are disk sizes; VRAM use depends on the mode and component offloading. Leave additional space for the writer, projects and intermediate data.
+These three files occupy about 53.67 GiB on disk, included in the total download above.
 
 **Why four bits?** Qwen3-VL 32B NVFP4 AWQ encodes the description for H3. It is selected by default and is needed even with a cloud writer. The file itself is not included in the Lite installer. One encoder serves both H3 modes.
 
@@ -101,7 +95,7 @@ This is approximately **53.67 GiB** in addition to Lite if all three files are m
 
 The first accelerator is intended for the standard Ref2VA profile, the second for FL2VA. Studio chooses them by mode. The list of additional artistic LoRAs may remain empty. For models with built-in acceleration, such as appropriate DaSiWa variants, choose a separate Turbo only as prescribed by the profile. Do not add a second accelerator on top of one already active without a reason.
 
-### Other H3 options
+### Other included H3 models
 
 | Hugging Face file | GiB |
 | --- | ---: |
@@ -132,7 +126,7 @@ Before using or distributing weights, read the terms on the relevant author's pa
 
 ## Writer
 
-The writer helps create stories and prepare prompts. Choose one in the wizard or settings.
+New installations use the built-in Qwen 3.5 9B writer. Studio preserves an existing writer selection. You can change it in settings.
 
 - **Local servers.** Start LM Studio, vLLM or another compatible server, select an image-capable model and click **«Поиск серверов»** (Find servers). If it is not found, expand manual entry and provide the API address and model name. Enter a key only if your server requires one.
 - **Built-in server.** Select a GGUF on your computer or download one of the offered models. A compatible vision encoder is needed for images. For recognized models, Studio can offer to download missing components. Built-in server settings offer a KV-cache choice. The four-bit option saves memory and can affect response quality. Compatibility depends on the engine and model.
