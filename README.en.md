@@ -6,13 +6,13 @@
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.170](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · MiniMax H3 · [Studio 1.171](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 ## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
 
 Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
 
-**Installer 1.170.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+**Installer 1.171.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 
 **Already installed Studio?** On eligible systems, Studio can recover from a CUDA 13 startup failure by installing CUDA 12.8. Allow about 12 GB for this step. Existing model files are reused. Starting with 1.167, Studio checks for the latest version on launch. One update includes all missed fixes. Your workspace opens automatically after installation. Projects and models stay in place.
 
@@ -137,7 +137,7 @@ First setup requires internet access. Before installing, check the [requirements
 4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
    - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
    - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
-5. If you have no writer yet, select **Choose a writer** in the Studio header. You can download 9B or 27B directly. **Choose later** brings this step back at the next launch. **Write my own prompts** saves your choice and stops the reminder. You can always add a writer from the header. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself.
+5. A green check in setup confirms that Studio found the FL and REF files. “Engine running” appears when the engine responds. Other ComfyUI installations are collapsed in settings. They do not need their own copies of these models. If you have no writer yet, select **Choose a writer** in the Studio header. You can download 9B or 27B directly. **Choose later** brings this step back at the next launch. **Write my own prompts** saves your choice and stops the reminder. You can always add a writer from the header. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself.
 6. Once the engine and video models are ready, select **Open Studio**.
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
