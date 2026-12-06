@@ -47,8 +47,12 @@ class SetupScreens {
             Show(f);
             f.ClientSize=new Size(f.Px(width),f.Px(height));
             Check(!Find(f,"next").Enabled,"empty folder");
+            // A real installation may already live directly under TEMP.
+            string folderPath=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            f.FindInstalled=delegate(string path) { return null; };
+            f.InstalledAction=delegate(string path) { return Installer.ExistingAction.Update; };
             f.SavedBytes=delegate(string folder) { return 12345678; };
-            f.OfferResume(Path.GetTempPath(),12345678);
+            f.OfferResume(folderPath,12345678);
             Pump(400);
             Visible(f,"restart"); Visible(f,"next"); Visible(f,"cancel");
             Check(f.AcceptButton==Find(f,"next") && Find(f,"next").Text==(ru?"Продолжить установку":"Resume setup"),"default resume");
@@ -56,7 +60,7 @@ class SetupScreens {
                 .Invoke(f,new object[]{Keys.Enter}) && start,"Enter resumes");
             start=false;f.SavedBytes=null;f.ParentPath="";
             Check(!Find(f,"restart").Visible,"stale restart");
-            f.ParentPath=Path.GetTempPath();
+            f.ParentPath=folderPath;
             Click(f,"next"); Check(start,"install event");
             f.SetBusy(true);
             f.ShowProgress(ru ? "Часть 2 из 3 · 2 680,1 из 5 263,9 МБ\nСкорость: 12,35 МБ/с · Осталось примерно 4 мин" :
@@ -94,7 +98,7 @@ class SetupScreens {
             Click(f,"cancel"); Check(cancel,"cancel event");
             f.ShowCancelling(); Check(!timer.Enabled && !Find(f,"features").Visible,"stop");
             f.ShowCancelled("Cancelled"); Click(f,"next");
-            Check(f.ParentPath==Path.GetTempPath(),"retry lost path");
+            Check(f.ParentPath==folderPath,"retry lost path");
             f.SetBusy(true); f.ShowError("Offline"); Click(f,"next");
             f.SetBusy(true); f.ShowSuccess();
             Check(!timer.Enabled && Find(f,"next").Enabled && Find(f,"next").Text==(ru?"Запустить Studio":"Launch Studio"),"finish");

@@ -27,12 +27,23 @@ internal static partial class Installer {
             try {
                 string file=FileName(hash);
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                // File.Replace still has a legacy path limit on some Windows builds.
                 string temp=Path.Combine(Path.GetDirectoryName(file),Guid.NewGuid().ToString("N")+".tmp");
                 using(var s=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 using(var w=new StreamWriter(s,Encoding.UTF8)) { w.WriteLine(parent);w.WriteLine(Terms()); }
-                if(File.Exists(file)) File.Replace(temp,file,null);
-                else File.Move(temp,file);
+                // Windows may briefly hold the last bookmark open. Keep the old
+                // path intact until the replacement succeeds.
+                try {
+                    for(int attempt=0;;attempt++) {
+                        try {
+                            if(File.Exists(file)) File.Replace(temp,file,null);
+                            else File.Move(temp,file);
+                            return;
+                        } catch(IOException) {
+                            if(attempt==4) throw;
+                            System.Threading.Thread.Sleep(50 << attempt);
+                        }
+                    }
+                } finally { if(File.Exists(temp)) File.Delete(temp); }
             } catch(Exception) { /* An unwritable profile must not prevent installation. */ }
         }
         internal static void Forget(string parent,string hash) {
