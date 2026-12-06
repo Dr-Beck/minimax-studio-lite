@@ -1,6 +1,7 @@
 """Background update discovery; apply remains outside the running Studio process."""
 import base64
 import copy
+from functools import lru_cache
 import os
 from pathlib import Path
 import threading
@@ -9,6 +10,20 @@ import urllib.error
 
 from . import update_download, update_trust
 from .storage import atomic_json, read_json
+
+_INSTALL_MESSAGES = {
+    'deferred': 'Установка отложена. Завершите текущую работу и перезапустите Studio.',
+    'rejected': 'Обновление не установилось. Studio продолжит работу и проверит следующий выпуск.',
+    'rollback_failed': 'Не удалось восстановить прежнюю версию. Сохраните проекты и обратитесь за помощью.',
+}
+
+
+@lru_cache(maxsize=4)
+def _signed_payload(envelope, current, edition):
+    # Status polling can reuse validation of the same signed bytes. The apply
+    # helper always verifies the signature and the entire ZIP independently.
+    raw = base64.b64decode(envelope, validate=True)
+    return update_trust.validate(raw, current_version=current, edition=edition)
 
 
 class AutoUpdate:
@@ -30,22 +45,86 @@ class AutoUpdate:
         if self.enabled:
             self._show_ready()
 
+    def _staged(self):
+        """Ignore the old receipt while the helper waits for this build's health signal."""
+        try:
+            if self.state_path.with_name('transaction.json').exists():
+                return None
+            ready = read_json(self.state_path)
+            if not isinstance(ready, dict):
+                return None
+            build = read_json(self.root/'BUILD.json')
+            current = build['version']
+            version = ready['version']
+            if update_trust._version(version) <= update_trust._version(current):
+                return None
+            payload = _signed_payload(ready['envelope'], current, build['edition'])
+            archive = payload['archive']
+            name = version + '-' + archive['sha256'] + '.zip'
+            if payload['version'] != version or ready['archive'] != name:
+                return None
+            path = self.state_path.parent/'archives'/name
+            if path.is_file() and path.stat().st_size == archive['bytes']:
+                return payload
+        except (KeyError, OSError, TypeError, ValueError):
+            pass
+        return None
+
+    def _report(self, state, message):
+        self.state.update(state=state, message=message, version=None, bytes_downloaded=0,
+                          bytes_total=None, bytes_per_second=0, waiting_reason=None)
+
+    def _last_result(self):
+        try:
+            result = read_json(self.state_path.with_name('last-result.json'), {})
+            return result if isinstance(result, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _install_issue(self, current, staged):
+        # Never expose exception text, local paths or filenames from the helper.
+        result = self._last_result()
+        issue = result.get('status')
+        if issue == 'rollback_failed':
+            return issue
+        if issue not in ('deferred', 'rejected') or (issue == 'deferred' and not staged):
+            return None
+        version = result.get('version')
+        try:
+            if update_trust._version(version) <= update_trust._version(current):
+                return None
+        except ValueError:
+            return None
+        if staged and (version != staged['version'] or
+                       result.get('sha256') not in (None, staged['archive']['sha256'])):
+            return None
+        return issue
+
     def _show_ready(self):
-        """A staged receipt is checked again by the installer before use."""
-        ready = read_json(self.state_path, {})
-        if not isinstance(ready, dict): return False
-        name, version, envelope = ready.get('archive'), ready.get('version'), ready.get('envelope')
-        if not isinstance(name, str) or Path(name).name != name or not isinstance(version, str) or not isinstance(envelope, str) or not envelope:
+        staged = self._staged()
+        if not staged:
             return False
-        if not (self.state_path.parent/'archives'/name).is_file(): return False
+        version, size = staged['version'], staged['archive']['bytes']
         self.state.update(state='ready', message='Обновление готово к установке.', version=version,
+                          bytes_downloaded=size, bytes_total=size, bytes_per_second=0,
                           waiting_reason='Ожидается безопасный перезапуск.')
-        return True
+        return staged
 
     def status(self):
         with self.lock:
             build = read_json(self.root/'BUILD.json', {})
-            return {**copy.deepcopy(self.state), 'enabled':self.enabled, 'current_version':build.get('version')}
+            staged = self._show_ready() if self.state['state'] == 'ready' else None
+            if self.state['state'] == 'ready' and not staged:
+                self._report('idle', '')
+            status = {**copy.deepcopy(self.state), 'enabled':self.enabled,
+                      'current_version':build.get('version'), 'install_issue':None}
+            if self.enabled and status['state'] in ('idle','ready','error'):
+                issue = self._install_issue(build.get('version'), staged)
+                if issue:
+                    status.update(install_issue=issue, message=_INSTALL_MESSAGES[issue])
+                    if issue != 'deferred' or not staged:
+                        status.update(state='error', version=None, waiting_reason=None)
+            return status
 
     def settings(self, payload):
         enabled = payload.get('enabled') if isinstance(payload, dict) else None
@@ -56,9 +135,7 @@ class AutoUpdate:
             atomic_json(self.config_path, {'enabled':enabled})
             if changed: self.generation += 1
             if not enabled:
-                self.state.update(state='idle', message='Автообновление выключено.',bytes_per_second=0,waiting_reason=None)
-            elif self._show_ready():
-                pass
+                self._report('idle', 'Автообновление выключено.')
             elif changed and self.worker and self.worker.is_alive():
                 self.state.update(state='checking', message='Возобновляем проверку обновлений.', version=None,
                                   bytes_downloaded=0, bytes_total=None, bytes_per_second=0, waiting_reason=None)
@@ -75,7 +152,8 @@ class AutoUpdate:
 
     def eligible(self):
         build = read_json(self.root/'BUILD.json', {})
-        return (not self.service.agent_mode and not os.environ.get('MINIMAX_QA_WORK') and not (self.root/'.git').exists()
+        return (not self.service.agent_mode and (not os.environ.get('MINIMAX_QA_WORK') or
+                (os.environ.get('MINIMAX_QA_CHECK_UPDATES') == '1' and self.root.resolve().is_relative_to(Path(os.environ['MINIMAX_QA_WORK']).resolve()))) and not (self.root/'.git').exists()
                 and build.get('edition') in ('lite','full') and bool(update_trust.PINNED_KEYS))
 
     def begin(self, *, automatic=False):
@@ -83,13 +161,13 @@ class AutoUpdate:
             if automatic and (not self.enabled or not self.eligible()): return self.status()
             if self.worker and self.worker.is_alive(): return self.status()
             if self.service.closing.is_set(): return self.status()
-            if self._show_ready(): return self.status()
             if not self.eligible():
+                if self._show_ready(): return self.status()
                 self.state.update(state='idle', message='Проверка обновлений пока недоступна для этой установки.')
                 return self.status()
             generation = self.generation
-            self.state.update(state='checking', message='Проверяем обновления.', version=None,
-                              bytes_downloaded=0, bytes_total=None, bytes_per_second=0, waiting_reason=None)
+            if not self._show_ready():
+                self._report('checking', 'Проверяем обновления.')
             self.worker = threading.Thread(target=self._run, args=(automatic,generation), daemon=True, name='studio-auto-update')
             self.worker.start()
             return self.status()
@@ -101,25 +179,39 @@ class AutoUpdate:
             if cancelled(): return
             self.last_attempt = time.monotonic()
         try:
+            # The previous helper removes ready.json *before* transaction.json.
+            # Let it finish before checking or staging the next patch.
+            deadline = time.monotonic() + 120
+            while self.state_path.with_name('transaction.json').exists():
+                if cancelled() or self.service.closing.wait(.25): return
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('Previous installation has not finished')
             build = read_json(self.root/'BUILD.json', {})
             payload, raw = update_download.check(build['version'], build['edition'])
             if cancelled(): return
-            if payload is None:
-                with self.lock:
-                    if cancelled(): return
+            with self.lock:
+                if cancelled(): return
+                staged = self._staged()
+                # A stale CDN response must not displace a newer signed patch.
+                # Keep the current receipt when the release hasn't changed.
+                if (payload is None or staged == payload or
+                        (staged and update_trust._version(staged['version']) > update_trust._version(payload['version']))):
                     (self.root/'runtime/auto-update/check-needed.json').unlink(missing_ok=True)
-                    self.state.update(state='idle', message='Обновлений нет.')
-                return
-            prior = read_json(self.root/'runtime/auto-update/last-result.json', {})
+                    if not self._show_ready():
+                        self._report('idle', 'Обновлений нет.')
+                    return
+            prior = self._last_result()
             if (prior.get('status') == 'rollback_failed' or (prior.get('status') == 'rejected' and prior.get('version') == payload['version']
                     and prior.get('sha256') == payload['archive']['sha256'])):
                 with self.lock:
                     if cancelled(): return
-                    self.state.update(state='error', message='Эта версия не установилась; ожидается исправленный выпуск.')
+                    if prior.get('status') == 'rollback_failed' or not self._show_ready():
+                        self._report('error', 'Эта версия не установилась. Ожидается исправленный выпуск.')
                 return
             with self.lock:
                 if cancelled(): return
-                self.state.update(state='downloading', message='Скачиваем обновление.', version=payload['version'], bytes_total=payload['archive']['bytes'])
+                self._report('downloading', 'Скачиваем обновление.')
+                self.state.update(version=payload['version'], bytes_total=payload['archive']['bytes'])
             started = time.monotonic()
             def progress(done, total):
                 with self.lock:
@@ -135,20 +227,20 @@ class AutoUpdate:
                 # The helper re-verifies signature and ZIP immediately before apply.
                 atomic_json(self.state_path, {'schema':1, 'envelope':base64.b64encode(raw).decode('ascii'),
                                              'archive':archive.name, 'version':payload['version']})
-                if cancelled():
-                    self.state_path.unlink(missing_ok=True)
-                    return
+                # Once committed, keep the verified receipt even if Studio is
+                # closing. The next launcher may already be consuming it.
                 (self.root/'runtime/auto-update/check-needed.json').unlink(missing_ok=True)
-                self.state.update(state='ready', message='Обновление готово к установке.', waiting_reason='Ожидается безопасный перезапуск.')
+                if not self._show_ready():
+                    self._report('error', 'Не удалось подготовить обновление. Повторим позже.')
         except urllib.error.HTTPError as exc:
             with self.lock:
-                if cancelled(): return
+                if cancelled() or self._show_ready(): return
                 no_release = exc.code == 404 and self.state.get('state') == 'checking'
-                self.state.update(state='idle' if no_release else 'error', message='Публичных обновлений пока нет.' if no_release else 'Не удалось получить обновление. Повторим позже.')
+                self._report('idle' if no_release else 'error', 'Публичных обновлений пока нет.' if no_release else 'Не удалось получить обновление. Повторим позже.')
         except Exception:
             with self.lock:
-                if cancelled(): return
-                self.state.update(state='error', message='Не удалось проверить обновление. Повторим позже.')
+                if cancelled() or self._show_ready(): return
+                self._report('error', 'Не удалось проверить обновление. Повторим позже.')
 
     def background(self):
         def loop():
@@ -156,5 +248,11 @@ class AutoUpdate:
             if self.service.closing.wait(delay): return
             while not self.service.closing.is_set():
                 self.begin(automatic=True)
-                if self.service.closing.wait(6*60*60): return
+                with self.lock:
+                    worker = self.worker
+                if worker:
+                    worker.join()
+                status = self.status()
+                retry = status['state'] == 'error' and not status['install_issue']
+                if self.service.closing.wait(60 if retry else 15*60): return
         threading.Thread(target=loop, daemon=True, name='studio-auto-update-check').start()

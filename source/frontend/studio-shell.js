@@ -608,7 +608,7 @@ poll();
   document.body.append(settings);
   const settingsButton=document.getElementById('studio-settings-open')||document.createElement('button');settingsButton.id='studio-settings-open';settingsButton.type='button';settingsButton.textContent=(globalThis.studioEnglish?"Settings":'Настройки');settingsButton.setAttribute('aria-haspopup','dialog');document.querySelector('.top-actions').append(settingsButton);
   const versionButton=document.getElementById('studio-version-open')||document.createElement('span');versionButton.id='studio-version-open';if(!versionButton.isConnected){versionButton.textContent=(globalThis.studioEnglish?"Studio version":'Версия Studio');versionButton.className='studio-version';versionButton.setAttribute('role','status');settingsButton.before(versionButton);}
-  const versionInfo=document.createElement('section');versionInfo.className='engine-settings';versionInfo.innerHTML=`<h3>${globalThis.studioEnglish?"Version and update":"Версия и обновление"}</h3><p id="studio-version" role="status">${globalThis.studioEnglish?"Checking version…":"Проверяем версию…"}</p><label><input id="studio-update-enabled" type="checkbox"> ${globalThis.studioEnglish?"Automatically check and download updates":"Автоматически проверять и скачивать обновления"}</label><p class="muted">${globalThis.studioEnglish?"Studio shows download progress in the header. A downloaded update installs on the next launch if auto-update is enabled.":"Studio покажет ход загрузки в шапке. Скачанное обновление установится при следующем запуске, если автообновление включено."}</p><p id="studio-update-status" role="status">${globalThis.studioEnglish?"Checking update status…":"Проверяем состояние обновления…"}</p><progress id="studio-update-progress" max="1" hidden aria-label="${globalThis.studioEnglish?"Downloading update":"Скачивание обновления"}"></progress><button id="studio-update-check" type="button">${globalThis.studioEnglish?"Check now":"Проверить сейчас"}</button><details><summary>${globalThis.studioEnglish?"Manual patch installation":"Ручная установка патча"}</summary><p>${globalThis.studioEnglish?"Close Studio and its engine. Extract the update folder from the ZIP next to MiniMax Studio.exe, open it and run UPDATE.cmd. The installation is detected automatically. Then open Studio. For older formats, follow the instructions in the archive.":"Закройте Studio и её движок. Распакуйте папку обновления из ZIP рядом с MiniMax Studio.exe, откройте её и запустите UPDATE.cmd. Установка определится автоматически. Затем откройте Studio. Для старого формата следуйте инструкции в его архиве."}</p></details>`;settings.querySelector('#studio-settings-links').after(versionInfo);
+  const versionInfo=document.createElement('section');versionInfo.className='engine-settings';versionInfo.innerHTML=`<h3>${globalThis.studioEnglish?"Version and update":"Версия и обновление"}</h3><p id="studio-version" role="status">${globalThis.studioEnglish?"Checking version…":"Проверяем версию…"}</p><label><input id="studio-update-enabled" type="checkbox"> ${globalThis.studioEnglish?"Install updates automatically at startup":"Автоматически устанавливать обновления при запуске"}</label><p class="muted">${globalThis.studioEnglish?"On launch Studio checks for the latest version and installs all fixes together. While you work, updates download in the background.":"При запуске Studio проверяет последнюю версию и устанавливает все исправления сразу. Во время работы обновления скачиваются в фоне."}</p><p id="studio-update-status" role="status">${globalThis.studioEnglish?"Checking update status…":"Проверяем состояние обновления…"}</p><progress id="studio-update-progress" max="1" hidden aria-label="${globalThis.studioEnglish?"Downloading update":"Скачивание обновления"}"></progress><button id="studio-update-check" type="button">${globalThis.studioEnglish?"Check now":"Проверить сейчас"}</button>`;settings.querySelector('#studio-settings-links').after(versionInfo);
   const updateEnabled=versionInfo.querySelector('#studio-update-enabled'),updateStatus=versionInfo.querySelector('#studio-update-status'),updateProgress=versionInfo.querySelector('#studio-update-progress'),updateCheck=versionInfo.querySelector('#studio-update-check');let updateBusy=false;
   const updateNotice=document.createElement('div');
   updateNotice.className='studio-update-notice';
@@ -628,7 +628,41 @@ poll();
     updateNotice.showPopover();
     noticeTimer=setTimeout(()=>updateNotice.hidePopover(),6500);
   }
+  const updateInstall=document.createElement('button');
+  updateInstall.type='button';updateInstall.className='primary';updateInstall.hidden=true;
+  updateCheck.after(updateInstall);
+  let installVersion='';
+  const trUpdate=(ru,en)=>globalThis.studioEnglish?en:ru;
+  async function installNow(){
+    const version=installVersion;
+    if(!version||updateBusy)return;
+    if(!window.confirm(trUpdate('Перезапустить Studio и установить обновление? Сохраните открытые правки.','Restart Studio to install the update? Save your open edits first.')))return;
+    updateBusy=true;updateInstall.disabled=true;
+    try{
+      await window.studioSave?.flush();
+      const response=await fetch('/api/update/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version})});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||trUpdate('Не удалось перезапустить Studio.','Could not restart Studio.'));
+    }catch(error){
+      if(document.visibilityState!=='hidden')window.alert(wrShellSystem(error.message));
+    }finally{updateBusy=false;updateInstall.disabled=false;}
+  }
+  updateInstall.onclick=installNow;
+  versionButton.setAttribute('role','button');versionButton.tabIndex=0;
+  versionButton.style.cursor='pointer';
+  versionButton.onclick=()=>{
+    if(installVersion){installNow();return;}
+    settingsButton.click();versionInfo.scrollIntoView({block:'nearest'});
+  };
+  versionButton.onkeydown=event=>{
+    if(event.key==='Enter'||event.key===' '){event.preventDefault();versionButton.click();}
+  };
   function drawUpdate(value){
+    if(globalThis.studioEnglish&&value.install_issue){
+      value={...value,message:({deferred:'Installation was deferred. Finish your work and restart Studio.',
+        rejected:'Installation failed. Studio will check for a newer release.',
+        rollback_failed:'Recovery failed. Back up your projects and contact support.'})[value.install_issue]||value.message};
+    }
     const version=value.current_version||(globalThis.studioEnglish?"unknown":'не определена'),target=value.version?' '+value.version:'';
     const downloading=value.state==='downloading',verifying=value.state==='verifying',ready=value.state==='ready';
     const done=value.bytes_downloaded,total=value.bytes_total;
@@ -649,12 +683,17 @@ poll();
       else bar.removeAttribute('value');
     }
     const active=downloading||verifying||ready;
+    installVersion=ready&&value.enabled?value.version:'';
+    updateInstall.hidden=!installVersion;
+    updateInstall.textContent=trUpdate('Перезапустить и установить','Restart and install')+target;
     const label=downloading?[(globalThis.studioEnglish?"Downloading Studio":'Скачиваем Studio')+target,percent,speed].filter(Boolean).join(' · '):
       verifying?(globalThis.studioEnglish?"Checking update":'Проверяем обновление')+target:
-      ready?(globalThis.studioEnglish?"Update":'Обновление')+target+(globalThis.studioEnglish?" downloaded":' скачано'):'';
+      ready?(installVersion?trUpdate('Установить','Install')+target:trUpdate('Обновления отключены','Updates off')):'';
     versionButton.classList.toggle('has-update',active);
+    versionButton.classList.toggle('can-install',!!installVersion);
     versionButton.title=active?updateStatus.textContent:'';
-    const title='Studio '+version;
+    const title=installVersion?'':'Studio '+version;
+    versionButton.setAttribute('aria-label',installVersion?updateInstall.textContent:[title,label].filter(Boolean).join(' '));
     if(!active){
       if(versionButton.textContent!==title)versionButton.textContent=title;
     }else{

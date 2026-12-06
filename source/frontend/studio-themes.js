@@ -8,15 +8,15 @@
     ['blossom',text('Кавайная','Kawaii')], ['blossom-dark',text('Кавайная тёмная','Kawaii dark')]
   ];
   let sequence=0;
-  const apply=async value=>{const current=++sequence;value=themes.some(x=>x[0]===value)?value:'flowers';if(['blossom','blossom-dark'].includes(value))await window.studioPrepareBlossomFonts?.();if(current===sequence)document.documentElement.dataset.theme=value;};
+  const apply=async value=>{const current=++sequence;if(['blossom','blossom-dark'].includes(value))await window.studioPrepareBlossomFonts?.();if(current===sequence)document.documentElement.dataset.theme=value;};
   const section=document.createElement('section');
   section.className='theme-settings';
   section.innerHTML='<h3>'+text('Внешний вид','Appearance')+'</h3><label>'+text('Тема','Theme')+'<select id="studio-theme"></select></label>';
   const select=section.querySelector('select');
   for(const [value,title] of themes)select.append(new Option(title,value));
   select.value=document.documentElement.dataset.theme;
-  select.onchange=()=>{apply(select.value);try{localStorage.setItem('minimax:theme',select.value);}catch{}};
-  window.addEventListener('storage',e=>{if(e.key==='minimax:theme'){select.value=themes.some(x=>x[0]===e.newValue)?e.newValue:'flowers';apply(select.value);}});
+  select.onchange=()=>{apply(select.value);window.studioTheme.save(select.value);};
+  window.addEventListener('storage',e=>{if(window.studioTheme.changed(e.key)){select.value=window.studioTheme.read();apply(select.value);}});
 
   const root = document.documentElement;
   let saved = root.dataset.language || 'auto';

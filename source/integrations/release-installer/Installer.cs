@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.166.0.0")]
-[assembly: AssemblyFileVersion("1.166.0.0")]
+[assembly: AssemblyVersion("1.167.0.0")]
+[assembly: AssemblyFileVersion("1.167.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -513,7 +513,9 @@ internal static partial class Installer {
                 bool busy = false, closeWhenDone = false;
                 using (var window = new SetupWindow(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"))
                 using (var timer = new System.Windows.Forms.Timer()) {
+                    bool installedPathChosen=false;
                     Action browse = delegate {
+                        installedPathChosen=true;
                         try { string selected = ChooseParent(window.Handle); if (selected != null) window.ParentPath = selected; }
                         catch (Exception ex) { window.ShowError(ex.Message); }
                     };
@@ -522,8 +524,19 @@ internal static partial class Installer {
                     window.InstalledAction=CheckInstalled;
                     window.SavedBytes=delegate(string folder) { return Bookmark.Saved(folder,manifestHash); };
                     window.Shown += delegate {
-                        if(saved==null) window.BeginInvoke(browse);
-                        else window.OfferResume(saved.Parent,Math.Max(0,Bookmark.Saved(saved.Parent,manifestHash)));
+                        if(saved!=null) window.OfferResume(saved.Parent,Math.Max(0,Bookmark.Saved(saved.Parent,manifestHash)));
+                        else {
+                            ThreadPool.QueueUserWorkItem(delegate {
+                                string found=RegisteredLite();
+                                try {
+                                    window.BeginInvoke((MethodInvoker)delegate {
+                                        if(busy || installedPathChosen || !String.IsNullOrWhiteSpace(window.ParentPath)) return;
+                                        if(found==null) browse();
+                                        else window.OfferInstalled(found);
+                                    });
+                                } catch(InvalidOperationException) {}
+                            });
+                        }
                     };
                     string installed = null;
                     window.LaunchRequested += delegate {
@@ -551,8 +564,8 @@ internal static partial class Installer {
                         }
                         catch (Exception ex) { window.ShowError(ex.Message); return; }
                         if (update != null && action==ExistingAction.Update && MessageBox.Show(window, LabelFor(
-                            "Обновить мастер в установленной Lite 1.164? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
-                            "Update the setup wizard in Lite 1.164? Close Studio first. Models, projects and settings will be kept.")
+                            "Обновить Studio до 1.167? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
+                            "Update Studio to 1.167? Close Studio first. Models, projects and settings will be kept.")
                             + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
                         if (update != null) window.SetDestination(update);

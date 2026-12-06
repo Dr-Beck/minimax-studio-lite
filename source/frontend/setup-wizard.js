@@ -89,6 +89,15 @@
   const waiting=s=>!s||['waiting','idle'].includes(s.status);
   const connecting=s=>ready(s)&&ready(s.video)&&s.connected===false;
   const finished=s=>ready(s)&&ready(s.video)&&s.connected!==false;
+  // The first snapshot can contain empty queues while local files are being
+  // discovered. Only offer setup once there is actual work or a choice to make.
+  function needsSetup(s) {
+    if(!s||finished(s)||connecting(s))return false;
+    const v=s.video;
+    return s.accepted===false||failed(s)||paused(s)||failed(v)||paused(v)||
+      (running(s)&&s.total_bytes>0)||(running(v)&&v.total_bytes>0)||
+      (waiting(v)&&Number.isFinite(v?.remaining_bytes));
+  }
   const number=(x,d=1)=>x.toLocaleString(t('ru-RU','en-US'),{maximumFractionDigits:d});
   const size=x=>x>=1e9?number(x/1e9)+t(' ГБ',' GB'):number(x/1e6)+t(' МБ',' MB');
   const transferNote=s=>s?.stage==='retry'||s?.detail==='waiting_connection'
@@ -165,7 +174,7 @@
     note('guide-writer',ready(w)?t('Настройки сценариста','Writer settings'):t('Подключить своего сценариста','Connect my own writer'));
     $('guide-open').hidden=!done;
     $('guide-hide').hidden=done;
-    banner.hidden=done&&(ready(w)||waiting(w));
+    banner.hidden=done?(ready(w)||waiting(w)):!needsSetup(last)&&!opened;
     banner.querySelector('strong').textContent=done?$('guide-writer-title').textContent:choose?$('guide-video-title').textContent:title;
     const summary=[['guide',s,t('Studio','Studio')],['guide-video',v,t('Видео','Video')],['guide-writer',w,t('Сценарист','Writer')]]
       .filter(([,state])=>running(state)||paused(state)||failed(state))
@@ -180,6 +189,7 @@
     if(!waiting(s.video)&&!pending.has('guide-video'))note('guide-feedback','');
     render();
     if(newlyReady)changed();
+    offerSetup();
   }
   // Polling stays live during the Windows folder picker. A stale poll may never
   // replace newer button results, and each action only disables its own lane.
@@ -269,13 +279,30 @@
   };
   window.addEventListener('studio:models-changed',e=>{if(e.detail?.origin!=='guided')poll();});
   render();
+  let checkingWelcome=false, dismissed=false, editing=false;
+  function canOffer() {
+    return !!$('idea-form')&&!opened&&!dismissed&&!editing&&!document.hidden&&needsSetup(last)&&
+      !document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')&&
+      !document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
+  }
+  async function offerSetup() {
+    if(checkingWelcome||!canOffer())return;
+    checkingWelcome=true;
+    try {
+      const welcome=await request('/api/setup/welcome');
+      if(!welcome.show) dismissed=true;
+      else if(canOffer()) button.click();
+    } catch {
+      // The next status refresh retries. Manual access stays available.
+    } finally { checkingWelcome=false; }
+  }
   if($('idea-form')){
-    let interacted=false;
-    for(const e of ['pointerdown','keydown','input'])document.addEventListener(e,()=>{interacted=true;},{once:true,capture:true});
-    (async()=>{
-      const welcome=request('/api/setup/welcome').catch(()=>({show:false}));
-      await poll(true);
-      if((await welcome).show&&!finished(last)&&!opened&&!interacted&&!document.hidden&&!document.querySelector('dialog[open]'))button.click();
-    })();
+    document.addEventListener('input',e=>{
+      if(e.isTrusted&&!e.target.closest('dialog'))editing=true;
+    },true);
+    document.addEventListener('visibilitychange',offerSetup);
+    document.addEventListener('close',()=>setTimeout(offerSetup,0),true);
+    document.addEventListener('focusout',()=>setTimeout(offerSetup,0),true);
+    poll(true);
   }
 })();

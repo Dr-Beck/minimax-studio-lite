@@ -110,7 +110,10 @@ def ensure_idle(root):
         return
     # No process is killed. The updater itself is the only allowed local Python.
     script = r'''$ErrorActionPreference='Stop'; $r=$env:STUDIO_PATCH_ROOT; $own=[int]$env:STUDIO_PATCH_PID;
+$ui=$env:MINIMAX_UPDATE_DISPLAY
+$validUI=$ui -and ([IO.Path]::GetDirectoryName($ui) -eq (Join-Path $r 'runtime\auto-update')) -and ([IO.Path]::GetFileName($ui) -match '^display-[a-f0-9]{32}$')
 $busy=Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $own -and
+ (-not ($validUI -and $_.ProcessId -eq [int]$env:MINIMAX_UPDATE_DISPLAY_PID -and $_.ExecutablePath -eq (Join-Path $ui 'StudioUpdate.exe'))) -and
  (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)) -or
  ($_.Name -like 'python*' -and $_.CommandLine -and $_.CommandLine.Contains($r) -and ($_.CommandLine -match 'app.py|engine_bootstrap.py'))) };
 if ($busy) { Write-Output 'BUSY' }'''

@@ -435,6 +435,17 @@ class Handler(BaseHTTPRequestHandler):
                 except StudioError as exc:output['selection_error']=str(exc)
                 output['requested']=service.settings.get().get('gpu_execution')
                 return self.send_json(output)
+            if path == "/api/desktop-health":
+                # Reaching this handler means the desktop backend is serving.
+                # Do not wait for GPU discovery, generation or model downloads.
+                import hashlib
+                from .build_metadata import metadata
+                root = service.store.root
+                version, _ = metadata(root)
+                return self.send_json(dict(online=True, version=version, process_id=os.getpid(),
+                    root_hash=hashlib.sha256(str(root).lower().encode()).hexdigest(),
+                    desktop_mode=getattr(service, 'desktop_mode', False),
+                    agent_mode=getattr(service, 'agent_mode', False)))
             if path == "/api/status":
                 view = parse_qs(urlsplit(self.path).query).get("view") == ["1"]
                 return self.send_json(service.status(fresh_renderer=not view))
@@ -695,6 +706,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/update/settings' and method == 'PUT':
             try: return self.send_json(service.auto_update.settings(payload))
             except ValueError as exc: raise StudioError(str(exc)) from exc
+        if path == '/api/update/restart' and method == 'POST':
+            if not self.headers.get('Origin'):
+                raise StudioError('Запросите перезапуск из окна Studio.', 403)
+            from .update_restart import request_restart
+            return self.send_json(request_restart(self.server, payload.get('version')))
         if path == '/api/update/check' and method == 'POST':
             return self.send_json(service.auto_update.begin())
         if path == "/api/interface-language" and method == "PUT":

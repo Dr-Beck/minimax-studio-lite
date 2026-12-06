@@ -10,10 +10,10 @@ if (-not $OutputPath.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgn
     throw 'Launcher output must stay inside Studio.'
 }
 New-Item -ItemType Directory -Path (Split-Path -Parent $OutputPath) -Force | Out-Null
-& $compiler /nologo /target:winexe /platform:anycpu /optimize+ `
-    /reference:System.Windows.Forms.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll `
+& $compiler /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ `
+    /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Management.dll /reference:System.Web.Extensions.dll `
     ("/win32icon:" + (Join-Path $studioRoot 'frontend\favicon.ico')) `
     ("/out:" + $OutputPath) (Join-Path $studioRoot 'scripts\Launcher.cs') `
-    (Join-Path $studioRoot 'scripts\LauncherAssemblyInfo.cs')
+    (Join-Path $studioRoot 'scripts\UpdateWindow.cs') (Join-Path $studioRoot 'scripts\LauncherAssemblyInfo.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
 Write-Output $OutputPath

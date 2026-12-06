@@ -2,15 +2,29 @@
 // Runs in <head> before styles paint; every workspace starts in the saved theme.
 (() => {
   globalThis.studioEnglish = document.documentElement.lang === 'en';
-  let theme='flowers';
-  try {
-    if(localStorage.getItem('minimax:flowers-design')!=='1') {
-      localStorage.setItem('minimax:theme','flowers');
-      localStorage.setItem('minimax:flowers-design','1');
-    }
-    const saved=localStorage.getItem('minimax:theme');
-    if(['dark','light','flowers','ocean','blossom','blossom-dark'].includes(saved))theme=saved;
-  } catch {}
+  const fallback = 'blossom';
+  const key = 'minimax:theme', chosen = 'minimax:theme-chosen';
+  window.studioTheme = {
+    read() {
+      try {
+        const saved = localStorage.getItem(key);
+        // Older builds wrote Pink on first load, even before a user chose a theme.
+        // Keep that stored value intact. A new explicit choice always takes priority.
+        if (saved === 'flowers' && localStorage.getItem('minimax:flowers-design') === '1'
+            && localStorage.getItem(chosen) !== '1') return fallback;
+        if (['dark','light','flowers','ocean','blossom','blossom-dark'].includes(saved)) return saved;
+      } catch {}
+      return fallback;
+    },
+    save(value) {
+      try {
+        localStorage.setItem(key, value);
+        localStorage.setItem(chosen, '1');
+      } catch {}
+    },
+    changed(name) { return name === null || name === key || name === chosen; }
+  };
+  const theme = window.studioTheme.read();
   document.documentElement.dataset.theme=theme;
   let fontBlock;
   if (theme === 'blossom' || theme === 'blossom-dark') {

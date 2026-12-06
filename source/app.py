@@ -64,6 +64,7 @@ def main():
         process_group.watch_owner(args.owner_pid, ROOT)
     service = Service(ROOT, agent_mode=args.agent)
     if cleanup_error.is_file():service.startup_warnings.append(cleanup_error.read_text(encoding='utf-8'))
+    service.desktop_owner = args.owner_pid if args.desktop else None
     service.desktop_mode = args.desktop
     service.agent_mode = args.agent
     server = StudioHTTPServer(('127.0.0.1',args.port),service)

@@ -475,6 +475,16 @@ internal sealed class SetupWindow : SetupPage {
         if(path.Height!=height) path.Height=height;
         help.SetToolTip(path,path.Text);
     }
+    public void OfferInstalled(string folder) {
+        ParentPath=folder;
+        SetDestination(folder);
+        Heading.Text=T("Studio уже установлена","Studio is installed");
+        hint.Text=T("Для новой установки выберите другую папку.","Choose another folder for a new installation.");
+        Primary.Text=T("Обновить Studio","Update Studio");
+        space.Text=T("Проверяем версию…","Checking the version…");
+        ActiveControl=Primary;
+        Primary.Select();
+    }
     public void OfferResume(string folder,long bytes) {
         ParentPath=folder;
         ResumeButtons(bytes);
@@ -493,6 +503,8 @@ internal sealed class SetupWindow : SetupPage {
         AcceptButton=Primary;
     }
     void ReadSpace(int version,string target) {
+        string selected=ParentPath.Trim('"');
+        if(selected.Length==2 && selected[1]==':') selected+="\\";
         // A removable or network drive can take seconds to respond.
         System.Threading.ThreadPool.QueueUserWorkItem(delegate {
             try {
@@ -502,7 +514,7 @@ internal sealed class SetupWindow : SetupPage {
                 string msg=String.Format(T("Свободно {0:N1} ГБ. Для установки оставьте около 110 ГБ.",
                     "{0:N1} GB free. Allow about 110 GB for setup."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
-                string installed=FindInstalled==null ? null : FindInstalled(Path.GetDirectoryName(target));
+                string installed=FindInstalled==null ? null : FindInstalled(selected);
                 var action=installed!=null && InstalledAction!=null ? InstalledAction(installed) : Installer.ExistingAction.Update;
                 long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
                 if(exists) msg=T("Эта папка уже существует. Выберите другое место, чтобы сохранить прежнюю установку.",
@@ -513,10 +525,10 @@ internal sealed class SetupWindow : SetupPage {
                     if(installed!=null) {
                         SetDestination(installed);
                         restart.Visible=false;
-                        Primary.Text=T("Обновить мастер","Update wizard");
+                        Primary.Text=T("Обновить Studio","Update Studio");
                         Heading.Text=T("Studio уже установлена","Studio is installed");
-                        hint.Text=T("Закройте Studio перед обновлением. Установщик проверит версию Lite.",
-                                    "Close Studio before updating. Setup will check your Lite version.");
+                        hint.Text=T("Закройте Studio перед обновлением. Для новой установки выберите другую папку.",
+                                    "Close Studio before updating. Choose another folder for a new installation.");
                         space.Text=T("Модели, проекты и настройки сохранятся. Повторно скачивать Studio не нужно.",
                                      "Models, projects and settings are kept. No need to download Studio again.");
                         space.ForeColor=Green;

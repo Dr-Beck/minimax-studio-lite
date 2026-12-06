@@ -149,6 +149,14 @@ def apply(root, owner_pid, nonce, arguments):
     owner_exited = False
     mutex = None
     progress_window = None
+    display = Path(os.environ.get('MINIMAX_UPDATE_DISPLAY', '.')).resolve()
+    import re
+    if display.parent != state_dir or not re.fullmatch('display-[a-f0-9]{32}',display.name):
+        display = None
+    def show(stage,version=None):
+        if display:
+            try: _write(display/'status.json',dict(state=stage,version=version))
+            except OSError: pass
     try:
         from ctypes import wintypes
         kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -169,7 +177,10 @@ def apply(root, owner_pid, nonce, arguments):
         if cancel_signal.exists():
             cancel_signal.unlink(missing_ok=True)
             return
-        progress_window = _ProgressWindow()
+        if display:
+            show('installing', (_read(ready,{}) or {}).get('version'))
+        else:
+            progress_window = _ProgressWindow()
         _cleanup_extracts(state_dir)
         transaction_path = state_dir/'transaction.json'
         transaction = _read(transaction_path, {})
@@ -234,6 +245,7 @@ def apply(root, owner_pid, nonce, arguments):
             if stage.exists(): shutil.rmtree(stage)
         nonce = uuid.uuid4().hex
         health = state_dir/('health-'+nonce+'.json')
+        show('launching',payload['version'])
         launched = subprocess.Popen([str(root/'MiniMax Studio.exe'), '--auto-update-health', nonce, *original_args],
                                    cwd=root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         deadline = time.monotonic()+90
@@ -286,6 +298,9 @@ def apply(root, owner_pid, nonce, arguments):
         subprocess.Popen([str(root/'MiniMax Studio.exe'), '--skip-auto-update', *original_args],
                          cwd=root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     finally:
+        if display:
+            try: (display/'done').touch()
+            except OSError: pass
         if progress_window: progress_window.close()
         if mutex:
             kernel.ReleaseMutex.argtypes = [wintypes.HANDLE]

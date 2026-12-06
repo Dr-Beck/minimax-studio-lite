@@ -32,6 +32,12 @@ internal static class Launcher
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--update-window")
+        {
+            Application.EnableVisualStyles();
+            UpdateWindow.Run(args[1], args[2]);
+            return;
+        }
         string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         Process backend = null;
         bool spawned = false;
@@ -191,8 +197,8 @@ internal static class Launcher
                 Guid healthNonce;
                 if (Guid.TryParseExact(args[updateHealth + 1], "N", out healthNonce))
                 {
-                    string verifiedStatus = ReadStatus(port);
-                    if (backend.HasExited || verifiedStatus == null || !verifiedStatus.Contains(expected))
+                    string verifiedVersion = File.ReadAllText(Path.Combine(root,"VERSION"),Encoding.UTF8).Trim();
+                    if (!WaitForHealth(port,backend,expected,verifiedVersion))
                         throw new Exception("Сервер новой версии не подтвердил готовность.");
                     string updateDir = Path.Combine(root, "runtime", "auto-update");
                     Directory.CreateDirectory(updateDir);
@@ -204,7 +210,36 @@ internal static class Launcher
                 }
             }
             string cleanupSignal = Path.Combine(root, "runtime", "data-cleanup-now.json");
-            while (!backend.HasExited && HasStudioWindow(browserPids) && (attachedAgent || !File.Exists(cleanupSignal))) Thread.Sleep(50);
+            string updateFolder = Path.Combine(root, "runtime", "auto-update");
+            string restartFile = Path.Combine(updateFolder, "restart-" + Process.GetCurrentProcess().Id + ".json");
+            DateTime restartUntil = DateTime.MinValue;
+            int ticks = 0;
+            while (!backend.HasExited && HasStudioWindow(browserPids) && (attachedAgent || !File.Exists(cleanupSignal)))
+            {
+                if (spawned && ticks++ % 5 == 0 && File.Exists(restartFile))
+                {
+                    try
+                    {
+                        var json = new JavaScriptSerializer();
+                        var request = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(restartFile));
+                        File.Delete(restartFile);
+                        string readyFile = Path.Combine(updateFolder, "ready.json");
+                        var readyUpdate = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(readyFile));
+                        if (Convert.ToInt32(request["backend"]) == backend.Id &&
+                            (string)request["version"] == (string)readyUpdate["version"] &&
+                            Math.Abs((DateTime.UtcNow - new DateTime(1970,1,1)).TotalSeconds - Convert.ToDouble(request["time"])) < 10)
+                        {
+                            var windows = StudioWindows(browserPids);
+                            string reason = windows.Count != 1 ? "windows" :
+                                (PostMessage(windows[0], 0x0010, IntPtr.Zero, IntPtr.Zero) ? "closing" : "failed");
+                            if (reason == "closing") restartUntil = DateTime.UtcNow.AddMinutes(2);
+                            File.WriteAllText(restartFile + ".reply", reason, Encoding.ASCII);
+                        }
+                    }
+                    catch (Exception ex) { Trace.WriteLine(ex.Message); }
+                }
+                Thread.Sleep(50);
+            }
             if (!attachedAgent && File.Exists(cleanupSignal))
             {
                 using (var progress = new CleanupProgress())
@@ -214,6 +249,18 @@ internal static class Launcher
                     CleanConfirmedData(root, backend, edge, profile, python, true, progress);
                 }
                 MessageBox.Show("Данные Studio удалены. Настройки и модели сохранены.", "MiniMax Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else if (spawned && DateTime.UtcNow < restartUntil)
+            {
+                // WM_CLOSE respects the browser's unsaved-work dialog. Only
+                // hand over after the last owned Studio window actually exits.
+                if (!backend.HasExited) StopBackend(root, backend);
+                backend.WaitForExit(15000);
+                spawned = false;
+                CheckStartupUpdate(root, new string[0], python);
+                if (!TryStartPendingUpdate(root, new string[0]))
+                    Process.Start(new ProcessStartInfo(Path.Combine(root,"MiniMax Studio.exe"), "--skip-auto-update") { WorkingDirectory=root, UseShellExecute=false });
+                return;
             }
             else if (ShouldStopAfterWindow(attachedAgent, backend.HasExited)) StopBackend(root, backend);
         }
@@ -303,23 +350,69 @@ internal static class Launcher
         catch (Exception) { return false; }
     }
 
+    // The launcher must exit before its own EXE can be replaced. A separate
+    // copy keeps the same progress window across the handoff to the installer.
+    private static string displayFolder;
+    private static Process displayProcess;
+
+    private static void BeginDisplay(string root)
+    {
+        if (displayProcess != null && !displayProcess.HasExited) return;
+        string parent = Path.Combine(root,"runtime","auto-update");
+        Directory.CreateDirectory(parent);
+        foreach (var old in Directory.GetDirectories(parent,"display-*"))
+        {
+            try {
+                Guid id;
+                if (!Guid.TryParseExact(Path.GetFileName(old).Substring(8),"N",out id) ||
+                    (File.GetAttributes(old) & FileAttributes.ReparsePoint)!=0 ||
+                    !File.Exists(Path.Combine(old,"done"))) continue;
+                foreach (string file in new[]{"StudioUpdate.exe","status.json","status.cancel","done"})
+                    File.Delete(Path.Combine(old,file));
+                Directory.Delete(old,false);
+            } catch (Exception) { }
+        }
+        displayFolder = Path.Combine(parent,"display-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(displayFolder);
+        string copy = Path.Combine(displayFolder,"StudioUpdate.exe");
+        File.Copy(Path.Combine(root,"MiniMax Studio.exe"),copy);
+        displayProcess = Process.Start(new ProcessStartInfo(copy,"--update-window "+QuoteArgument(root)+" "+QuoteArgument(displayFolder)) {
+            UseShellExecute=false, WorkingDirectory=displayFolder
+        });
+    }
+
+    private static void EndDisplay()
+    {
+        try { if (displayFolder!=null) File.WriteAllText(Path.Combine(displayFolder,"done"),""); }
+        catch (Exception) { }
+        displayFolder=null; displayProcess=null;
+    }
+
     private static void CheckStartupUpdate(string root, string[] args, string python)
     {
-        if (Array.IndexOf(args, "--skip-auto-update") >= 0 || Array.IndexOf(args, "--auto-update-health") >= 0 ||
-            Array.IndexOf(args, "--check-startup") >= 0 || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("MINIMAX_QA_WORK")) ||
-            Directory.Exists(Path.Combine(root, ".git")) || !File.Exists(Path.Combine(root, "BUILD.json")) ||
-            File.Exists(Path.Combine(root, "runtime", "auto-update", "ready.json")) ||
-            File.Exists(Path.Combine(root, "runtime", "auto-update", "transaction.json"))) return;
+        string folder = Path.Combine(root,"runtime","auto-update");
+        if (Array.IndexOf(args,"--skip-auto-update")>=0 || Array.IndexOf(args,"--auto-update-health")>=0 ||
+            Array.IndexOf(args,"--check-startup")>=0 || (!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("MINIMAX_QA_WORK")) &&
+            Environment.GetEnvironmentVariable("MINIMAX_QA_CHECK_UPDATES")!="1") ||
+            Directory.Exists(Path.Combine(root,".git")) || !File.Exists(Path.Combine(root,"BUILD.json")) ||
+            File.Exists(Path.Combine(folder,"transaction.json"))) return;
         try
         {
-            var start = new ProcessStartInfo(python, "-B -m studio.update_startup " + QuoteArgument(root));
-            start.UseShellExecute = false; start.CreateNoWindow = true; start.WorkingDirectory = root;
-            using (Process probe = Process.Start(start))
+            BeginDisplay(root);
+            string progress=Path.Combine(displayFolder,"status.json");
+            var start=new ProcessStartInfo(python,"-B -m studio.update_startup "+QuoteArgument(root)+" "+QuoteArgument(progress));
+            start.UseShellExecute=false; start.CreateNoWindow=true; start.WorkingDirectory=root;
+            using (Process probe=Process.Start(start))
             {
-                if (!probe.WaitForExit(3500)) { probe.Kill(); probe.WaitForExit(); }
+                while (!probe.WaitForExit(120))
+                {
+                    if (!File.Exists(Path.Combine(displayFolder,"status.cancel"))) continue;
+                    if (!probe.WaitForExit(1700)) { probe.Kill(); probe.WaitForExit(); }
+                    break;
+                }
             }
         }
-        catch (Exception) { /* No network or missing update support: open normally. */ }
+        catch (Exception ex) { Trace.WriteLine(ex.Message); }
     }
 
     private static void CleanupUpdateRunners(string root)
@@ -355,6 +448,16 @@ internal static class Launcher
     }
 
     private static bool TryStartPendingUpdate(string root, string[] args)
+    {
+        bool handedOff=false;
+        try {
+            handedOff=StartPendingUpdate(root,args);
+            return handedOff;
+        }
+        finally { if (!handedOff) EndDisplay(); }
+    }
+
+    private static bool StartPendingUpdate(string root, string[] args)
     {
         bool checkOnly = Array.IndexOf(args, "--check-startup") >= 0;
 #if QA_UPDATER
@@ -406,6 +509,11 @@ internal static class Launcher
             arguments.AddRange(args);
             var start = new ProcessStartInfo(Path.Combine(runner, "pythonw.exe"), String.Join(" ", arguments.ConvertAll(QuoteArgument).ToArray()));
             start.UseShellExecute = false; start.CreateNoWindow = true; start.WorkingDirectory = runner;
+            try {
+                BeginDisplay(root);
+                start.EnvironmentVariables["MINIMAX_UPDATE_DISPLAY"]=displayFolder;
+                start.EnvironmentVariables["MINIMAX_UPDATE_DISPLAY_PID"]=displayProcess.Id.ToString();
+            } catch (Exception ex) { Trace.WriteLine(ex.Message); }
             Process helper = Process.Start(start);
             File.WriteAllText(Path.Combine(runner, "owner.pid"), helper.Id.ToString(), Encoding.ASCII);
             string ready = Path.Combine(updateDir, "helper-ready-" + nonce);
@@ -602,6 +710,22 @@ internal static class Launcher
         return found;
     }
 
+    [DllImport("user32.dll", EntryPoint="PostMessageW")]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    private static List<IntPtr> StudioWindows(HashSet<int> pids)
+    {
+        var windows = new List<IntPtr>();
+        EnumWindows((window, parameter) => {
+            uint pid; GetWindowThreadProcessId(window, out pid);
+            if (!pids.Contains((int)pid) || !IsWindowVisible(window) || GetWindow(window, 4) != IntPtr.Zero) return true;
+            var name = new StringBuilder(128); GetClassName(window, name, name.Capacity);
+            if (name.ToString() == "Chrome_WidgetWin_1") windows.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return windows;
+    }
+
     private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
@@ -611,12 +735,38 @@ internal static class Launcher
     [DllImport("shell32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr CommandLineToArgvW(string command, out int count);
     [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 
+    private static bool WaitForHealth(int port, Process backend, string expected, string version)
+    {
+        // The first page loads GPU and model inventory concurrently. One busy
+        // request must not roll back an otherwise healthy installation.
+        var clock=Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds<30000 && !backend.HasExited)
+        {
+            try {
+                string raw=ReadStatus(port);
+                if (raw!=null) {
+                    var current=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(raw);
+                    if ((string)current["root_hash"]!=expected || Convert.ToInt32(current["process_id"])!=backend.Id) return false;
+                    if ((string)current["version"]==version) return true;
+                }
+            } catch (Exception ex) { Trace.WriteLine(ex.Message); }
+            Thread.Sleep(180);
+        }
+        return false;
+    }
+
     private static string ReadStatus(int port)
+    {
+        return ReadEndpoint(port,"/api/desktop-health",1200) ?? ReadEndpoint(port,"/api/status",3500);
+    }
+
+    private static string ReadEndpoint(int port,string route,int timeout)
     {
         try
         {
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/status");
-            request.Timeout = 3500;
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + route);
+            request.Timeout = timeout;
+            request.ReadWriteTimeout = timeout;
             request.Proxy = null;
             using (WebResponse response = request.GetResponse())
             using (StreamReader reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) return reader.ReadToEnd();
