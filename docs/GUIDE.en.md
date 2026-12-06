@@ -11,7 +11,7 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.169.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.170.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -50,7 +50,7 @@ If the release is active, you trust it and Windows only reports an unrecognized 
 2. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
    - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
    - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
-3. Choose one writer in setup. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself.
+3. If you have no writer yet, select **Choose a writer** in the Studio header. You can download 9B or 27B directly. **Choose later** brings this step back at the next launch. **Write my own prompts** saves your choice and stops the reminder. You can always add a writer from the header. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself.
 4. Once the engine and video models are ready, select **Open Studio**.
 
 You can hide the wizard and follow progress in Studio. If you close Studio, setup resumes the next time you open it. If you selected **Pause**, choose **Resume** when ready.
@@ -131,7 +131,7 @@ Before using or distributing weights, read the terms on the relevant author's pa
 
 ## Writer
 
-Choose one writer in setup. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself. Studio keeps your existing writer selection. You can change it in settings.
+If you have no writer yet, select **Choose a writer** in the Studio header. You can download 9B or 27B directly. **Choose later** brings this step back at the next launch. **Write my own prompts** saves your choice and stops the reminder. You can always add a writer from the header. Qwen 3.5 9B takes 6.6 GB and Qwen 3.8 27B (UD-IQ3_S) takes 13.0 GB, including image support. You can also connect your own model or write prompts yourself. Studio keeps your existing writer selection. You can change it in settings.
 
 - **Local servers.** Start LM Studio, vLLM or another compatible server, select an image-capable model and click **«Поиск серверов»** (Find servers). If it is not found, expand manual entry and provide the API address and model name. Enter a key only if your server requires one.
 - **Built-in server.** Select a GGUF on your computer or download one of the offered models. A compatible vision encoder is needed for images. For recognized models, Studio can offer to download missing components. Built-in server settings offer a KV-cache choice. The four-bit option saves memory and can affect response quality. Compatibility depends on the engine and model.
