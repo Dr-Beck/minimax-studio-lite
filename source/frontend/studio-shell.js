@@ -480,38 +480,94 @@ $('quick-effort').onchange=()=>saveInlineWriter();
   function discoveryFailure(e){serverStatus.textContent=(globalThis.studioEnglish?"Could not refresh local servers. ":'Не удалось обновить список локальных серверов. ')+e.message+(globalThis.studioEnglish?" Retrying every 5 seconds; you can click Find automatically.":' Повторяем поиск каждые 5 секунд; можно нажать «Найти автоматически».');serverStatus.className='settings-feedback';button.textContent=(globalThis.studioEnglish?"Connections · search error":'Подключения · ошибка поиска');}
   function current(s){lastSettings=s;$('connections-auto').checked=s.auto_discover!==false;$('local-writer-current').textContent=s.provider==='chatgpt'?(globalThis.studioEnglish?"ChatGPT selected: ":'Сейчас выбран ChatGPT: ')+(s.codex_model||(globalThis.studioEnglish?"no model selected":'модель не выбрана')):s.model?(globalThis.studioEnglish?"Selected: ":'Сейчас выбран: ')+s.model:(globalThis.studioEnglish?"No writer connected yet.":'Сценарист пока не подключён.');}
   async function save(patch){if(locked())throw new Error((globalThis.studioEnglish?"Wait for the job to finish.":'Дождитесь завершения задания.'));current(await api('/api/settings','PUT',patch));message((globalThis.studioEnglish?"Settings saved. Running models were not restarted.":'Настройки сохранены. Работающие модели не перезапускались.'));}
-  function draw(result){
-    serverStatus.textContent=(globalThis.studioEnglish?"Local server list refreshed.":'Список локальных серверов обновлён.');serverStatus.className='muted';
-    $('installation-list').replaceChildren();
-    if(!result.installations.length){const p=document.createElement('p');p.textContent=(globalThis.studioEnglish?"MiniMax was not found nearby. Select your installed build folder. If you do not have one, move or install MiniMax with models first; Studio alone is not enough to generate video.":'MiniMax рядом не найден. Выберите папку вашей установленной сборки. Если её нет, сначала перенесите или установите MiniMax с моделями; одной копии Studio для генерации видео недостаточно.');$('installation-list').append(p);}
-    for(const item of result.installations){const card=document.createElement('article');card.className='connection-card';const h=document.createElement('h4');h.textContent=item.path;card.append(h);const inventory=document.createElement('div');inventory.className='installation-inventory';card.append(inventory);const list=document.createElement('ul');for(const check of item.checks){const li=document.createElement('li');li.textContent=(check.ok?'✓ ':(globalThis.studioEnglish?"Required: ":'Нужно добавить: '))+check.name+(check.ok?'':' — '+check.help);list.append(li);}inventory.append(list);
-      for(const [mode,profile] of Object.entries(item.profiles)){const p=document.createElement('p');p.textContent=(mode==='standard'?(globalThis.studioEnglish?"Video from description":'Видео по описанию'):(globalThis.studioEnglish?"Frames, intro and outro":'Кадры, интро и аутро'))+': '+(profile.ready?(globalThis.studioEnglish?"files found":'файлы найдены'):(globalThis.studioEnglish?"some files missing":'не все файлы найдены'));inventory.append(p);for(const f of profile.files.filter(x=>!x.ok)){const line=document.createElement('p');line.className='missing-model';line.textContent=(globalThis.studioEnglish?"Not found: ":'Не найден ')+f.name+(globalThis.studioEnglish?" — folder models/":' — папка models/')+f.folder;inventory.append(line);}}
-      const help=document.createElement('p');help.className='muted';help.textContent=(globalThis.studioEnglish?"Switching engines changes the ComfyUI installation used. Connected model libraries remain available.":'Смена движка изменит используемую установку ComfyUI. Подключённые библиотеки моделей сохранятся.');card.append(help);
-      const apply=document.createElement('button');apply.type='button';apply.textContent=(globalThis.studioEnglish?"Use this engine":'Использовать этот движок');apply.disabled=!item.python_path;apply.onclick=async()=>{try{await save({comfy_path:item.comfy_path,python_path:item.python_path,text_encoder:item.encoder||''});window.dispatchEvent(new Event('studio:models-changed'));}catch(e){error(e);}};card.append(apply);
-
-      if(!item.ready){
-        const download=document.createElement('button');
-        download.type='button';
-        download.textContent=globalThis.studioEnglish?'Download missing models':'Скачать недостающие модели';
-        download.className='installation-download';
-        const normalize=path=>(path||'').replaceAll('\\','/').replace(/\/$/,'').toLowerCase();
-        if(item.comfy_path&&lastSettings?.comfy_path&&normalize(item.comfy_path)!==normalize(lastSettings.comfy_path))
-          download.classList.add('other-engine');
-        download.onclick=()=>window.studioDownloads.plan(item.path);
-        card.append(download);
+  function drawInstallations(items, inspecting) {
+    const list=$('installation-list'), en=globalThis.studioEnglish;
+    const current=items.find(item=>item.selected);
+    const others=items.filter(item=>!item.selected);
+    const expanded=new Set(Array.from(list.querySelectorAll('details[open]'),d=>d.dataset.key));
+    const node=(tag,parent,text,cls)=>{
+      const el=document.createElement(tag);
+      if(text)el.textContent=text;
+      if(cls)el.className=cls;
+      parent.append(el);
+      return el;
+    };
+    const group=(parent,key,title,open=false)=>{
+      const d=node('details',parent);
+      d.dataset.key=key;
+      d.open=open||expanded.has(key);
+      node('summary',d,title);
+      return d;
+    };
+    list.replaceChildren();
+    list.dataset.checked='true';
+    if(!current)node('p',list,en?'No selected engine found.':'Выбранный движок не найден.');
+    function card(item,parent){
+      const complete=!!(item.profiles.standard?.ready&&item.profiles.keyframes?.ready);
+      const box=node('article',parent,'','connection-card');
+      if(item.selected){
+        box.id='selected-engine';
+        box.dataset.complete=String(complete);
+        box.classList.toggle('engine-confirmed',complete);
+        node('h4',box,complete?(en?'✓ Selected engine':'✓ Выбранный движок'):(en?'Selected engine':'Выбранный движок'));
       }
-      $('installation-list').append(card);
+      node('p',box,item.path,'engine-path');
+      if(complete)node('p',box,en?'FL and REF files found':'Файлы FL и REF на месте');
+      const inventory=group(box,'files:'+item.path,en?'Check results':'Результаты проверки',!complete);
+      inventory.className='installation-inventory';
+      const checks=node('ul',inventory);
+      for(const check of item.checks)
+        node('li',checks,(check.ok?'✓ ':(en?'Required: ':'Нужно добавить: '))+check.name+(check.ok?'':' — '+check.help));
+      for(const [mode,profile] of Object.entries(item.profiles)){
+        node('p',inventory,(mode==='standard'?'REF':'FL')+' · '+(profile.ready?(en?'files found':'файлы найдены'):(en?'check required':'проверьте комплект')));
+        for(const f of profile.files.filter(x=>!x.ok))
+          node('p',inventory,(en?'Missing here: ':'В этой папке нет ')+f.name+' · models/'+f.folder,'missing-model');
+      }
+      if(!item.selected){
+        const apply=node('button',box,en?'Use this engine':'Использовать этот движок');
+        apply.type='button';
+        apply.disabled=!item.python_path;
+        apply.onclick=async()=>{
+          try{
+            await save({comfy_path:item.comfy_path,python_path:item.python_path,text_encoder:item.encoder||''});
+            window.dispatchEvent(new Event('studio:models-changed'));
+          }catch(e){error(e);}
+        };
+      }
+      if(!complete){
+        const download=node('button',box,en?'Download for this installation':'Скачать для этой установки','installation-download'+(item.selected?'':' other-engine'));
+        download.type='button';
+        download.onclick=()=>window.studioDownloads.plan(item.path);
+      }
     }
+    if(current)card(current,list);
+    if(others.length){
+      const more=group(list,'alternatives',(en?'Other ComfyUI installations':'Другие установки ComfyUI')+' · '+others.length,inspecting||!current);
+      more.id='other-engines';
+      node('p',more,en?'Studio is not using these engines. Missing files here do not affect the selected engine.':'Studio не использует эти движки. Для выбранного движка ничего сюда скачивать не нужно.');
+      for(const item of others)card(item,more);
+    }
+    window.dispatchEvent(new Event('studio:inventory-rendered'));
+  }
+  function draw(result,inspecting=false,serversOnly=false){
+    serverStatus.textContent=(globalThis.studioEnglish?"Local server list refreshed.":'Список локальных серверов обновлён.');serverStatus.className='muted';
+    if(!serversOnly)drawInstallations(result.installations,inspecting);
     $('local-server-list').replaceChildren();
     if(!result.servers.length){const p=document.createElement('p');p.textContent=(globalThis.studioEnglish?"No other local servers found.":'Другие локальные серверы не найдены.');$('local-server-list').append(p);}
     for(const server of result.servers){const card=document.createElement('article');card.className='connection-card';const h=document.createElement('h4');h.textContent=server.name;card.append(h);const p=document.createElement('p');p.className='muted';p.textContent=server.base_url+' · '+server.message;card.append(p);for(const model of server.models){const b=document.createElement('button');b.type='button';b.textContent=(lastSettings?.provider==='local'&&lastSettings.base_url===server.base_url&&lastSettings.model===model.id?(globalThis.studioEnglish?"Selected: ":'Выбрана: '):(globalThis.studioEnglish?"Use: ":'Использовать: '))+model.name;b.onclick=async()=>{if(locked()){message((globalThis.studioEnglish?"Wait for the job to finish.":'Дождитесь завершения задания.'));return;}b.disabled=true;try{current(await api('/api/setup/connect','POST',{base_url:server.base_url,model:model.id}));message((globalThis.studioEnglish?"Local writer connected: ":'Локальный сценарист подключён: ')+model.name+(globalThis.studioEnglish?". No key required.":'. Ключ не требуется.'));draw(result);}catch(e){error(e);}finally{b.disabled=false;}};card.append(b);const vision=document.createElement('p');vision.className='muted';vision.textContent=model.vision_message||(globalThis.studioEnglish?"Image support unknown":'Поддержка картинок неизвестна');card.append(vision);}$('local-server-list').append(card);}
     const count=result.servers.reduce((n,s)=>n+s.models.length,0);button.textContent=(globalThis.studioEnglish?"Setup wizard":'Мастер настройки');
   }
-  async function scan(path){if(scanning){rescan=true;return;}scanning=true;$('connections-scan').disabled=true;message((globalThis.studioEnglish?"Searching installations and local models…":'Ищем установки и локальные модели…'));try{current(await api('/api/settings'));const result=await api('/api/setup/discover','POST',{path:path||''});lastDiscovery=result;draw(result);message($('guide-settings')?'':(globalThis.studioEnglish?"Search complete. If there are several options, choose one.":'Поиск завершён. Если вариантов несколько, выберите нужный.'));first=false;}catch(e){error(e);}finally{scanning=false;$('connections-scan').disabled=false;if(rescan){rescan=false;scan(lastSettings?.comfy_path);}}}
+  async function scan(path,inspecting=false){if(scanning){if(inspecting||!rescan?.inspecting)rescan={path,inspecting};return;}scanning=true;$('connections-scan').disabled=true;message((globalThis.studioEnglish?"Searching installations and local models…":'Ищем установки и локальные модели…'));try{current(await api('/api/settings'));const result=await api('/api/setup/discover','POST',{path:path||''});lastDiscovery=result;draw(result,inspecting);message($('guide-settings')?'':(globalThis.studioEnglish?"Search complete. If there are several options, choose one.":'Поиск завершён. Если вариантов несколько, выберите нужный.'));first=false;}catch(e){error(e);}finally{scanning=false;$('connections-scan').disabled=false;if(rescan){const next=rescan;rescan=false;scan(next.path,next.inspecting);}}}
   window.addEventListener('studio:models-changed',()=>{lastDiscovery=null;if(dialog.open)scan(lastSettings?.comfy_path);});
-  button.onclick=()=>{dialog.showModal();scan();};$('connections-close').onclick=()=>{localStorage.setItem('minimax:setup-seen','1');dialog.close();};$('connections-scan').onclick=()=>scan();
-  $('installation-inspect').onclick=()=>scan($('installation-path').value.trim());
-  $('installation-browse').onclick=async()=>{message((globalThis.studioEnglish?"Choose a folder in the Windows dialog.":'Выберите папку в окне Windows.'));try{const result=await api('/api/setup/browse','POST',{},125000);if(result.path){$('installation-path').value=result.path;await scan(result.path);}else message((globalThis.studioEnglish?"Folder selection cancelled.":'Выбор папки отменён.'));}catch(e){error(e);}};
+  button.onclick=()=>{
+    $('installation-list').replaceChildren();
+    delete $('installation-list').dataset.checked;
+    window.dispatchEvent(new Event('studio:inventory-rendered'));
+    dialog.showModal();
+    scan();
+  };$('connections-close').onclick=()=>{localStorage.setItem('minimax:setup-seen','1');dialog.close();};$('connections-scan').onclick=()=>scan();
+  $('installation-inspect').onclick=()=>scan($('installation-path').value.trim(),true);
+  $('installation-browse').onclick=async()=>{message((globalThis.studioEnglish?"Choose a folder in the Windows dialog.":'Выберите папку в окне Windows.'));try{const result=await api('/api/setup/browse','POST',{},125000);if(result.path){$('installation-path').value=result.path;await scan(result.path,true);}else message((globalThis.studioEnglish?"Folder selection cancelled.":'Выбор папки отменён.'));}catch(e){error(e);}};
   $('connections-auto').onchange=async()=>{try{await save({auto_discover:$('connections-auto').checked});}catch(e){error(e);}};
   $('connections-cloud').onclick=()=>{dialog.close();$('settings-open').click();};
   async function tick(){try{if(!document.hidden&&!scanning){
@@ -524,7 +580,7 @@ $('quick-effort').onchange=()=>saveInlineWriter();
       if(config.auto_discover===false)return;
       await scan();
       if(lastDiscovery&&key)try{sessionStorage.setItem('minimax:auto-setup-instance',key);}catch{}
-    }else if(dialog.open&&lastDiscovery&&lastSettings?.auto_discover!==false){const result=await api('/api/setup/servers');const before=JSON.stringify(lastDiscovery.servers),recovering=serverStatus.className==='settings-feedback';lastDiscovery={...lastDiscovery,servers:result.servers};if(recovering||before!==JSON.stringify(result.servers))draw(lastDiscovery);}
+    }else if(dialog.open&&lastDiscovery&&lastSettings?.auto_discover!==false){const result=await api('/api/setup/servers');const before=JSON.stringify(lastDiscovery.servers),recovering=serverStatus.className==='settings-feedback';lastDiscovery={...lastDiscovery,servers:result.servers};if(recovering||before!==JSON.stringify(result.servers))draw(lastDiscovery,false,true);}
   }}catch(e){discoveryFailure(e);}finally{timer=setTimeout(tick,5000);}}
   setTimeout(tick,1500);
 })();

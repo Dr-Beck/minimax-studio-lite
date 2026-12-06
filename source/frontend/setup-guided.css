@@ -39,7 +39,8 @@
 #connections-dialog #guide-settings summary { cursor:pointer; padding:9px 0 }
 /* Source discovery redraws independently of setup. Scope its legacy actions
    to the standalone browser so a late inventory cannot offer a second job. */
-#connections-dialog #guide-settings :is(#model-source-guidance,#model-source-download,.installation-download:not(.other-engine)),
+#connections-dialog #guide-settings :is(#model-source-guidance,#model-source-download,.installation-download:not(.other-engine)) { display:none!important }
+#connections-dialog .guide.guide-video-ready:not(.guide-video-reserved) #selected-engine[data-complete=false] .installation-download { display:inline-block!important }
 #connections-dialog .guide:not(.guide-video-ready) #model-source-browse,
 #connections-dialog .guide-video-reserved :is(#model-source-full,.installation-download,.installation-inventory,#model-source-complete,
   #model-source-model-count,#model-source-modes,#model-source-encoder:not(:has(select))),
@@ -65,3 +66,17 @@
  #connections-dialog .guide-row { margin-top:6px }
  #connections-dialog .guide progress { margin-top:6px }
 }
+#connections-dialog .engine-confirmed {
+  color:var(--model-ready,#16643e);
+  background:color-mix(in srgb,var(--model-ready,#16643e) 9%,transparent);
+  border:1px solid color-mix(in srgb,var(--model-ready,#16643e) 42%,transparent);
+  border-radius:12px;
+}
+#connections-dialog #guide-confirmed {
+  display:inline-block; margin:10px 0 0; padding:7px 12px; font-weight:650;
+}
+#connections-dialog #selected-engine.engine-confirmed,
+#connections-dialog #selected-engine.engine-confirmed :is(h4,p,summary) { color:var(--model-ready,#16643e) }
+#connections-dialog #installation-list { min-width:0; overflow-wrap:anywhere }
+#connections-dialog #installation-list .engine-path { user-select:text }
+#connections-dialog #other-engines { margin-top:10px }

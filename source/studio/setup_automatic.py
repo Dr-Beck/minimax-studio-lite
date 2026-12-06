@@ -439,6 +439,8 @@ class AutomaticSetup(_PackageInstaller):
                           and (key == 'video' or bool(state.get('files'))))
                 lanes[key].update(external_active=active, external_files=state.get('files', []) if active else [],
                                   external_repo=state.get('repo', '') if active else '')
+            discovery = self.tasks.get('discovery')
+            lanes['video']['checking'] = bool(discovery and discovery.is_alive())
             engine = self._engine_state()
             desktop = getattr(self.service, 'desktop_mode', False)
             connected = engine['status'] == 'ready' if desktop else self.connected

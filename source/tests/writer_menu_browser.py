@@ -23,6 +23,11 @@ def run(b,url,A,Q,lang,width,height,theme):
     errors=[];actions=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     s=dict(status='completed',accepted=True,connected=False,video=dict(status='completed',remaining_bytes=0),writer=dict(status='waiting',model='9b',configured=False,manual=False,options=[dict(id='9b',label='Qwen 3.5 9B',remaining_bytes=6600000000),dict(id='27b',label='Qwen 3.8 27B · UD-IQ3_S',remaining_bytes=13000000000)]),engine=dict(status='starting',message='MiniMax запускается…'))
+    def installation(name,selected):
+        profile=dict(ready=selected,files=[] if selected else [dict(ok=False,name='missing.safetensors',folder='vae')])
+        return dict(path='D:/'+name+'/ComfyUI',comfy_path=name,python_path='python',selected=selected,
+                    checks=[],profiles=dict(standard=profile,keyframes=profile))
+    installations=[installation('Other',False),installation('Studio',True)]
     welcome=[True]
     base=p.request.get(url+'/api/status?view=1',timeout=18000).json()
     configured=p.request.get(url+'/api/local-writer/status').json()
@@ -32,6 +37,8 @@ def run(b,url,A,Q,lang,width,height,theme):
         if not req.url.startswith(url+'/'):return r.abort()
         if path=='/api/local-writer/status' and s['writer'].get('configured'):
             return r.fulfill(json=configured)
+        if path=='/api/setup/discover':
+            return r.fulfill(json=dict(installations=installations,servers=[]))
         if path=='/api/setup/welcome':
             if req.method=='POST':welcome[0]=False
             return r.fulfill(json=dict(show=welcome[0]))
@@ -67,6 +74,8 @@ def run(b,url,A,Q,lang,width,height,theme):
     expect(el('connections-dialog')).to_be_visible()
     expect(p.locator('#guide-writer-models button')).to_have_count(2)
     expect(el('guide-writer-models')).to_be_visible()
+    expect(el('guide-confirmed')).to_contain_text('files found' if en else 'на месте')
+    expect(el('guide-confirmed')).not_to_contain_text('running' if en else 'работает')
     shot('resume')
     el('guide-open').click()
     assert not actions
@@ -86,6 +95,41 @@ def run(b,url,A,Q,lang,width,height,theme):
     p.locator('#guide-writer-models button[data-model="27b"]').click()
     expect(el('guide-writer-action')).to_have_text('Pause' if en else 'Пауза')
     assert actions[-1]==dict(action='start',model='27b'),actions
+    s.update(connected=True,engine=dict(status='ready'))
+    p.evaluate("dispatchEvent(new Event('studio:check-transfers'))")
+    expect(el('guide-confirmed')).to_contain_text('Engine running' if en else 'Движок работает')
+    expect(el('guide-video-action')).not_to_be_visible()
+    shot('ready')
+    p.locator('#guide-settings > summary').click()
+    p.locator('#guide-engine > summary').click()
+    expect(el('selected-engine')).to_contain_text('✓')
+    expect(el('selected-engine')).to_contain_text('D:/Studio/')
+    expect(el('selected-engine')).to_have_class('connection-card engine-confirmed')
+    expect(el('selected-engine').locator('button')).to_have_count(0)
+    expect(el('other-engines').locator('.missing-model').first).not_to_be_visible()
+    expect(el('other-engines').locator('.installation-download')).not_to_be_visible()
+    el('selected-engine').evaluate("e=>e.scrollIntoView({block:'center'})")
+    shot('selected')
+    assert el('selected-engine').evaluate("e=>getComputedStyle(e).color") == el('guide-confirmed').evaluate("e=>getComputedStyle(e).color")
+    p.locator('#other-engines > summary').click()
+    expect(el('other-engines').locator('.missing-model').first).to_be_visible()
+    expect(el('other-engines').locator('.installation-download')).to_be_visible()
+    p.locator('#other-engines > summary').click()
+    installations[0]['selected'],installations[1]['selected']=True,False
+    p.evaluate("dispatchEvent(new Event('studio:models-changed'))")
+    expect(el('selected-engine')).to_contain_text('D:/Other/')
+    expect(el('guide-confirmed')).not_to_be_visible()
+    expect(el('selected-engine')).not_to_contain_text('✓')
+    installations[0]['selected'],installations[1]['selected']=False,True
+    p.evaluate("dispatchEvent(new Event('studio:models-changed'))")
+    expect(el('selected-engine')).to_contain_text('D:/Studio/')
+    p.locator('#guide-settings > summary').click()
+    s.update(connected=False,engine=dict(status='error',message='Test'))
+    p.evaluate("dispatchEvent(new Event('studio:check-transfers'))")
+    expect(el('guide-confirmed')).to_contain_text('files found' if en else 'на месте')
+    expect(el('guide-confirmed')).not_to_contain_text('running' if en else 'работает')
+    s.update(connected=True,engine=dict(status='ready'))
+    p.evaluate("dispatchEvent(new Event('studio:check-transfers'))")
     el('guide-open').click()
     s['writer'].update(status='completed',configured=True)
     welcome[0]=True;load()

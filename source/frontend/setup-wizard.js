@@ -27,6 +27,7 @@
         <div class="guide-line"><h3 id="guide-title"></h3>
           <button type="button" id="guide-action" hidden></button></div>
         <p id="guide-note"></p>
+        <p id="guide-confirmed" class="engine-confirmed" role="status" hidden></p>
         ${meter('guide',t('Подготовка Studio','Studio setup'))}
       </div>
       <img alt="" src="/setup-cat.png">
@@ -72,6 +73,8 @@
       <button type="button" id="guide-open" class="primary" hidden>${t('Перейти в Studio','Open Studio')}</button>
     </div>`;
   originalVideo.before(panel);
+  originalVideo.querySelector('h3').textContent=t('Видеодвижок','Video engine');
+  $('installation-list').after($('installation-path').closest('.connection-path'));
   const engineNotice=window.studioEngineUI.create('guide');
   $('guide-engine-start').before(engineNotice.box);
   $('guide-engine-start').onclick=async()=>{
@@ -214,6 +217,14 @@
     const s=last||{status:'idle'},v=s.video||{status:'waiting'},w=s.writer||{status:'waiting'};
     const terms=s.accepted===false,done=finished(s),choose=waiting(v)&&!v.external_active;
     const problem=engineFailed(s),installed=filesReady(s);
+    const checking=choose&&v.checking&&!Number.isFinite(v.remaining_bytes);
+    const currentEngine=$('selected-engine');
+    const verified=installed&&currentEngine?.dataset.complete==='true'&&!v.external_active;
+    const live=verified&&s.engine?.status==='ready';
+    const incomplete=installed&&$('installation-list').dataset.checked==='true'&&!verified&&!v.external_active;
+    $('guide-confirmed').hidden=!verified||terms;
+    note('guide-confirmed',live?t('✓ Движок работает · FL и REF готовы','✓ Engine running · FL and REF ready'):
+      verified?t('✓ Файлы FL и REF на месте','✓ FL and REF files found'):'');
     const canEnter=done||problem||installed;
     engineNotice.render(terms?null:s.engine);
     $('guide-engine-start').hidden=terms||problem||connecting(s)||s.engine?.status==='ready'||
@@ -225,9 +236,12 @@
     panel.classList.toggle('guide-video-ready',ready(v));
     const title=terms?t('Условия использования','Terms of use'):
       connecting(s)&&(s.engine?.early||s.engine?.compatibility)?(ready(s)?t('Studio установлена','Studio is installed'):t('Готовим Studio','Setting up Studio')):
+      incomplete?t('Проверьте выбранный движок','Check the selected engine'):
       problem&&installed?t('Модели установлены','Models installed'):
       stopped(s)&&installed?t('Видеодвижок остановлен','Video engine stopped'):
       done&&s.engine?.status==='idle'?t('Модели подключены','Models connected'):
+      live&&running(w)?t('Загружаем сценариста','Downloading the writer'):
+      live&&undecided(w)?t('Настройка Studio','Studio setup'):
       done&&undecided(w)?t('Модели видео готовы','Video models are ready'):
       done&&(running(w)||paused(w)||failed(w)||w.external_active)?t('Видео готово к работе','Video setup is complete'):
       done?t('Всё готово','All set'):
@@ -237,26 +251,28 @@
       paused(s)?t('Подготовка на паузе','Setup paused'):t('Готовим Studio','Setting up Studio');
     note('guide-title',title);
     note('guide-note',terms?t('Откройте условия, чтобы начать установку.','Review the terms to begin setup.'):
+      incomplete?t('Откройте «Настройки» → «Движок и диагностика», чтобы увидеть, чего не хватает.','Open Settings → Engine and diagnostics to see what is missing.'):
       problem&&installed?t('Скачивать модели заново не нужно. Проекты можно открыть уже сейчас.','Your models are saved. You can open your projects now.'):
+      live?'':
       done&&(!s.engine||s.engine.status==='ready')?t('Можно создавать видео.','You can start creating videos.'):
       transferNote(s)||(running(s)&&choose?t('Пока идёт установка, выберите модели для видео.','Choose your video models while Studio installs.'):''));
     drawMeter('guide',s);
     control('guide',s,terms?t('Открыть условия','Review terms'):actionLabel(s),!terms&&(ready(s)||(!paused(s)&&s.status==='idle')));
     $('guide-video').hidden=terms||installed;
-    note('guide-video-title',!last?t('Проверяем модели…','Checking models…'):
+    note('guide-video-title',!last||checking?t('Проверяем модели…','Checking models…'):
       v.external_active?t('Загружаем модели для видео','Downloading video models'):
       ready(v)?t('Модели для видео готовы','Video models are ready'):
       choose?t('Модели для видео','Video models'):
       paused(v)?t('Загрузка моделей на паузе','Video download paused'):
       failed(v)?t('Не удалось подключить модели','Could not connect video models'):
       t('Загружаем модели для видео','Downloading video models'));
-    note('guide-video-note',!last?'':v.external_active?t('Загрузка уже идёт в настройках моделей.','A download is in progress in model settings.'):
+    note('guide-video-note',!last||checking?'':v.external_active?t('Загрузка уже идёт в настройках моделей.','A download is in progress in model settings.'):
       choose?t('REF создаёт видео по описанию и референсам. FL работает с первым и последним кадрами.','REF creates videos from prompts and references. FL works with the first and last frames.'):transferNote(v));
     drawMeter('guide-video',v);
     const amount=v.remaining_bytes;
     const download=amount===0?t('Подключить модели','Connect models'):
       t('Скачать FL и REF','Download FL and REF')+' · '+(Number.isFinite(amount)?size(amount):t('до 63,6 ГБ','up to 63.6 GB'));
-    control('guide-video',v,choose?download:actionLabel(v),!last||!!v.external_active||ready(v));
+    control('guide-video',v,choose?download:actionLabel(v),!last||checking||!!v.external_active||ready(v));
     $('guide-video-action').classList.toggle('primary',!running(v));
     const canLink=!!last&&!v.external_active&&!running(v)&&!ready(v);
     $('guide-folder').hidden=$('guide-folder-note').hidden=$('guide-candidates').hidden=!canLink;
@@ -329,7 +345,8 @@
 
   const changed=()=>window.dispatchEvent(new CustomEvent('studio:models-changed',{detail:{origin:'guided'}}));
   function accept(s) {
-    const newlyReady=ready(s.video)&&!ready(last?.video);
+    const newlyReady=(ready(s.video)&&!ready(last?.video))||
+      (s.engine?.status==='ready'&&last?.engine?.status!=='ready');
     if(running(s.writer)||(ready(s.writer)&&(!ready(last?.writer)||last?.writer?.model!==s.writer.model))){
       writerChoice='';changingWriter=false;
     }
@@ -351,7 +368,7 @@
       if(token!==sequence)return;
       accept(s);
       const retry=!!$('idea-form')&&s.accepted&&s.status==='idle'&&!paused(s);
-      const active=connecting(s)||[s,s.video,s.writer].some(l=>running(l)||l?.external_active);
+      const active=connecting(s)||s.video?.checking||[s,s.video,s.writer].some(l=>running(l)||l?.external_active);
       const pickerOpen=$('local-writer-dialog')?.open||$('h3-models-form')?.closest('dialog')?.open;
       if(retry||active||dialog.open||pickerOpen||engineFailed(s)||(!filesReady(s)&&!paused(s)&&$('idea-form')))
         timer=setTimeout(()=>poll(retry),active?900:4000);
@@ -454,6 +471,7 @@
   };
   document.addEventListener('close',e=>{if(e.target.id==='local-writer-dialog')poll();},true);
   window.addEventListener('studio:models-changed',e=>{if(e.detail?.origin!=='guided')poll();});
+  window.addEventListener('studio:inventory-rendered',render);
   window.addEventListener('studio:check-transfers',()=>poll());
   window.addEventListener('studio:engine-attempt',event=>{
     ++sequence;

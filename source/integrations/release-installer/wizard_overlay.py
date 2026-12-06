@@ -47,11 +47,11 @@ def build(base, output):
     info['setup_profile'] = 'parallel-standard'
     info['required_runtime_packages'] = info.pop('optional_runtime_packages', [])
     info.update(files_in_manifest=len(rows), files_verified=len(rows),
-                bytes=sum(r['bytes'] for r in rows.values()), version='1.170', distribution_version='1.170', wizard_update='1.170.0', guided_setup=True,
+                bytes=sum(r['bytes'] for r in rows.values()), version='1.171', distribution_version='1.171', wizard_update='1.171.0', guided_setup=True,
                 updated=list(dict.fromkeys(info['updated'] + FILES)))
     payload['bundle-manifest.json'] = encode(manifest)
     payload['BUILD.json'] = encode(info)
-    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167', '1.168', '1.169'):
+    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167', '1.168', '1.169', '1.170'):
         prior = json.loads(Path(__file__).with_name('wizard-' + version + '.json').read_bytes())
         for name, digest in prior.items():
             original[name] += ',' + digest

@@ -322,12 +322,17 @@ class Discovery:
 
     def scan(self, supplied=''):
         with self.lock:
-            if not supplied and self.cached and time.monotonic() - self.cached_at < 3:
-                return self.cached
             settings = self.service.settings.get()
             root = self.service.store.root
-            installs = [inspect_installation(root, p, settings.get('python_path', '') if p == (root / settings['comfy_path']).resolve() else '', settings.get('text_encoder', ''))
-                        for p in installation_paths(root, settings.get('comfy_path', ''), supplied)]
+            configured = (root / settings['comfy_path']).resolve()
+            # Refresh files on explicit discovery. A server refresh must never
+            # extend the lifetime of an old selection or a partial inventory.
+            installs = []
+            for path in installation_paths(root, settings.get('comfy_path', ''), supplied):
+                selected = path.resolve() == configured
+                item = inspect_installation(root, path, settings.get('python_path', '') if selected else '',
+                                            settings.get('text_encoder', ''))
+                installs.append(dict(item, selected=selected))
             result = {'installations': installs, 'servers': discover_servers(settings.get('base_url')), 'scanned_at': time.time()}
             if not supplied:
                 self.cached, self.cached_at = result, time.monotonic()
@@ -355,4 +360,6 @@ class Discovery:
                     self.service.settings.update(patch)
                 else:
                     applied = []
+        if applied:
+            result = self.scan()
         return dict(result, applied=applied)
