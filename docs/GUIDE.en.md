@@ -18,15 +18,15 @@ You do not need to install system Python, Git or ComfyUI nodes manually for the 
 
 ## Installation
 
-Check the [release status](../README.en.md#installation) first. While downloads are paused, do not run the old installer.
-
-Once the release is available, download **MiniMax-Studio-Setup.exe** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. The wizard needs internet access for missing models.
+Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from GitHub Releases. Review the terms and choose a drive or folder in **This PC**. To type a path, close the folder picker. Check where setup will create the `MiniMax Studio` folder and select **Install**. For offline installation, place all three parts from the same release beside the EXE. The wizard needs internet access for missing models.
 
 Setup shows the transfer rate and amount received. An estimated time appears when the speed settles. You can browse tips, copy example prompts or minimize the window.
 
 If you close setup, choose the same folder next time. Setup checks the saved parts and resumes where possible. Keep the `.minimax-download-…` folder until setup finishes. Once the files are extracted, select **Launch Studio**.
 
 ### Windows SmartScreen
+
+Malwarebytes flagged an earlier installer. Microsoft Defender found no threats in the updated file. This build has not been checked with Malwarebytes. If your antivirus reports a threat, stop and keep protection enabled.
 
 If you see “Windows protected your PC”, select **More info**. Windows may show an unknown publisher because the EXE is currently unsigned.
 

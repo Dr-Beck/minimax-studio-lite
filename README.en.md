@@ -6,11 +6,15 @@
 
 **Change footage with words. Create entire films on your own GPU.**
 
-Windows x64 · NVIDIA RTX · MiniMax H3 · v1.164
+Windows x64 · NVIDIA RTX · MiniMax H3 · [v1.164](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
-**Downloads are temporarily paused.** We are investigating a Malwarebytes alert and fixing an installer freeze. Please hold off on running the 1.164 setup file and keep Windows protection enabled. We will post the updated download here after testing.
+## [Download MiniMax Studio Lite for Windows (.exe)](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)
 
-**[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
+Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launch Studio**.
+
+Only the EXE is needed. Setup downloads the rest (5.26 GB). Choose your models on first launch.
+
+[Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
 [Video editor](#editor) · [Long films](#long-video) · [Models](#models) · [Features](#features) · [OpenClaw and MCP](#agents) · [Guide](docs/GUIDE.en.md) · [Help](TESTING.en.md)
 
@@ -118,11 +122,7 @@ Windows x64 · NVIDIA RTX · About 120 GB free with models
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt).
 
-**Downloads are temporarily paused.** We are investigating a Malwarebytes alert and fixing an installer freeze. Please hold off on running the 1.164 setup file and keep Windows protection enabled. We will post the updated download here after testing.
-
-### Once downloads resume
-
-1. Download **MiniMax-Studio-Setup.exe** from the new official release and run it.
+1. Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from the official release and run it.
 
    **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
 
@@ -144,7 +144,7 @@ The recommended setup includes both INT8 models, the text encoder, VAEs and both
 
 | If you are… | What to do |
 | --- | --- |
-| First installation | Download paused |
+| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Already using models with ComfyUI | Select your ComfyUI, Portable or models folder in the wizard. Review the files found and connect the folder. Studio shows what is missing. |
 
