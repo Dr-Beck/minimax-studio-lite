@@ -41,6 +41,15 @@ class SetupScreens {
             Show(f);
             f.ClientSize=new Size(f.Px(width),f.Px(height));
             Check(!Find(f,"next").Enabled,"empty folder");
+            f.SavedBytes=delegate(string folder) { return 12345678; };
+            f.OfferResume(Path.GetTempPath(),12345678);
+            Pump(400);
+            Visible(f,"restart"); Visible(f,"next"); Visible(f,"cancel");
+            Check(f.AcceptButton==Find(f,"next") && Find(f,"next").Text==(ru?"Продолжить установку":"Resume setup"),"default resume");
+            Check((bool)typeof(Form).GetMethod("ProcessDialogKey",BindingFlags.NonPublic|BindingFlags.Instance)
+                .Invoke(f,new object[]{Keys.Enter}) && start,"Enter resumes");
+            start=false;f.SavedBytes=null;f.ParentPath="";
+            Check(!Find(f,"restart").Visible,"stale restart");
             f.ParentPath=Path.GetTempPath();
             Click(f,"next"); Check(start,"install event");
             f.SetBusy(true);

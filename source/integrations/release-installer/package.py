@@ -62,7 +62,7 @@ def compile_installer(out, url):
     subprocess.run([str(compiler), '/nologo', '/codepage:65001', '/target:winexe', '/platform:anycpu', '/optimize+',
                     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Web.Extensions.dll',
                     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
-                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), str(src.with_name("ComponentTerms.cs")), *resources], check=True)
+                    '/resource:'+str(config)+',installer-url.txt', '/out:'+str(out/'MiniMax-Studio-Setup.exe'), str(src), *[str(src.with_name(n)) for n in ('ComponentTerms.cs', 'Transfer.cs', 'NetworkPath.cs', 'Resume.cs')], *resources], check=True)
     config.unlink()
 
 

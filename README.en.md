@@ -14,6 +14,8 @@ Open **MiniMax-Studio-Setup.exe** → choose a drive → **Install** → **Launc
 
 Only the EXE is needed. Setup downloads the rest (5.26 GB). Choose your models on first launch.
 
+Already started downloading? Close the old installer and use the new EXE for up to 16 parallel connections. Keep your download folder.
+
 [Windows warning?](docs/GUIDE.en.md#windows-smartscreen) · **[Installation](#installation)** · [First video](#first-video) · [Русский](README.md)
 
 [Video editor](#editor) · [Long films](#long-video) · [Models](#models) · [Features](#features) · [OpenClaw and MCP](#agents) · [Guide](docs/GUIDE.en.md) · [Help](TESTING.en.md)
@@ -134,7 +136,7 @@ First setup requires internet access. Before installing, check the [requirements
 
 If you already have the three release parts, place them beside the installer. Setup extracts them automatically.
 
-If the download stops, run the same installer again and choose the same folder. Setup checks the saved parts and resumes the download when the server supports it.
+**The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
 
 The recommended setup includes both INT8 models, the text encoder, VAEs and both Turbo LoRAs. Realism People is available in the library and can be enabled when needed.
 

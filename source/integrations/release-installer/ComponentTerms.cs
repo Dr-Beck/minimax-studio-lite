@@ -238,6 +238,9 @@ internal class SetupPage : Form {
 // use a moving stripe so unpacking never looks like a frozen download.
 internal sealed class SetupWindow : SetupPage {
     public event Action BrowseRequested, InstallRequested, CancelRequested, LaunchRequested;
+    public Func<string,long> SavedBytes;
+    public bool FreshStart { get; private set; }
+    readonly Button restart;
     enum ScreenState { Folder, Installing, Stopping, Success, Error, Cancelled }
     ScreenState state;
     readonly Label hint, operation, metrics, destination, percent;
@@ -345,7 +348,14 @@ internal sealed class SetupWindow : SetupPage {
         destination.ForeColor=Muted;
         path=new TextBox { Name="destination", ReadOnly=true, BorderStyle=BorderStyle.None, BackColor=Candy.Cream,
             ForeColor=Ink, Font=Type(11,true), AccessibleName=destination.Text };
+        path.Multiline=true;
+        path.WordWrap=true;
+        path.AutoSize=false;
+        path.ShortcutsEnabled=true;
         Row(path,4);
+        path.Dock=DockStyle.Top;
+        path.SizeChanged+=delegate { FitPath(); };
+        path.HandleCreated+=delegate { FitPath(); };
         space=Paragraph("",9);
         space.ForeColor=Muted;
         spaceDelay.Tick+=delegate { spaceDelay.Stop(); ReadSpace(pathVersion,path.Text); };
@@ -355,6 +365,18 @@ internal sealed class SetupWindow : SetupPage {
             catch(Exception ex) { MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
         };
         Row(openFolder,12);
+        restart=MakeButton("restart",T("Начать заново…","Start over…"),false);
+        restart.Width=Px(155);
+        restart.Visible=false;
+        Primary.Parent.Controls.Add(restart);
+        Primary.Parent.Controls.SetChildIndex(restart,1);
+        restart.Click+=delegate {
+            if(MessageBox.Show(this,T("Удалить скачанные части этой установки и начать заново? Чтобы сохранить их, выберите «Нет» и нажмите «Продолжить установку».",
+                "Discard the saved downloads for this installation and start over? Select No to keep them and resume."),
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            FreshStart=true;
+            try { if(InstallRequested!=null) InstallRequested(); } finally { FreshStart=false; }
+        };
         parent.TextChanged+=delegate { PreviewPath(); };
         Primary.Click+=delegate {
             switch(state) {
@@ -439,6 +461,30 @@ internal sealed class SetupWindow : SetupPage {
         featureBody.MinimumSize=new Size(0,TextRenderer.MeasureText("Ag",featureBody.Font).Height*4);
         rotate.Enabled=!paused && !showingExample && WindowState!=FormWindowState.Minimized;
     }
+    void FitPath() {
+        if(!path.IsHandleCreated || path.Width<=0) return;
+        int lines=1+path.GetLineFromCharIndex(path.TextLength);
+        int height=Math.Min(4,Math.Max(1,lines))*path.Font.Height+Px(6);
+        if(path.Height!=height) path.Height=height;
+        help.SetToolTip(path,path.Text);
+    }
+    public void OfferResume(string folder,long bytes) {
+        ParentPath=folder;
+        ResumeButtons(bytes);
+        ActiveControl=Primary;
+        Primary.Select();
+    }
+    void ResumeButtons(long bytes) {
+        bool resume=bytes>=0;
+        restart.Visible=resume;
+        Primary.Width=Px(resume ? 222 : 190);
+        Primary.Text=resume ? T("Продолжить установку","Resume setup") : T("Установить","Install");
+        Heading.Text=resume ? T("Продолжим установку?","Resume setup?") : T("Куда установить Studio?","Where should Studio be installed?");
+        hint.Text=resume ? String.Format(T("Сохранено {0:N1} МБ. Нажмите Enter, чтобы продолжить, или выберите другую папку.",
+            "{0:N1} MB saved. Press Enter to resume or choose another folder."),bytes/1000000.0)
+            : T("Выберите диск или введите путь для папки MiniMax Studio.","Choose a drive or enter a location for the MiniMax Studio folder.");
+        AcceptButton=Primary;
+    }
     void ReadSpace(int version,string target) {
         // A removable or network drive can take seconds to respond.
         System.Threading.ThreadPool.QueueUserWorkItem(delegate {
@@ -449,10 +495,12 @@ internal sealed class SetupWindow : SetupPage {
                 string msg=String.Format(T("Свободно {0:N1} ГБ. С рекомендуемыми моделями запланируйте около 120 ГБ.",
                     "{0:N1} GB free. Allow about 120 GB with the recommended models."),bytes/1000000000.0);
                 bool exists=Directory.Exists(target) || File.Exists(target);
+                long saved=exists || SavedBytes==null ? -1 : SavedBytes(Path.GetDirectoryName(target));
                 if(exists) msg=T("Эта папка уже существует. Выберите другое место, чтобы сохранить прежнюю установку.",
                                 "This folder already exists. Choose a different location to keep the existing installation.");
                 BeginInvoke((MethodInvoker)delegate {
                     if(version!=pathVersion || state!=ScreenState.Folder || IsDisposed) return;
+                    ResumeButtons(saved);
                     space.Text=msg;
                     space.ForeColor=exists ? Color.FromArgb(146,37,25) : Muted;
                 });
@@ -475,10 +523,13 @@ internal sealed class SetupWindow : SetupPage {
         path.Text=root.Length==0 ? T("Выберите диск или введите путь выше","Choose a drive or enter a path above")
             : root.TrimEnd('\\','/')+@"\MiniMax Studio";
         path.SelectionStart=0;
+        FitPath();
         pathVersion++;
         spaceDelay.Stop();
         space.Visible=state==ScreenState.Folder;
+        restart.Visible=false;
         if(state==ScreenState.Folder) {
+            ResumeButtons(-1);
             Primary.Enabled=root.Length!=0;
             space.ForeColor=Muted;
             space.Text=T("С рекомендуемыми моделями запланируйте около 120 ГБ.","Allow about 120 GB with the recommended models.");

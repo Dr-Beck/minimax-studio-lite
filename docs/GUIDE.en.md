@@ -22,7 +22,11 @@ Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-
 
 Setup shows the transfer rate and amount received. An estimated time appears when the speed settles. You can browse tips, copy example prompts or minimize the window.
 
-If you close setup, choose the same folder next time. Setup checks the saved parts and resumes where possible. Keep the `.minimax-download-…` folder until setup finishes. Once the files are extracted, select **Launch Studio**.
+**The updated installer downloads up to 16 blocks at once.** To resume, reopen the EXE and press **Enter**. If you started with an earlier installer, close it, download the updated EXE and select your original folder once if prompted.
+
+Setup keeps a local bookmark for this release under `%LOCALAPPDATA%\MiniMaxStudio\Setup`. Leave the `.minimax-download-…` directory in the selected folder until installation finishes. **Resume setup** keeps your progress. You can choose another drive or select **Start over** to discard this installation's cached downloads after confirmation. Select **Launch Studio** after extraction.
+
+If one connection slows down, setup can reconnect that block and keep its received bytes. When network adapters change, setup reopens connections. With Wi-Fi and Ethernet available, it can try the cable and return to Wi-Fi if throughput drops. Windows routing, proxies and VPN rules still apply. Servers without byte ranges use a single connection and may require restarting a part. This applies to the three Lite files. The model wizard runs separately.
 
 ### Windows SmartScreen
 
