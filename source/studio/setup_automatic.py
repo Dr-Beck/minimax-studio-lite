@@ -396,9 +396,12 @@ class AutomaticSetup(_PackageInstaller):
             lanes = copy.deepcopy(self.lanes)
             options = writer_options(self.service.store.root)
             selected = next(o for o in options if o['id'] == self.writer_model)
+            settings = self.service.settings.get()
+            field = {'builtin':'builtin_model', 'chatgpt':'codex_model'}.get(settings.get('provider'), 'model')
+            lanes['writer'].update(configured=bool(str(settings.get(field) or '').strip()),
+                                   manual=self.choices.get('writer_manual') is True)
             if lanes['writer']['status'] == 'waiting':
                 # Also recognise models connected through the separate catalog.
-                settings = self.service.settings.get()
                 for option in options:
                     if option['remaining_bytes'] or settings.get('provider') != 'builtin':
                         continue
@@ -571,7 +574,12 @@ class AutomaticSetup(_PackageInstaller):
             if self.closing or key not in self.lanes:
                 raise StudioError('Настройка недоступна.')
             action = payload.get('action')
-            if action == 'pause':
+            if key == 'writer' and action == 'manual':
+                writer = self.status()['writer']
+                if writer['status'] != 'waiting' or writer.get('external_active') or writer['configured']:
+                    raise StudioError('Состояние сценариста изменилось. Проверьте текущий выбор.', 409)
+                self._save_choice('writer_manual', True)
+            elif action == 'pause':
                 self._pause(key)
             elif action == 'start':
                 if self.lanes[key]['status'] == 'cancelling':
@@ -588,6 +596,7 @@ class AutomaticSetup(_PackageInstaller):
                                                           if current.get('provider') == 'builtin' else None)
                     elif self.lanes[key]['status'] not in ('cancelled', 'error'):
                         self.choices.pop('replace_writer', None)
+                    self.choices.pop('writer_manual', None)
                     self.writer_model = choice
                     self.choices['writer_model'] = choice
                 self._begin(key)

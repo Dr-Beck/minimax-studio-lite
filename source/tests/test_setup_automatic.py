@@ -103,6 +103,31 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(self.setup.shutdown)
         return self.setup
 
+    def test_writer_decision_survives_reopen_without_starting_a_download(self):
+        setup = self.guided()
+        self.assertFalse(setup.status()['writer']['manual'])
+        self.assertFalse(setup.status()['writer']['configured'])
+        setup.choose('writer', {'action':'manual'})
+        self.assertTrue(self.guided().status()['writer']['manual'])
+        self.assertEqual(self.setup.status()['writer']['status'], 'waiting')
+        self.assertNotIn('writer', self.setup.tasks)
+
+    def test_writer_decision_uses_only_the_selected_provider(self):
+        setup = self.guided()
+        for provider, field in [('builtin','builtin_model'), ('local','model'), ('chatgpt','codex_model')]:
+            self.values.update(provider=provider, builtin_model='a', model='b', codex_model='c')
+            self.assertTrue(setup.status()['writer']['configured'])
+            self.values[field]=''
+            self.assertFalse(setup.status()['writer']['configured'])
+
+    def test_manual_choice_never_interrupts_a_writer_transfer(self):
+        setup = self.guided()
+        setup.lanes['writer']['status']='running'
+        with self.assertRaises(StudioError) as caught:
+            setup.choose('writer', {'action':'manual'})
+        self.assertEqual(caught.exception.status,409)
+        self.assertEqual(setup.lanes['writer']['status'],'running')
+
     def test_open_never_selects_models_even_after_old_full_queue(self):
         self.guided().preference.write_text('{"phase":"running","total":126000000000}')
         setup = self.guided()

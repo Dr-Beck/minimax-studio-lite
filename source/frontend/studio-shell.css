@@ -196,3 +196,15 @@ body>.engine-notice { margin:10px auto; width:min(1050px,calc(100% - 24px)); }
 #connections-dialog .interface-language label {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0}
 #connections-dialog .interface-language select {width:auto;max-width:100%;margin:0}
 #connections-dialog .interface-language small {text-align:right}
+
+/* Sticky progress has its own stacking context. Lift the enclosing header
+   only while its menus are open, on every page and in every theme. */
+:root body > header.studio-header:has(#flowers-writer[open], #flowers-gpu[open]) {
+  z-index: 90 !important;
+}
+:root body > header.studio-header :is(.flowers-writer-panel,.flowers-gpu-panel) {
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px) !important;
+  max-height: var(--menu-space, 70dvh) !important;
+  overflow: auto;
+}

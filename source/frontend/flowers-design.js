@@ -12,6 +12,7 @@
     for(const panel of document.querySelectorAll('#flowers-writer[open] .flowers-writer-panel,#flowers-gpu[open] .flowers-gpu-panel,.flowers-lora-menu[open] .flowers-lora-panel')){
       panel.style.translate='0px 0px';
       const rect=panel.getBoundingClientRect();
+      if(panel.closest('.studio-header'))panel.style.setProperty('--menu-space',Math.max(80,innerHeight-rect.top-12)+'px');
       const left=Math.max(12,Math.min(rect.left,innerWidth-12-rect.width));
       panel.style.translate=(left-rect.left)+'px 0px';
     }
@@ -82,6 +83,14 @@
     const unavailable=document.createElement('small');unavailable.id='flowers-reasoning-unavailable';unavailable.textContent=(globalThis.studioEnglish ? "The selected service controls reasoning effort." : "Глубиной размышления управляет выбранный сервис.");panel.append(unavailable);
     const choose=document.createElement('button');choose.type='button';choose.textContent=(globalThis.studioEnglish ? "Choose another scriptwriter" : "Выбрать другого сценариста");choose.onclick=()=>{menu.open=false;window.localWriter?.open();};panel.append(choose);
     menu.append(summary,panel);writer.prepend(menu);
+    // With no selected model there are no reasoning controls to adjust.
+    // Go straight to the same model choices as first setup.
+    summary.addEventListener('click',e=>{
+      if($('local-writer-choice').classList.contains('active-writer'))return;
+      const open=window.studioChooseWriter||window.localWriter?.open;
+      if(!open)return;
+      e.preventDefault();menu.open=false;open();
+    });
     document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.open=false;if(gpuMenu&&!gpuMenu.contains(e.target))gpuMenu.open=false;});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;summary.focus();}if(e.key==='Escape'&&gpuMenu?.open)gpuMenu.open=false;});
     menu.addEventListener('toggle',()=>{if(menu.open)syncWriter();});

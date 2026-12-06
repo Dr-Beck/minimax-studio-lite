@@ -1,0 +1,146 @@
+"""Run with Python, Playwright and Chrome. Simulate video readiness and transfers.
+Exercise the actual UI and manual-choice endpoint in a disposable offline copy.
+"""
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import json
+from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect
+from urllib.parse import urlsplit
+def run(b,url,A,Q,lang,width,height,theme):
+    en=lang=='en'
+    (A/'data/private/setup-choices.json').unlink(missing_ok=True)
+    (A/'data/interface-language.json').write_text(json.dumps(dict(language=lang)))
+    p=b.new_page(viewport=dict(width=width,height=height),locale='en-US' if en else 'ru-RU',reduced_motion='reduce',service_workers='block')
+    p.set_default_timeout(6400)
+    errors=[];actions=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    s=dict(status='completed',accepted=True,connected=False,video=dict(status='completed',remaining_bytes=0),writer=dict(status='waiting',model='9b',configured=False,manual=False,options=[dict(id='9b',label='Qwen 3.5 9B',remaining_bytes=6600000000),dict(id='27b',label='Qwen 3.8 27B · UD-IQ3_S',remaining_bytes=13000000000)]),engine=dict(status='starting',message='MiniMax запускается…'))
+    welcome=[True]
+    base=p.request.get(url+'/api/status?view=1',timeout=18000).json()
+    configured=p.request.get(url+'/api/local-writer/status').json()
+    configured['settings'].update(provider='local',model='Qwen 3.8 27B')
+    def route(r):
+        req=r.request;path=urlsplit(req.url).path
+        if not req.url.startswith(url+'/'):return r.abort()
+        if path=='/api/local-writer/status' and s['writer'].get('configured'):
+            return r.fulfill(json=configured)
+        if path=='/api/setup/welcome':
+            if req.method=='POST':welcome[0]=False
+            return r.fulfill(json=dict(show=welcome[0]))
+        if path in ('/api/setup/automatic','/api/setup/prepare'):return r.fulfill(json=s)
+        if path=='/api/setup/writer' and req.method=='POST':
+            d=req.post_data_json;actions.append(d)
+            if d['action']=='manual':
+                response=r.fetch()
+                assert response.ok
+                s['writer']['manual']=response.json()['writer']['manual']
+                assert s['writer']['manual']
+            else:s['writer'].update(status='running',model=d['model'],manual=False,total_bytes=13000000000,bytes=1800000000)
+            return r.fulfill(json=s)
+        if path=='/api/status':
+            return r.fulfill(json={**base,'renderer':s['engine']})
+        if req.method not in ['GET','HEAD'] and (path.startswith('/api/setup/') or path.startswith('/api/engine/') or 'download' in path):
+            return r.fulfill(status=409,json={'error':'unexpected'})
+        return r.continue_()
+    p.route('**/*',route)
+    def el(n):return p.locator('#'+n)
+    def shot(n):
+        if Q:p.screenshot(path=str(Q/(n+'-'+lang+'-'+str(width)+'.png')),animations='disabled')
+    def load():
+        p.goto(url+'/',wait_until='domcontentloaded')
+        p.wait_for_selector('#flowers-writer summary')
+        if theme:p.evaluate("t=>document.documentElement.dataset.theme=t",theme)
+        p.wait_for_timeout(850)
+    def hit(loc):
+        return loc.evaluate("""n=>{let r=n.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return [n.contains(e),e?.id,e?.className,r.x,r.y,r.width,r.height]}""")
+    load()
+    summary=p.locator('#flowers-writer summary')
+    choose=p.locator('.flowers-writer-panel button').last
+    expect(el('connections-dialog')).to_be_visible()
+    expect(p.locator('#guide-writer-models button')).to_have_count(2)
+    expect(el('guide-writer-models')).to_be_visible()
+    shot('resume')
+    el('guide-open').click()
+    assert not actions
+    welcome[0]=True;load()
+    expect(el('connections-dialog')).to_be_visible()
+    el('guide-writer-manual').click()
+    expect(el('connections-dialog')).not_to_be_visible()
+    assert actions==[dict(action='manual')]
+    assert json.loads((A/'data/private/setup-choices.json').read_bytes())['writer_manual'] is True
+    welcome[0]=True;load()
+    expect(el('connections-dialog')).not_to_be_visible()
+    summary.click()
+    expect(p.locator('#guide-writer-models button')).to_have_count(2)
+    expect(el('guide-writer-models')).to_be_visible()
+    assert not el('guide-writer-action').is_visible()
+    shot('choice')
+    p.locator('#guide-writer-models button[data-model="27b"]').click()
+    expect(el('guide-writer-action')).to_have_text('Pause' if en else 'Пауза')
+    assert actions[-1]==dict(action='start',model='27b'),actions
+    el('guide-open').click()
+    s['writer'].update(status='completed',configured=True)
+    welcome[0]=True;load()
+    expect(el('connections-dialog')).not_to_be_visible()
+    expect(summary).to_contain_text('Qwen 3.8 27B')
+    summary.click();p.wait_for_timeout(180);shot('panel')
+    print(lang,width,theme,hit(choose),flush=True)
+    assert hit(choose)[0]
+    choose.click();expect(el('local-writer-dialog')).to_be_visible()
+    el('lw-close').click()
+    gpu=p.locator('#flowers-gpu summary')
+    if gpu.is_visible():
+        gpu.click();p.wait_for_timeout(150)
+        panel=p.locator('.flowers-gpu-panel')
+        if panel.is_visible():assert hit(panel)[0],hit(panel)
+    assert not errors,errors
+    p.unroute_all(behavior='wait')
+    p.close()
+
+def main():
+    source=Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory() as directory:
+        root=Path(directory)
+        app=root/'app'
+        app.mkdir()
+        for name in ('app.py','VERSION','DISTRIBUTION_VERSION','MODEL_DOWNLOADS.json'):
+            shutil.copyfile(source/name,app/name)
+        for name in ('studio','frontend'):
+            shutil.copytree(source/name,app/name,ignore=shutil.ignore_patterns('__pycache__'))
+        (app/'data/private').mkdir(parents=True)
+        (app/'data/settings.json').write_text('{"auto_discover":false}')
+        (app/'BUILD.json').write_text(json.dumps(dict(version=(app/'VERSION').read_text().strip(),edition='lite')))
+        # Fixture for the post-consent page. No downloads or model execution.
+        (app/'data/private/h3-terms-v1.accepted').write_text('h3-2026-08-02-v1')
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            port=sock.getsockname()[1]
+        url='http://127.0.0.1:'+str(port)
+        env=dict(os.environ,MINIMAX_QA_WORK=str(root),CUDA_VISIBLE_DEVICES='-1',PYTHONUTF8='1',TEMP=directory,TMP=directory)
+        with subprocess.Popen([sys.executable,'-B','app.py','--port',str(port)],cwd=app,env=env,
+                                                                                                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as server:
+            try:
+                for _ in range(80):
+                    if server.poll() is not None:raise RuntimeError('Studio stopped')
+                    try:
+                        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url+'/api/status',timeout=5):break
+                    except OSError:time.sleep(.15)
+                else:raise RuntimeError('Studio did not start')
+                with sync_playwright() as pw:
+                    browser=pw.chromium.launch(channel='chrome',headless=True,args=['--no-proxy-server'])
+                    try:
+                        for args in [('ru',1280,720,None),('ru',1024,600,None),('en',1366,768,None),('en',960,540,'dark')]:
+                            run(browser,url,app,None,*args)
+                    finally:browser.close()
+            finally:
+                if server.poll() is None:server.terminate()
+
+if __name__=='__main__':main()

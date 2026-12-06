@@ -50,6 +50,7 @@
       <h4 id="guide-writer-title"></h4>
       <p id="guide-writer-note"></p>
       ${meter('guide-writer',t('Сценарист','Writer'))}
+      <div class="guide-row" id="guide-writer-models" hidden></div>
       <label id="guide-writer-choice" hidden>${t('Модель сценариста','Writer model')}
         <select id="guide-writer-model"></select>
       </label>
@@ -57,6 +58,7 @@
         <button type="button" id="guide-writer-action"></button>
         <button type="button" id="guide-writer-change" hidden></button>
         <button type="button" id="guide-writer">${t('Подключить своего сценариста','Connect my own writer')}</button>
+        <button type="button" id="guide-writer-manual" hidden></button>
       </div>
     </div>
     <div class="guide-footer">
@@ -132,10 +134,13 @@
   const finished=s=>filesReady(s)&&s.connected!==false&&!engineFailed(s)&&!stopped(s)&&!connecting(s);
   // The first snapshot can contain empty queues while local files are being
   // discovered. Only offer setup once there is actual work or a choice to make.
+  const undecided=w=>!!w?.options?.length&&waiting(w)&&!w.configured&&!w.manual&&!w.external_active;
   function needsSetup(s) {
-    if(!s||finished(s)||filesReady(s))return false;
+    if(!s)return false;
+    if(s.accepted===false)return true;
+    if(filesReady(s))return undecided(s.writer)||paused(s.writer)||failed(s.writer);
     const v=s.video;
-    return s.accepted===false||failed(s)||paused(s)||failed(v)||paused(v)||
+    return failed(s)||paused(s)||failed(v)||paused(v)||
       (running(s)&&s.total_bytes>0)||(running(v)&&v.total_bytes>0)||
       (waiting(v)&&Number.isFinite(v?.remaining_bytes));
   }
@@ -223,6 +228,8 @@
       problem&&installed?t('Модели установлены','Models installed'):
       stopped(s)&&installed?t('Видеодвижок остановлен','Video engine stopped'):
       done&&s.engine?.status==='idle'?t('Модели подключены','Models connected'):
+      done&&undecided(w)?t('Модели видео готовы','Video models are ready'):
+      done&&(running(w)||paused(w)||failed(w)||w.external_active)?t('Видео готово к работе','Video setup is complete'):
       done?t('Всё готово','All set'):
       connecting(s)&&installed?t('Подключаем видеодвижок…','Connecting the video engine…'):
       ready(s)?t('Studio установлена','Studio is installed'):
@@ -259,8 +266,14 @@
     $('guide-writer-change').hidden=!ready(w)||!!w.external_active||!(w.options?.length>1);
     $('guide-writer-change').disabled=pending.has('guide-writer');
     note('guide-writer-change',changingWriter?t('Отмена','Cancel'):t('Сменить модель','Change model'));
-    $('guide-writing').hidden=!last||terms||(choose&&waiting(w)&&!w.external_active);
-    note('guide-writer-title',ready(w)?t('Сценарист установлен','Writer installed'):
+    $('guide-writing').hidden=!last||terms;
+    const manual=$('guide-writer-manual');
+    manual.hidden=!undecided(w);
+    manual.disabled=pending.has('guide-writer');
+    manual.textContent=t('Писать самостоятельно','Write my own prompts');
+    note('guide-open',undecided(w)?t('Выбрать позже','Choose later'):t('Перейти в Studio','Open Studio'));
+    note('guide-writer-title',undecided(w)?t('Выберите сценариста','Choose a writer'):w.configured&&waiting(w)?t('Сценарист подключён','Writer connected'):
+      w.manual&&waiting(w)?t('Вы пишете самостоятельно','Writing your own prompts'):ready(w)?t('Сценарист установлен','Writer installed'):
       waiting(w)||switching||w.external_active?t('Сценарист','Writer'):t('Сценарист · ','Writer · ')+selected.label);
     note('guide-writer-note',w.external_active?t('Загрузка уже идёт в настройках сценариста.','A download is in progress in writer settings.'):
       switching&&ready(w)?t('Текущая модель останется на диске.','Your current model will stay on disk.'):
@@ -269,13 +282,41 @@
       waiting(w)?t('Сценарист поможет описать сцену по идее или картинке. Можно писать промпты самостоятельно.','A writer can describe a scene from an idea or image. You can also write your own prompts.'):
       paused(w)?t('Загрузка на паузе.','Download paused.'):transferNote(w));
     drawMeter('guide-writer',switching?{status:'waiting'}:w);
-    const writerBytes=selected.remaining_bytes;
-    const writerLabel=writerBytes===0?t('Подключить ','Connect ')+selected.label:
-      t('Скачать ','Download ')+selected.label+(Number.isFinite(writerBytes)?' · '+size(writerBytes):'');
+    const modelLabel=o=>o.remaining_bytes===0?t('Подключить ','Connect ')+o.label:
+      t('Скачать ','Download ')+o.label+(Number.isFinite(o.remaining_bytes)?' · '+size(o.remaining_bytes):'');
+    const writerLabel=modelLabel(selected);
+    // Keep the same buttons (and keyboard focus) across progress refreshes.
+    const models=$('guide-writer-models');
+    models.hidden=!(waiting(w)&&!w.external_active&&!w.configured&&w.options?.length);
+    if(!models.hidden){
+      const key=JSON.stringify(w.options.map(o=>o.id));
+      if(models.dataset.key!==key){
+        models.replaceChildren(...w.options.map(o=>{
+          const button=document.createElement('button');
+          button.type='button';button.dataset.model=o.id;
+          button.onclick=()=>act('guide-writer',()=>request(writerAPI,{action:'start',model:o.id}));
+          return button;
+        }));
+        models.dataset.key=key;
+      }
+      w.options.forEach((o,i)=>{
+        const b=models.children[i],label=modelLabel(o);
+        if(b.textContent!==label)b.textContent=label;
+        b.disabled=pending.has('guide-writer');
+        b.classList.toggle('primary',o.id===w.model);
+      });
+      $('guide-writer-choice').hidden=true;
+    }
     control('guide-writer',w,waiting(w)||switching?writerLabel:actionLabel(w),(ready(w)&&!switching)||!!w.external_active);
+    if(!models.hidden||(w.configured&&waiting(w)&&!w.external_active)){
+      $('guide-writer-action').hidden=true;
+      $('guide-writer-choice').hidden=true;
+      if(w.configured)note('guide-writer-note','');
+    }
     $('guide-writer').hidden=running(w);
     $('guide-writer-settings').hidden=!$('guide-writing').hidden&&!$('guide-writer').hidden;
-    note('guide-writer',ready(w)?t('Настройки сценариста','Writer settings'):t('Подключить своего сценариста','Connect my own writer'));
+    note('guide-writer',ready(w)||w.configured?t('Настройки сценариста','Writer settings'):t('Подключить своего сценариста','Connect my own writer'));
+    $('guide-open').classList.toggle('primary',!undecided(w));
     $('guide-open').hidden=!canEnter;
     $('guide-hide').hidden=canEnter;
     banner.hidden=installed?(ready(w)||waiting(w)):!needsSetup(last)&&!opened;
@@ -349,6 +390,11 @@
     if(changingWriter&&ready(w)&&w.model!==body.model)body.switch_model=true;
     return request(writerAPI,body);
   });
+  $('guide-writer-manual').onclick=()=>act('guide-writer',async()=>{
+    const result=await request(writerAPI,{action:'manual'});
+    if(filesReady(result)&&!engineFailed(result))dialog.close();
+    return result;
+  });
   $('guide-hide').onclick=()=>dialog.close();
   $('guide-open').onclick=()=>{dialog.close();if(!$('idea-form'))location.href='/';};
   $('guide-writer').onclick=$('guide-writer-settings').onclick=()=>window.localWriter?.open();
@@ -393,6 +439,20 @@
     poll();
     request('/api/setup/welcome',{}).catch(()=>{});
   };
+  window.studioChooseWriter=()=>{
+    if(last?.accepted===false||last?.writer?.configured||!last?.writer?.options?.length){
+      window.localWriter?.open();return;
+    }
+    if(!dialog.open)button.click();
+    requestAnimationFrame(()=>{
+      if(!dialog.open)return;
+      const group=$('guide-writing');
+      group.scrollIntoView({block:'nearest'});
+      const target=Array.from(group.querySelectorAll('select:not(:disabled),button:not(:disabled)')).find(node=>node.getClientRects().length);
+      target?.focus({preventScroll:true});
+    });
+  };
+  document.addEventListener('close',e=>{if(e.target.id==='local-writer-dialog')poll();},true);
   window.addEventListener('studio:models-changed',e=>{if(e.detail?.origin!=='guided')poll();});
   window.addEventListener('studio:check-transfers',()=>poll());
   window.addEventListener('studio:engine-attempt',event=>{
