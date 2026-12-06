@@ -29,6 +29,8 @@ def run(b,url,A,Q,lang,width,height,theme):
                     checks=[],profiles=dict(standard=profile,keyframes=profile))
     installations=[installation('Other',False),installation('Studio',True)]
     welcome=[True]
+    existing=[dict(id='local-test',name='Local Qwen',path='D:/Models/Qwen.gguf',vision=True)]
+    connected=[]
     base=p.request.get(url+'/api/status?view=1',timeout=18000).json()
     configured=p.request.get(url+'/api/local-writer/status').json()
     configured['settings'].update(provider='local',model='Qwen 3.8 27B')
@@ -36,7 +38,19 @@ def run(b,url,A,Q,lang,width,height,theme):
         req=r.request;path=urlsplit(req.url).path
         if not req.url.startswith(url+'/'):return r.abort()
         if path=='/api/local-writer/status' and s['writer'].get('configured'):
-            return r.fulfill(json=configured)
+            data=r.fetch().json()
+            data['settings'].update(provider='local',model='Qwen 3.8 27B')
+            return r.fulfill(json=data)
+        if path=='/api/setup/servers':return r.fulfill(json=dict(servers=[]))
+        if path=='/api/local-writer/models':
+            response=r.fetch()
+            data=response.json()
+            data.update(models=existing,gpus=[dict(uuid='GPU-test',name='Test RTX',memory_total_mb=12288,memory_used_mb=1024)])
+            return r.fulfill(json=data)
+        if path=='/api/local-writer/select':
+            connected.append(req.post_data_json)
+            s['writer']['configured']=True
+            return r.fulfill(json=dict(status='offline'))
         if path=='/api/setup/discover':
             return r.fulfill(json=dict(installations=installations,servers=[]))
         if path=='/api/setup/welcome':
@@ -72,6 +86,15 @@ def run(b,url,A,Q,lang,width,height,theme):
     summary=p.locator('#flowers-writer summary')
     choose=p.locator('.flowers-writer-panel button').last
     expect(el('connections-dialog')).to_be_visible()
+    expect(el('guide-use-existing')).to_be_visible()
+    expect(el('guide-writer-models')).not_to_be_visible()
+    shot('existing')
+    el('guide-use-existing').click()
+    expect(el('guide-existing')).not_to_be_visible()
+    assert connected==[dict(model='local-test')] and not actions
+    s['writer']['configured']=False
+    existing.clear()
+    welcome[0]=True;load()
     expect(p.locator('#guide-writer-models button')).to_have_count(2)
     expect(el('guide-writer-models')).to_be_visible()
     expect(el('guide-confirmed')).to_contain_text('files found' if en else 'на месте')
@@ -139,7 +162,49 @@ def run(b,url,A,Q,lang,width,height,theme):
     print(lang,width,theme,hit(choose),flush=True)
     assert hit(choose)[0]
     choose.click();expect(el('local-writer-dialog')).to_be_visible()
+    el('lw-tab-builtin').click()
+    for name in ['lw-device','lw-context','lw-kv']:expect(el(name)).to_be_visible()
+    expect(el('lw-kv')).to_have_value('auto')
+    expect(el('lw-kv').locator('option:checked')).to_contain_text('Q4')
+    shot('device')
+    with p.expect_response('**/api/local-writer/options') as saved:el('lw-kv').select_option('q8_0')
+    assert saved.value.ok
+    cfg=p.request.get(url+'/api/local-writer/status').json()['settings']
+    assert cfg['builtin_kv_auto'] is False and cfg['builtin_kv_cache']=='q8_0'
+    with p.expect_response('**/api/local-writer/options') as saved:el('lw-kv').select_option('auto')
+    assert saved.value.ok
+    assert p.request.get(url+'/api/local-writer/status').json()['settings']['builtin_kv_auto'] is True
     el('lw-close').click()
+    # Real progress preference endpoint, simulated job. Keep Stop accessible.
+    job=dict(id='qa',status='running',workspace='video',project_title='Glass Ball Impact',owned=True,
+             message='Generating video' if en else 'Генерация видео',step=2,steps=6,progress=.33,
+             created_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(time.time()-59)),generation=dict(model='H3',steps=6))
+    def show():
+        p.evaluate("job=>window.studioProgress.update({jobs:[job],recent_jobs:[]})",job)
+    p.request.post(url+'/api/ui/progress',data=dict(compact=True))
+    load();show()
+    expect(el('progress-brief')).to_be_visible()
+    expect(el('studio-progress-cancel')).to_be_visible()
+    expect(el('progress-brief')).to_contain_text('33%')
+    assert el('studio-progress').bounding_box()['height']<56,el('studio-progress').bounding_box()
+    shot('slim')
+    with p.expect_response('**/api/ui/progress') as response:el('progress-fold').click()
+    assert response.value.ok
+    expect(el('studio-progress-title')).to_be_visible()
+    shot('expanded')
+    load();show()
+    expect(el('progress-brief')).not_to_be_visible()
+    el('progress-fold').click()
+    expect(el('progress-brief')).to_be_visible()
+    job.update(writer_waiting=True,writer_started_at=job['created_at'],writer_progress=dict(
+        phase='generating',devices=['NVIDIA GeForce RTX 5070 Ti Laptop GPU'],context=110592,kv_cache='q4_0',tokens_per_second=37))
+    show()
+    expect(el('progress-brief')).to_contain_text('Q4_0')
+    shot('writing')
+    job.update(status='failed',message='Test error')
+    show()
+    expect(el('progress-brief')).not_to_be_visible()
+    expect(el('studio-progress-message')).to_contain_text('Test error')
     gpu=p.locator('#flowers-gpu summary')
     if gpu.is_visible():
         gpu.click();p.wait_for_timeout(150)
@@ -168,7 +233,7 @@ def main():
             sock.bind(('127.0.0.1',0))
             port=sock.getsockname()[1]
         url='http://127.0.0.1:'+str(port)
-        env=dict(os.environ,MINIMAX_QA_WORK=str(root),CUDA_VISIBLE_DEVICES='-1',PYTHONUTF8='1',TEMP=directory,TMP=directory)
+        env=dict(os.environ,USERPROFILE=directory,HOME=directory,MINIMAX_QA_WORK=str(root),CUDA_VISIBLE_DEVICES='-1',PYTHONUTF8='1',TEMP=directory,TMP=directory)
         with subprocess.Popen([sys.executable,'-B','app.py','--port',str(port)],cwd=app,env=env,
                                                                                                 creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as server:
             try:

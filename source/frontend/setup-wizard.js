@@ -51,6 +51,11 @@
       <h4 id="guide-writer-title"></h4>
       <p id="guide-writer-note"></p>
       ${meter('guide-writer',t('Сценарист','Writer'))}
+      <section id="guide-existing" hidden>
+        <p id="guide-existing-status" role="status"></p>
+        <div id="guide-existing-list" class="guide-row"></div>
+        <button id="guide-more-writers" type="button" hidden></button>
+      </section>
       <div class="guide-row" id="guide-writer-models" hidden></div>
       <label id="guide-writer-choice" hidden>${t('Модель сценариста','Writer model')}
         <select id="guide-writer-model"></select>
@@ -213,6 +218,72 @@
     b.disabled=pending.has(id)||s.status==='cancelling'||!last;
     note(b.id,pending.has(id)?t('Подождите…','Please wait…'):label);
   }
+  let searchId=0,searching=false,searched=false,showDownloads=false,found=[],searchFailed=false;
+  function searchWriters(){
+    const id=++searchId;
+    searching=true;searched=true;searchFailed=false;found=[];showDownloads=false;
+    const collect=async(url,map)=>{
+      const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),12000);
+      try{
+        const r=await fetch(url,{cache:'no-store',signal:abort.signal});
+        if(!r.ok)throw Error();
+        const items=map(await r.json());
+        if(id===searchId)found.push(...items);
+      }catch{if(id===searchId)searchFailed=true;}
+      finally{clearTimeout(timeout);}
+    };
+    Promise.all([
+      collect('/api/local-writer/models',data=>(data.models||[]).map(m=>({
+        name:m.name,detail:m.path,source:'GGUF',vision:m.vision,url:'/api/local-writer/select',body:{model:m.id}
+      }))),
+      collect('/api/setup/servers',data=>(data.servers||[]).flatMap(server=>(server.models||[]).map(m=>({
+        name:m.name||m.id,detail:server.base_url,source:server.name||server.base_url,vision:m.vision,
+        url:'/api/setup/connect',body:{base_url:server.base_url,model:m.id}
+      }))))
+    ]).then(()=>{if(id===searchId){searching=false;render();}});
+  }
+  function existingWriters(offer){
+    $('guide-existing').hidden=!offer;
+    if(!offer)return false;
+    if(!searched)searchWriters();
+    const list=$('guide-existing-list'),more=$('guide-more-writers');
+    const key=JSON.stringify(found);
+    if(list.dataset.key!==key){
+      list.dataset.key=key;
+      list.replaceChildren();
+      if(found.length){
+        const select=document.createElement('select');
+        select.id='guide-existing-choice';
+        select.setAttribute('aria-label',t('Найденные сценаристы','Existing writers'));
+        for(const [i,m] of found.entries()){
+          const o=new Option(m.name+' · '+m.source+(m.vision===true?t(' · с картинками',' · images'):m.vision===false?t(' · текст',' · text'):''),String(i));
+          o.title=m.detail;select.add(o);
+        }
+        const connect=document.createElement('button');
+        connect.type='button';connect.id='guide-use-existing';connect.className='primary';
+        connect.textContent=t('Использовать','Use this writer');
+        connect.onclick=()=>act('guide-writer',async()=>{
+          const m=found[Number(select.value)];
+          await request(m.url,m.body);
+          document.dispatchEvent(new Event('studio:writer-changed'));
+          window.studioShell?.refreshSettings();
+          return request(api);
+        });
+        list.append(select,connect);
+      }
+    }
+    for(const el of list.children)el.disabled=pending.has('guide-writer');
+    note('guide-existing-status',searching?t('Ищем установленные модели и запущенные серверы…','Looking for installed models and running servers…'):
+      found.length?t('Уже доступны · ','Already available · ')+found.length:
+      searchFailed?t('Поиск завершён не полностью. Другие папки можно открыть в настройках сценариста.','Search was incomplete. Check other folders in writer settings.'):
+      t('Готовых сценаристов в известных папках и на серверах нет.','No writers found in known folders or on local servers.'));
+    more.hidden=!found.length&&!searching;
+    more.textContent=showDownloads?t('Скрыть загрузки','Hide downloads'):t('Скачать другую модель','Download another model');
+    more.setAttribute('aria-expanded',String(showDownloads));
+    return (searching||found.length>0)&&!showDownloads;
+  }
+  $('guide-more-writers').onclick=()=>{showDownloads=!showDownloads;render();};
+  document.addEventListener('studio:writer-changed',()=>{searched=false;poll();});
   function render() {
     const s=last||{status:'idle'},v=s.video||{status:'waiting'},w=s.writer||{status:'waiting'};
     const terms=s.accepted===false,done=finished(s),choose=waiting(v)&&!v.external_active;
@@ -303,7 +374,9 @@
     const writerLabel=modelLabel(selected);
     // Keep the same buttons (and keyboard focus) across progress refreshes.
     const models=$('guide-writer-models');
-    models.hidden=!(waiting(w)&&!w.external_active&&!w.configured&&w.options?.length);
+    const offer=!!(waiting(w)&&!w.external_active&&!w.configured&&w.options?.length);
+    const preferExisting=existingWriters(offer);
+    models.hidden=!offer||preferExisting;
     if(!models.hidden){
       const key=JSON.stringify(w.options.map(o=>o.id));
       if(models.dataset.key!==key){
@@ -324,7 +397,7 @@
       $('guide-writer-choice').hidden=true;
     }
     control('guide-writer',w,waiting(w)||switching?writerLabel:actionLabel(w),(ready(w)&&!switching)||!!w.external_active);
-    if(!models.hidden||(w.configured&&waiting(w)&&!w.external_active)){
+    if(preferExisting||!models.hidden||(w.configured&&waiting(w)&&!w.external_active)){
       $('guide-writer-action').hidden=true;
       $('guide-writer-choice').hidden=true;
       if(w.configured)note('guide-writer-note','');
@@ -450,7 +523,7 @@
   button.textContent=t('Настройка Studio','Studio setup');
   button.onclick=()=>{
     if(dialog.open)return;
-    opened=true;
+    searched=false;opened=true;
     const parent=$('studio-settings-dialog');if(parent?.open)parent.close();
     openConnections.call(button);
     poll();

@@ -7,6 +7,10 @@ function writerDetails(progress){
   if(!progress)return '';
   const phases={loading:(globalThis.studioEnglish?"Loading writer model":'Загрузка модели сценариста'),processing:(globalThis.studioEnglish?"Processing request and references":'Обработка запроса и референсов'),generating:(globalThis.studioEnglish?"Generating response, including reasoning":'Генерация ответа, включая размышления'),completed:(globalThis.studioEnglish?"Writer response ready":'Ответ сценариста готов'),error:(globalThis.studioEnglish?"Writer request failed":'Запрос сценариста завершился с ошибкой')};
   const parts=[phases[progress.phase]||(globalThis.studioEnglish?"Writer is working":'Сценарист работает')];
+  if(progress.devices?.length)parts.push(progress.devices.join(' + '));
+  else if(progress.cpu)parts.push('CPU');
+  if(progress.kv_cache)parts.push('KV '+progress.kv_cache.toUpperCase());
+  if(progress.context)parts.push((globalThis.studioEnglish?'Context ':'Контекст ')+progress.context.toLocaleString(globalThis.studioEnglish?'en-US':'ru-RU'));
   if(Number.isFinite(progress.generated_tokens))parts.push(progress.generated_tokens.toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU')+(globalThis.studioEnglish?" tokens":' токенов'));
   if(Number.isFinite(progress.tokens_per_second))parts.push(progress.tokens_per_second.toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU',{maximumFractionDigits:1})+(globalThis.studioEnglish?" tok/s":' ток/с'));
   else if(progress.phase==='generating')parts.push((globalThis.studioEnglish?"Speed unavailable":'Скорость пока недоступна'));
@@ -70,6 +74,33 @@ window.studioWriterProgress=writerDetails;
 const host=document.createElement('section');host.id='studio-progress';host.classList.add('is-idle');host.setAttribute('aria-label',(globalThis.studioEnglish?"Progress":'Ход выполнения'));
 host.innerHTML=`<div class="studio-progress-copy"><strong id="studio-progress-title">${globalThis.studioEnglish?"Connecting to Studio…":"Подключение к Studio…"}</strong><p id="studio-progress-message" role="status"></p><p id="studio-progress-detail"></p><progress id="studio-progress-bar" max="1" aria-label="${globalThis.studioEnglish?"Current stage progress":"Прогресс текущего этапа"}" hidden></progress><details id="studio-progress-technical" hidden><summary>${globalThis.studioEnglish?"Technical details":"Технические подробности"}</summary><span></span></details></div><div class="studio-progress-actions"><label id="studio-progress-choice" hidden>${globalThis.studioEnglish?"Show job progress":"Показывать ход задания"}<select id="studio-progress-jobs" aria-label="${globalThis.studioEnglish?"Show job progress":"Показывать ход задания"}"></select><small>${globalThis.studioEnglish?"The Stop button applies to the selected job.":"Кнопка «Остановить» относится к выбранному заданию."}</small></label><button id="studio-progress-cancel" hidden>${globalThis.studioEnglish?"Stop":"Остановить"}</button><button id="studio-progress-recover" hidden>${globalThis.studioEnglish?"Finish assembly":"Завершить сборку"}</button></div>`;
 document.querySelector('.studio-nav').after(host);document.body.classList.add('studio-shared-progress');
+const fold=document.createElement('button'),brief=document.createElement('div');
+fold.type='button';fold.id='progress-fold';fold.hidden=true;
+brief.id='progress-brief';brief.hidden=true;
+const phase=document.createElement('span'),stats=document.createElement('span');
+brief.append(phase,stats);
+host.querySelector('.studio-progress-copy').prepend(brief);
+host.querySelector('.studio-progress-actions').prepend(fold);
+let compact=true,touched=false,storeView=Promise.resolve();
+function compactView(allowed){
+  fold.hidden=!allowed;
+  const small=allowed&&compact;
+  host.classList.toggle('progress-slim',small);
+  brief.hidden=!small;
+  fold.setAttribute('aria-expanded',String(!small));
+  fold.title=small?(globalThis.studioEnglish?'Show details':'Развернуть подробности'):(globalThis.studioEnglish?'Collapse to one line':'Свернуть в строку');
+  fold.setAttribute('aria-label',fold.title);
+  if(!fold.firstChild)fold.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  fold.firstChild.style.transform=small?'':'rotate(180deg)';
+}
+fold.onclick=()=>{
+  compact=!compact;touched=true;draw();
+  const body=JSON.stringify({compact});
+  storeView=storeView.then(()=>fetch('/api/ui/progress',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true})).catch(()=>{});
+};
+fetch('/api/ui/progress',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+  if(!touched&&typeof v.compact==='boolean'){compact=v.compact;draw();}
+}).catch(()=>{});
 const recoveryWarning=document.createElement('p');recoveryWarning.id='studio-recovery-warning';recoveryWarning.setAttribute('role','alert');recoveryWarning.hidden=true;host.after(recoveryWarning);
 const generationInfo=document.createElement('p');generationInfo.id='studio-progress-generation';generationInfo.hidden=true;host.querySelector('#studio-progress-detail').before(generationInfo);
 const badges=document.createElement('div');badges.id='studio-progress-features';badges.setAttribute('aria-label',(globalThis.studioEnglish?"Job features":'Функции этого задания'));badges.hidden=true;generationInfo.before(badges);
@@ -205,6 +236,27 @@ function draw(){
   saveButton.hidden=!!override||!view?.retryOutput||jobs.length>0;
   rawButton.hidden=!!override||!view?.recover||!current?.has_engine_prompt||jobs.length>0;
   forceButton.hidden=!!pending||!view?.forceStop;
+  compactView(!!view?.active&&!override&&!view.forceStop&&!current.warnings?.length);
+  if(!brief.hidden){
+    const job=child&&active(child)?child:current,writer=job.writer_progress;
+    phase.textContent=job.writer_waiting?(globalThis.studioEnglish?'Writer':'Сценарист'):
+      wrProgressSystem(job.message||job.stage||view.message);
+    const bits=[];
+    if(job.writer_waiting&&writer){
+      if(writer.devices?.length)bits.push(writer.devices.join(' + ').replace(/^NVIDIA (GeForce )?/,''));
+      else if(writer.cpu)bits.push('CPU');
+      if(writer.kv_cache)bits.push(writer.kv_cache.toUpperCase());
+      if(writer.context)bits.push((globalThis.studioEnglish?'ctx ':'контекст ')+writer.context.toLocaleString(globalThis.studioEnglish?'en-US':'ru-RU'));
+      if(Number.isFinite(writer.tokens_per_second))bits.push(writer.tokens_per_second.toFixed(1)+(globalThis.studioEnglish?' tok/s':' ток/с'));
+    }
+    if(!job.writer_waiting&&Number.isFinite(job.step)&&job.steps>0)bits.push(job.step+'/'+job.steps);
+    if(bar.hasAttribute('value'))bits.push(Math.floor(bar.value*100)+'%');
+    const sec=Math.max(0,Math.floor((Date.now()-Date.parse(current.created_at))/1000));
+    if(Number.isFinite(sec)&&sec>=0)bits.push(Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
+    stats.textContent=bits.join(' · ');
+    brief.title=[view.title,phase.textContent,view.details].filter(Boolean).join(' · ');
+    fold.title=fold.getAttribute('aria-label')+' · '+view.title;
+  }
 }
 async function action(suffix){
   if(!current)return;const id=current.id,button=$('studio-progress-'+(suffix==='cancel'?'cancel':suffix==='save-output'?'save':suffix==='force-stop'?'force':'recover'));button.disabled=true;

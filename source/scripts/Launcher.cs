@@ -191,6 +191,9 @@ internal static class Launcher
             }
             if (browserPids == null || !HasStudioWindow(browserPids))
                 throw new Exception("Окно Studio не открылось. Фоновый сервер этой попытки будет закрыт.");
+            var placement = new WindowMemory(root);
+            var mainWindows = StudioWindows(browserPids);
+            if (mainWindows.Count == 1) placement.Attach(mainWindows[0]);
             int updateHealth = Array.IndexOf(args, "--auto-update-health");
             if (updateHealth >= 0 && updateHealth + 1 < args.Length)
             {
@@ -216,6 +219,7 @@ internal static class Launcher
             int ticks = 0;
             while (!backend.HasExited && HasStudioWindow(browserPids) && (attachedAgent || !File.Exists(cleanupSignal)))
             {
+                placement.Sample();
                 if (spawned && ticks++ % 5 == 0 && File.Exists(restartFile))
                 {
                     try
@@ -240,6 +244,7 @@ internal static class Launcher
                 }
                 Thread.Sleep(50);
             }
+            placement.Flush();
             if (!attachedAgent && File.Exists(cleanupSignal))
             {
                 using (var progress = new CleanupProgress())
@@ -695,6 +700,111 @@ internal static class Launcher
             }
         }
         return pids;
+    }
+
+    // Chrome keys app windows by URL, but Studio can use a different port
+    // on every launch. Keep the placement with this installation instead.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Placement
+    {
+        public int length, flags, show, minX, minY, maxX, maxY, left, top, right, bottom;
+    }
+    [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr hwnd, ref Placement placement);
+    [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr hwnd, ref Placement placement);
+    internal sealed class WindowMemory
+    {
+        private readonly string path;
+        private IntPtr handle;
+        private string pending, written;
+        private DateTime changed;
+        internal WindowMemory(string root)
+        {
+            path = Path.Combine(root, "data", "private", "window-placement.json");
+        }
+        private static System.Drawing.Rectangle Work(Screen s)
+        {
+            // WINDOWPLACEMENT stores workspace coordinates (taskbar excluded).
+            return new System.Drawing.Rectangle(s.Bounds.Location, s.WorkingArea.Size);
+        }
+        internal static System.Drawing.Rectangle Fit(System.Drawing.Rectangle rect, System.Drawing.Rectangle work)
+        {
+            int w = Math.Min(work.Width, Math.Max(640,rect.Width));
+            int h = Math.Min(work.Height, Math.Max(420,rect.Height));
+            return new System.Drawing.Rectangle(Math.Max(work.Left,Math.Min(rect.Left,work.Right-w)),
+                Math.Max(work.Top,Math.Min(rect.Top,work.Bottom-h)),w,h);
+        }
+        internal void Attach(IntPtr window)
+        {
+            try
+            {
+                handle=window;
+                Placement p=new Placement();p.length=Marshal.SizeOf(typeof(Placement));
+                if(!GetWindowPlacement(window,ref p))return;
+                var screen=Screen.FromHandle(window);
+                var area=Work(screen);
+                var rect=new System.Drawing.Rectangle(area.Left+area.Width/20,area.Top+area.Height/20,
+                    area.Width*9/10,area.Height*9/10);
+                bool maximized=true;
+                try
+                {
+                    var json=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+                    var saved=new System.Drawing.Rectangle(Convert.ToInt32(json["x"]),Convert.ToInt32(json["y"]),
+                        Convert.ToInt32(json["width"]),Convert.ToInt32(json["height"]));
+                    if(saved.Width>=320 && saved.Height>=200)
+                    {
+                        rect=saved;maximized=Convert.ToBoolean(json["maximized"]);
+                        int best=0;
+                        foreach(var candidate in Screen.AllScreens)
+                        {
+                            var overlap=System.Drawing.Rectangle.Intersect(saved,Work(candidate));
+                            if(overlap.Width*overlap.Height>best)
+                            {best=overlap.Width*overlap.Height;area=Work(candidate);}
+                        }
+                        if(best==0)rect.Location=area.Location;
+                    }
+                }
+                catch(Exception ex){Trace.WriteLine(ex.Message);}
+                rect=Fit(rect,area);
+                p.left=rect.Left;p.top=rect.Top;p.right=rect.Right;p.bottom=rect.Bottom;
+                p.flags=0;p.show=maximized?3:1;
+                SetWindowPlacement(window,ref p);
+                Sample();
+            }
+            catch(Exception ex){Trace.WriteLine(ex.Message);}
+        }
+        private Placement prior;
+        internal void Sample()
+        {
+            try
+            {
+                Placement p=new Placement();p.length=Marshal.SizeOf(typeof(Placement));
+                if(!GetWindowPlacement(handle,ref p) || (p.show!=1 && p.show!=3) ||
+                    p.right-p.left<320 || p.bottom-p.top<200)return;
+                if(p.show!=prior.show || p.left!=prior.left || p.top!=prior.top ||
+                   p.right!=prior.right || p.bottom!=prior.bottom)
+                {
+                    prior=p;
+                    pending=new JavaScriptSerializer().Serialize(new {x=p.left,y=p.top,
+                        width=p.right-p.left,height=p.bottom-p.top,maximized=p.show==3});
+                    changed=DateTime.UtcNow;
+                }
+                if((DateTime.UtcNow-changed).TotalMilliseconds>=300)Flush();
+            }
+            catch(Exception ex){Trace.WriteLine(ex.Message);}
+        }
+        internal void Flush()
+        {
+            if(pending==null || written==pending)return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temp=path+"."+Process.GetCurrentProcess().Id+".tmp";
+                File.WriteAllText(temp,pending,Encoding.UTF8);
+                if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                written=pending;
+            }
+            catch(Exception ex){Trace.WriteLine(ex.Message);}
+        }
     }
 
     internal static bool HasStudioWindow(HashSet<int> pids)

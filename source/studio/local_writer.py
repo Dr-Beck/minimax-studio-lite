@@ -58,53 +58,72 @@ def _actual_context(props):
     return value if type(value) is int and value > 0 else None
 
 
-def _search_context(attempt, maximum, cached=None):
-    """Use a 10240-token grid based at 32768, plus the exact model limit."""
-    if cached:
-        try: return attempt(cached), cached
-        except ContextMemoryError: pass
-    if not maximum:
-        try: return attempt(0), 0
-        except ContextMemoryError: maximum = None
-    if maximum:
-        try: return attempt(maximum), maximum
-        except ContextMemoryError: pass
-        upper = maximum
-    else:
-        upper = None
-    # The first reduction from 64K is 32K; below it use the requested 10K steps.
-    candidates = [32768, 22528, 12288, 2048, 1024]
-    lower = None
-    last = None
-    for candidate in candidates:
-        if upper is not None and candidate >= upper: continue
+MIN_AUTO_CONTEXT = 16384
+
+
+def cache_for(settings, cards):
+    if settings.get('builtin_kv_auto', False):
+        # NVIDIA reports slightly less than nominal capacity on some 16 GiB cards.
+        return 'q4_0' if any(0 < (g.get('memory_total_mb') or 0) < 16384 for g in cards) else 'q8_0'
+    return settings.get('builtin_kv_cache','q8_0')
+
+
+def fit_margins(cards, projector, attempt):
+    # llama.cpp may see more free memory than nvidia-smi reports on Windows.
+    # Count dedicated memory only. Leave room for the desktop, CUDA and vision.
+    vision = (Path(projector).stat().st_size + 1048575)//1048576 + 384 if projector else 0
+    margins=[]
+    for index,card in enumerate(cards):
+        total,used=card.get('memory_total_mb'),card.get('memory_used_mb')
+        if not total or used is None:
+            raise WriterStartError('Не удалось измерить свободную видеопамять. Повторите запуск сценариста.',409)
+        reserve=max(1024,min(2048,int(total*.10))) + (vision if not index else 0)
+        margins.append(int(used)+max(768,reserve+attempt*512))
+    return margins
+
+
+def shared_mib(pid):
+    """Sample this process only. Missing Windows counters are not proof of a spill."""
+    if os.name!='nt':return None
+    import ctypes as c
+    from ctypes import wintypes as w
+    class Value(c.Structure):
+        _fields_=[('status',w.DWORD),('value',c.c_longlong)]
+    class Item(c.Structure):
+        _fields_=[('name',w.LPWSTR),('data',Value)]
+    query,counter=w.HANDLE(),w.HANDLE()
+    try:
+        pdh=c.WinDLL('pdh')
+        if pdh.PdhOpenQueryW(None,0,c.byref(query)):return None
         try:
-            actual = attempt(candidate); lower = candidate; last = (actual, candidate); break
-        except ContextMemoryError: upper = candidate
-    if lower is None:
-        raise WriterStartError('Не удалось загрузить модель даже с минимальным контекстом: недостаточно памяти.', 409)
-    if upper is None:
-        # Unknown model limit: grow geometrically, then refine on the same grid.
-        while True:
-            candidate = 32768 + max(1, (lower - 32768) // 10240 * 2 + 1) * 10240
-            try:
-                actual = attempt(candidate); last = (actual, candidate)
-                if actual < candidate: return actual, candidate
-                lower = candidate
-            except ContextMemoryError:
-                upper = candidate; break
-    grid = [1024, 2048, 12288, 22528] + list(range(32768, upper, 10240))
-    grid = [n for n in grid if lower < n < upper]
-    while grid:
-        mid = len(grid)//2; candidate = grid[mid]
+            path=r'\GPU Process Memory(*)\Shared Usage'
+            if pdh.PdhAddEnglishCounterW(query,path,0,c.byref(counter)):return None
+            if pdh.PdhCollectQueryData(query):return None
+            size,count=w.DWORD(),w.DWORD()
+            read=pdh.PdhGetFormattedCounterArrayW
+            read(counter,0x400,c.byref(size),c.byref(count),None)
+            if not 0<size.value<16*1024*1024:return None
+            buf=c.create_string_buffer(size.value)
+            if read(counter,0x400,c.byref(size),c.byref(count),buf):return None
+            rows=c.cast(buf,c.POINTER(Item))
+            values=[rows[i].data.value for i in range(count.value)
+                    if rows[i].data.status in (0,1) and (rows[i].name or '').startswith(f'pid_{pid}_')]
+            return round(sum(values)/1048576) if values else None
+        finally:pdh.PdhCloseQuery(query)
+    except (OSError,AttributeError):return None
+
+
+def writer_roots(root, home):
+    # Search known local libraries only. No full drive walk or weight copying.
+    paths=[root/'models/writer',home/'.lmstudio/models',home/'.cache/lm-studio/models',
+           home/'models',home/'Documents/Models',home/'Downloads']
+    for config in (home/'.lmstudio/settings.json',home/'.cache/lm-studio/settings.json'):
         try:
-            actual = attempt(candidate); lower = candidate; last = (actual, candidate); grid = grid[mid+1:]
-        except ContextMemoryError:
-            upper = candidate; grid = grid[:mid]
-    # The last trial may have failed; restore the best owned process.
-    if last and lower != candidate:
-        return attempt(lower), lower
-    return last
+            value=json.loads(config.read_text(encoding='utf-8-sig')).get('downloadsFolder')
+            if isinstance(value,str) and Path(value).is_absolute():paths.insert(1,Path(value))
+        except (OSError,ValueError,AttributeError):pass
+    return paths
+
 
 class LocalWriter:
     def __init__(self, settings):
@@ -122,7 +141,7 @@ class LocalWriter:
         atexit.register(self.close)
 
     def scan(self, extra=None):
-        roots=[self.root/'models/writer',Path.home()/'.lmstudio/models']
+        roots=[self.root/'models/writer']
         config=read_json(self.root/'data/private/writer-library.json',{})
         roots += [Path(p) for p in config.get('roots',[])]
         if extra:
@@ -139,7 +158,8 @@ class LocalWriter:
         configured=self.settings.get().get('builtin_devices','auto')
         available=any(g.get('uuid') and (g.get('memory_total_mb') or 0)-(g.get('memory_used_mb') or 0)>2048 for g in cards)
         kind='cpu' if configured=='cpu' or configured=='auto' and not available else 'cuda'
-        models=inventory(roots,self.cache,portable_root=self.root)
+        roots.extend(writer_roots(self.root,Path.home())[1:])
+        models=inventory(list(dict.fromkeys(roots)),self.cache,portable_root=self.root)
         from .writer_vision import plan as vision_plan
         for model in models:
             known=vision_plan(self.root,model,kind)
@@ -198,7 +218,11 @@ class LocalWriter:
             result=copy.deepcopy(self.state)
             result['automatic_paused_by_agent']=self.automatic_paused_by_agent
             result['pending_selection']=read_json(self.pending_path, None)
-            if self.progress is not None:result['progress']=self.progress.snapshot()
+            if self.progress is not None:
+                progress=result['progress']=self.progress.snapshot()
+                if result.get('status')=='ready':
+                    progress.update(devices=result.get('actual_gpus') or [],cpu=not result.get('requested_gpus'),
+                                    context=result.get('context'),kv_cache=result.get('kv_cache'))
             return result
 
     @contextmanager
@@ -210,9 +234,11 @@ class LocalWriter:
 
     def command(self, settings, model, vision=False):
         from .gpu_telemetry import snapshot
-        cards=snapshot()['gpus'];selected=settings['builtin_devices']
+        cards=snapshot()['gpus'] or snapshot(True)['gpus'];selected=settings['builtin_devices']
         if selected=='auto':
             usable=[g for g in cards if g.get('uuid') and (g.get('memory_total_mb') or 0)-(g.get('memory_used_mb') or 0)>2048]
+            if not usable and cards:
+                raise WriterStartError('Видеокарта занята или недоступна. Освободите память или выберите устройство сценариста вручную.',409)
             selected=[max(usable,key=lambda g:(g.get('memory_total_mb') or 0)-(g.get('memory_used_mb') or 0))['uuid']] if usable else 'cpu'
         chosen=[]
         if selected!='cpu':
@@ -221,7 +247,7 @@ class LocalWriter:
         kind='cuda' if chosen else 'cpu'
         variant=settings.get('builtin_runtime','standard')
         if variant == 'auto':variant='standard'  # Direct command inspection; ensure() resolves auto first.
-        kv_cache=settings.get('builtin_kv_cache','q8_0')
+        kv_cache=cache_for(settings,chosen)
         binary=runtime_directory(self.root,kind,variant)/'llama-server.exe'
         if not runtime_installed(self.root,kind,variant):raise WriterStartError('Установите выбранный движок сценариста: '+variant_info(variant)['label']+'.',409)
         if vision and not model['projector']:raise StudioError('Эта модель без vision-энкодера. Выберите модель с картинками или скачайте её энкодер.')
@@ -235,6 +261,19 @@ class LocalWriter:
               '--cache-type-k',kv_cache,'--cache-type-v',kv_cache,
               '--gpu-layers','auto' if chosen else '0','--split-mode','layer' if len(chosen)>1 else 'none']
         env=os.environ.copy()
+        if chosen and not settings.get('_fit_gpu') and model.get('bytes',0)<sum(
+                (c.get('memory_total_mb') or 0)*1048576 for c in chosen):
+            # Respect a manual window without quietly moving layers to CPU.
+            args[args.index('--gpu-layers')+1]='all'
+        if chosen and settings.get('_fit_gpu'):
+            # Omitting --ctx-size lets the engine size the KV cache before
+            # allocating weights. Even an explicit 0 pins the full model window.
+            i=args.index('--ctx-size')
+            if not settings.get('_context_ceiling'):del args[i:i+2]
+            args[args.index('--gpu-layers')+1]='all'
+            margins=fit_margins(chosen,model.get('projector') if vision else None,settings.get('_fit_attempt',0))
+            args+=['--fit','on','--fit-ctx',str(MIN_AUTO_CONTEXT),'--fit-target',','.join(map(str,margins)),
+                   '--cache-ram','0']
         # Only our child's environment is changed. No existing CUDA process is touched.
         for key in tuple(env):
             if key.startswith(('LLAMA_', 'GGML_')):env.pop(key)
@@ -294,10 +333,12 @@ class LocalWriter:
             return self._ensure_profile(settings, model, vision, cancelled)
         # Resolve an automatic GPU exactly once: both engines receive the same device.
         from .gpu_telemetry import snapshot
-        cards=snapshot().get('gpus', [])
+        cards=snapshot().get('gpus', []) or snapshot(True).get('gpus', [])
         selected=settings['builtin_devices']
         if selected == 'auto':
             usable=[g for g in cards if g.get('uuid') and (g.get('memory_total_mb') or 0)-(g.get('memory_used_mb') or 0)>2048]
+            if not usable and cards:
+                raise WriterStartError('Видеокарта занята или недоступна. Освободите память или выберите устройство сценариста вручную.',409)
             selected=[max(usable,key=lambda g:(g.get('memory_total_mb') or 0)-(g.get('memory_used_mb') or 0))['uuid']] if usable else 'cpu'
         if selected != 'cpu' and any(not any(g.get('uuid') == item for g in cards) for item in selected):
             raise StudioError('Выбранная видеокарта недоступна. Выберите другую.')
@@ -305,7 +346,7 @@ class LocalWriter:
             raise StudioError('Эта модель без vision-энкодера. Выберите модель с картинками или скачайте её энкодер.')
         if not settings.get('builtin_context_auto',False) and settings['builtin_context']>model.get('context_max',0)>0:
             raise StudioError('Контекст больше максимума этой модели.')
-        signature=('auto',model['id'],model.get('mtime_ns'),json.dumps(selected),settings['builtin_context'],settings.get('builtin_context_auto',False),vision,model['mtp'],settings.get('builtin_kv_cache','q8_0'),settings.get('_context_ceiling'))
+        signature=('auto',model['id'],model.get('mtime_ns'),json.dumps(selected),settings['builtin_context'],settings.get('builtin_context_auto',False),vision,model['mtp'],settings.get('builtin_kv_cache','q8_0'),settings.get('builtin_kv_auto'),settings.get('_context_ceiling'))
         if self.process and self.process.poll() is None and self.signature == signature and self.state.get('status') == 'ready' and not self.context_reprobe:
             return
         from .gguf_catalog import prism_tensor_types
@@ -340,7 +381,7 @@ class LocalWriter:
         auto = settings.get('builtin_context_auto', False)
         signature = (model['id'], model.get('mtime_ns'), json.dumps(settings['builtin_devices']),
                      settings['builtin_context'], auto, vision, model['mtp'],
-                     settings.get('builtin_runtime','standard'), settings.get('builtin_kv_cache','q8_0'), settings.get('_context_ceiling'))
+                     settings.get('builtin_runtime','standard'), settings.get('builtin_kv_cache','q8_0'),settings.get('builtin_kv_auto'), settings.get('_context_ceiling'))
         if self.process and self.process.poll() is None and self.signature == signature and self.state.get('status') == 'ready' and not self.context_reprobe:
             return
         if not auto:
@@ -349,44 +390,52 @@ class LocalWriter:
             self._ensure_once(settings, model, vision, cancelled)
             self.signature = signature
             return
-        # Fix the actual auto-selected device for all attempts and cache identity.
         _, _, _, cards = self.command(settings, model, vision)
-        trial_settings = dict(settings)
-        if settings['builtin_devices'] == 'auto':
-            trial_settings['builtin_devices'] = [c['uuid'] for c in cards] if cards else 'cpu'
-        profile = (model['id'], model.get('mtime_ns'), model.get('context_max'),
-                   trial_settings['builtin_devices'], vision, model['mtp'],
-                   settings.get('builtin_runtime','standard'), settings.get('builtin_kv_cache','q8_0'))
-        key = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
-        cache_path = self.root/'data/private/writer-context-cache.json'
-        cache = read_json(cache_path, {})
-        if not isinstance(cache, dict): cache = {}
-        cached = None if self.context_reprobe else cache.get(key)
-        self.context_reprobe = False
-        model_max = model.get('context_max')
-        if type(model_max) is not int or model_max <= 0: model_max = None
-        maximum = model_max
-        ceiling = settings.get('_context_ceiling')
-        if type(ceiling) is int and ceiling > 0:
-            maximum = min(maximum, ceiling) if maximum else ceiling
-            if type(cached) is int and cached > maximum: cached = None
-        self.update(context_mode='auto',context_model_max=model_max,context_requested=settings['builtin_context'],context_fallback_reason=(f'Недостаточно памяти при полном запросе; повторяем с окном до {ceiling}.' if ceiling else None))
-        def attempt(size):
-            self.update(context_attempt=size, message=f'Подбор контекста: {size or "максимум модели"}')
+        limit=model.get('context_max') or None
+        if limit and limit<MIN_AUTO_CONTEXT:
+            raise WriterStartError('Модель поддерживает меньше 16 384 токенов. Выберите её контекст вручную.',409)
+        ceiling=settings.get('_context_ceiling')
+        # The CPU is only used when selected or on CPU-only machines.
+        if not cards:
+            ceiling=min(ceiling or 32768,limit or 32768,32768)
+        self.context_reprobe=False
+        reason=None
+        margin_step=0
+        for attempt in range(4):
+            if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409)
+            trial=dict(settings,builtin_devices=[c['uuid'] for c in cards] or 'cpu',
+                       builtin_context_auto=False,builtin_context=ceiling or 0,
+                       _context_ceiling=ceiling,_fit_gpu=bool(cards),_fit_attempt=margin_step)
+            self.update(context_attempt=ceiling,context_fallback_reason=reason,fit_attempt=attempt+1)
             try:
-                self._ensure_once({**trial_settings,'builtin_context':size,'builtin_context_auto':False}, model, vision, cancelled, probe=True)
-            except ContextMemoryError:
-                self.update(context_fallback_reason=f'Недостаточно памяти при контексте {size or "максимум модели"}; подбирается меньшее окно.')
-                raise
-            return self.state['context']
-        actual, selected = _search_context(attempt, maximum, cached)
-        cache[key] = selected or actual
-        atomic_json(cache_path, cache)
-        self.signature = signature
-        if model_max and actual < model_max and not self.state.get('context_fallback_reason'):
-            self.update(context_fallback_reason='Используется ранее подтверждённое рабочее окно; при необходимости повторите подбор после освобождения памяти.')
-        self.update(context_mode='auto',context_model_max=model_max,context_requested=settings['builtin_context'],
-                    context_attempt=selected,auto_selected=settings['builtin_devices']=='auto')
+                self._ensure_once(trial,model,vision,cancelled,probe=True)
+            except ContextMemoryError as exc:
+                # Discard the sample taken while the failed server still held VRAM.
+                from .gpu_telemetry import snapshot
+                snapshot(True)
+                if getattr(exc,'fit_failed',False):
+                    # Native fitting already tried the 16K floor. Retry once
+                    # with a smaller desktop reserve, never with shared RAM.
+                    if margin_step<0:break
+                    margin_step=-1
+                    reason='Повторяем подбор с меньшим резервом видеопамяти.'
+                    continue
+                attempted=getattr(exc,'context',None) or ceiling
+                if attempted and attempted<=MIN_AUTO_CONTEXT:break
+                if attempted:
+                    ceiling=max(MIN_AUTO_CONTEXT,(attempted//2//1024)*1024)
+                elif attempt>=1:
+                    ceiling=MIN_AUTO_CONTEXT
+                else:
+                    margin_step+=1
+                if attempt==2:ceiling=MIN_AUTO_CONTEXT
+                reason='Повторная проверка с меньшим расходом видеопамяти.'
+                continue
+            self.signature=signature
+            self.update(context_mode='auto',context_model_max=limit,context_requested=None,
+                        context_attempt=self.state['context'],auto_selected=settings['builtin_devices']=='auto')
+            return
+        raise WriterStartError('Не удалось разместить сценариста с контекстом от 16 384. Освободите видеопамять, выберите другую карту или модель в настройках сценариста.',409)
 
     def _ensure_once(self,settings,model,vision,cancelled=None,probe=False):
         variant=settings.get('builtin_runtime','standard')
@@ -401,7 +450,7 @@ class LocalWriter:
         if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409)
         args,env,port,cards=self.command(settings,model,vision)
         self.update(runtime_variant=variant,runtime_release=variant_info(variant)['release'],runtime_label=variant_info(variant)['label'],
-                    kv_cache=settings.get('builtin_kv_cache','q8_0'),context=None,
+                    kv_cache=cache_for(settings,cards),context=None,
                     context_mode='auto' if probe else 'manual',context_requested=settings['builtin_context'],
                     context_model_max=model.get('context_max') or None,
                     requested_gpus=[g['name'] for g in cards],auto_selected=settings['builtin_devices']=='auto',
@@ -411,7 +460,7 @@ class LocalWriter:
         help_result=subprocess.run([str(binary),'--help'],cwd=binary.parent,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=20,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if help_result.returncode or (model['mtp'] and 'draft-mtp' not in help_result.stdout):
             raise WriterStartError('Движок не подтвердил поддержку MTP. Обновите встроенный движок.')
-        if settings.get('builtin_kv_cache','q8_0') == 'q4_0' and 'q4_0' not in help_result.stdout.lower():
+        if cache_for(settings,cards) == 'q4_0' and 'q4_0' not in help_result.stdout.lower():
             raise WriterStartError('Выбранный движок не подтвердил поддержку KV-кеша Q4_0. Обновите движок или выберите Q8_0.', 409)
         if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409)
         api_key=secrets.token_urlsafe(32)
@@ -428,13 +477,25 @@ class LocalWriter:
         from .llm import request_json
         deadline=time.monotonic()+300
         try:
+            checked_offset=log_offset
             while time.monotonic()<deadline:
+                if settings.get('_fit_gpu'):
+                    # Some builds warn and continue even when the memory target
+                    # cannot be met. Never send a prompt to that configuration.
+                    with log_path.open('rb') as log:
+                        log.seek(checked_offset)
+                        report=log.read()
+                        checked_offset+=len(report)-len(report.split(b'\n')[-1])
+                    if b'failed to fit params to free device memory' in report.lower():
+                        error=ContextMemoryError('Движок не смог разместить модель в видеопамяти.',409)
+                        error.fit_failed=True
+                        raise error
                 if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409)
                 if process.poll() is not None:
                     with log_path.open('rb') as log:
                         log.seek(log_offset); details=log.read().decode('utf-8',errors='replace')
                     if _out_of_memory(details): raise ContextMemoryError('Недостаточно памяти для выбранного контекста.',409)
-                    if settings.get('builtin_kv_cache','q8_0') == 'q4_0' and _q4_incompatible(details):
+                    if cache_for(settings,cards) == 'q4_0' and _q4_incompatible(details):
                         raise WriterStartError('Модель или устройство не поддерживает выбранный KV-кеш Q4_0 с Flash Attention. Выберите Q8_0 или F16. Подробности в runtime/logs/local-writer.log', 409)
                     raise WriterStartError(_start_error(details))
                 got_props = False
@@ -447,6 +508,9 @@ class LocalWriter:
                     if context is None:
                         raise StudioError('Движок не сообщил фактический контекст в /props.', 502)
                     self.update(context=context)
+                    if probe and (context<MIN_AUTO_CONTEXT or
+                                  (settings.get('_context_ceiling') and context>settings['_context_ceiling'])):
+                        raise ContextMemoryError('Не удалось подтвердить выбранный контекст.',409)
                     if probe:
                         try:
                             result=request_json(self.base_url+'/chat/completions',{'model':'studio-writer','messages':[{'role':'user','content':'Reply OK.'}],'max_tokens':1,'temperature':0},headers={'Authorization':'Bearer '+api_key},timeout=120)
@@ -457,6 +521,12 @@ class LocalWriter:
                                 log.seek(log_offset); details=log.read().decode('utf-8',errors='replace')
                             if _out_of_memory(str(exc)+' '+details): raise ContextMemoryError('Недостаточно памяти при проверке контекста.',409) from exc
                             raise
+                    if cards and (settings.get('_fit_gpu') or args[args.index('--gpu-layers')+1]=='all'):
+                        shared=shared_mib(process.pid)
+                        self.update(shared_mib=shared)
+                        # Small staging buffers are expected even with all layers on GPU.
+                        if shared is not None and shared>512:
+                            raise ContextMemoryError('Сценарист вышел за пределы видеопамяти. Уменьшите контекст, выберите Q4 или освободите память карты.',409)
                     actual = None
                     if cards:
                         for _ in range(20):
@@ -487,7 +557,8 @@ class LocalWriter:
                     if got_props or isinstance(exc, ContextMemoryError) or self.process is None:raise
                 time.sleep(.2)
             raise WriterStartError('Не дождались загрузки модели за 300 секунд.')
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc,ContextMemoryError):exc.context=self.state.get('context')
             self.stop_process('Ошибка загрузки сценариста');raise
 
     def ensure_video(self,settings,cancelled=None):
@@ -573,10 +644,10 @@ class LocalWriter:
                 except OSError:
                     pass
                 limit = min(current, settings.get('_context_ceiling') or current) if type(current) is int else 0
-                if settings.get('builtin_context_auto') and _out_of_memory(error_text) and limit > 1024:
+                if settings.get('builtin_context_auto') and _out_of_memory(error_text) and limit > MIN_AUTO_CONTEXT:
                     # No candidate was returned: retry only an explicit OOM, on
                     # the same model/GPU/MTP, with a strictly smaller context.
-                    smaller = max(1024, 32768 + ((limit - 1 - 32768) // 10240) * 10240)
+                    smaller = max(MIN_AUTO_CONTEXT,(limit//2//1024)*1024)
                     self.stop_process('Недостаточно памяти при первом запросе')
                     self.update(context_fallback_reason=f'Недостаточно памяти при запросе с окном {current}; пробуем {smaller}.')
                     delegated=True
@@ -664,7 +735,7 @@ class LocalWriter:
     def _select_locked(self,payload,service):
         model=self.model(payload.get('model',''))
         patch={'provider':'builtin','builtin_model':model['id']}
-        for key in ('builtin_runtime','builtin_kv_cache','builtin_reasoning','builtin_reasoning_effort','builtin_reasoning_budget','builtin_prompt_reasoning_budget','builtin_keep_loaded','builtin_context','builtin_context_auto','builtin_devices'):
+        for key in ('builtin_runtime','builtin_kv_cache','builtin_kv_auto','builtin_reasoning','builtin_reasoning_effort','builtin_reasoning_budget','builtin_prompt_reasoning_budget','builtin_keep_loaded','builtin_context','builtin_context_auto','builtin_devices'):
             if key in payload:patch[key]=payload[key]
         from .gguf_catalog import validate_settings
         from .settings import writer_context_patch
@@ -754,7 +825,7 @@ def route(handler,path,method):
         elif action=='select':result=writer.select(payload,service)
         elif action=='load':result=writer.load(service)
         elif action=='options':
-            allowed={'builtin_runtime','builtin_kv_cache','builtin_reasoning','builtin_reasoning_effort','builtin_reasoning_budget','builtin_prompt_reasoning_budget','builtin_keep_loaded','builtin_devices','builtin_context','builtin_context_auto'}
+            allowed={'builtin_runtime','builtin_kv_cache','builtin_kv_auto','builtin_reasoning','builtin_reasoning_effort','builtin_reasoning_budget','builtin_prompt_reasoning_budget','builtin_keep_loaded','builtin_devices','builtin_context','builtin_context_auto'}
             if set(payload)-allowed:raise StudioError('Неизвестная настройка сценариста.')
             result=writer.apply_options(payload,service)
         elif action=='unload':result=writer.unload()

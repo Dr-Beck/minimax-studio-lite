@@ -197,6 +197,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(self.server.automatic_setup.prepare_on_open())
         if path in ('/api/setup/video','/api/setup/writer') and method == 'POST':
             return self.send_json(self.server.automatic_setup.choose(path.rsplit('/',1)[1], self.json_body()), 202)
+        if path == '/api/ui/progress' and method in ('GET','POST'):
+            from .storage import read_json, atomic_json
+            target=service.store.root/'data/private/progress-view.json'
+            if method=='POST':
+                compact=self.json_body().get('compact')
+                if type(compact) is not bool:raise StudioError('Укажите вид панели прогресса.')
+                atomic_json(target,dict(compact=compact))
+            return self.send_json(read_json(target,dict(compact=True)))
         if path == '/api/setup/automatic/engine' and method == 'POST':
             if self.json_body().get('action') != 'retry':
                 raise StudioError('Неизвестное действие.')

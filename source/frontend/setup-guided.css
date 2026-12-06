@@ -80,3 +80,7 @@
 #connections-dialog #installation-list { min-width:0; overflow-wrap:anywhere }
 #connections-dialog #installation-list .engine-path { user-select:text }
 #connections-dialog #other-engines { margin-top:10px }
+#guide-existing-choice { flex:1 1 260px; min-width:0; max-width:100% }
+#guide-more-writers { margin-top:8px }
+#local-writer-dialog #lw-device-main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; align-items:start }
+#lw-device-main :is(label,select,#lw-device-controls) { min-width:0; max-width:100% }

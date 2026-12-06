@@ -1,5 +1,6 @@
 """Bounded GGUF metadata inspection. Does not map tensors or load a model."""
 import hashlib
+import mmap
 import os
 import re
 import struct
@@ -9,7 +10,11 @@ from .storage import StudioError, read_json
 
 
 def metadata(path, *, tensor_types=False):
-    with Path(path).open('rb') as f:
+    # Map just the bounded header. Calling tell() on the Windows file for
+    # every vocabulary item otherwise makes large local libraries very slow.
+    limit=min(Path(path).stat().st_size,32*1024**2)
+    if not limit:raise ValueError('Empty GGUF')
+    with Path(path).open('rb') as stream, mmap.mmap(stream.fileno(),limit,access=mmap.ACCESS_READ) as f:
         def read(n):
             if n < 0 or f.tell() + n > 32 * 1024**2:
                 raise ValueError('GGUF metadata exceeds limit')
@@ -34,6 +39,13 @@ def metadata(path, *, tensor_types=False):
                     raise ValueError('GGUF array exceeds limit')
                 if subtype in formats:
                     read(count * struct.calcsize(formats[subtype]))
+                elif subtype==8:
+                    offset=f.tell()
+                    for _ in range(count):
+                        if offset+8>limit:raise ValueError('Truncated GGUF array')
+                        offset+=8+struct.unpack_from('<Q',f,offset)[0]
+                    if offset>limit:raise ValueError('Truncated GGUF array')
+                    f.seek(offset)
                 else:
                     for _ in range(count):
                         value(subtype, False, depth + 1)
@@ -155,7 +167,8 @@ def inventory(roots, cache=None, portable_root=None):
                 if resolved in seen:
                     continue
                 seen.add(resolved)
-                stat = p.stat()
+                try:stat = p.stat()
+                except OSError:continue
                 key = (resolved, stat.st_size, stat.st_mtime_ns)
                 try:
                     info = cache.get(key)

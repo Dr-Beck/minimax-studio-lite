@@ -18,7 +18,7 @@ DEFAULTS = {"provider": "openai", "base_url": "https://api.openai.com/v1", "mode
             "gpu_execution": None, "gpu_profiles": {}, "agent_control_enabled": False, "auto_color": True, "continuous_context_method": "guides",
             "on_complete_url": "", "on_error_url": "", "notify_windows": False, "notify_sound": False,
             "unload_video": True, "unload_writers": True,
-            "builtin_model": "", "builtin_runtime": "auto", "builtin_runtime_policy_version": 0, "builtin_kv_cache": "q8_0", "builtin_reasoning": True, "builtin_keep_loaded": False, "builtin_reasoning_budget": 1000,
+            "builtin_model": "", "builtin_runtime": "auto", "builtin_runtime_policy_version": 0, "builtin_kv_cache": "q8_0", "builtin_kv_auto": True, "builtin_reasoning": True, "builtin_keep_loaded": False, "builtin_reasoning_budget": 1000,
             "builtin_reasoning_effort": "low", "local_reasoning_effort": "low", "builtin_prompt_reasoning_budget": 1500,
             "builtin_context": 32768, "builtin_context_auto": True, "builtin_devices": "auto", "default_generation_pipeline":"standard"}
 
@@ -113,6 +113,11 @@ class Settings:
     def get(self):
         saved = read_json(self.path, {})
         result = DEFAULTS | saved
+        # Old installations saved the factory Q8 value without a separate
+        # preference flag. Preserve non-default caches and manual profiles.
+        if 'builtin_kv_auto' not in saved:
+            result['builtin_kv_auto'] = (result['builtin_kv_cache']=='q8_0' and
+                                         saved.get('builtin_context_auto', True))
         if result.get('provider') == 'openrouter':
             from .openrouter import BASE_URL
             result.update(base_url=BASE_URL, api_style='chat')
@@ -162,6 +167,10 @@ class Settings:
         with self.store.lock:
             current = self.get()
             patch = writer_context_patch(patch)
+            if 'builtin_kv_cache' in patch and 'builtin_kv_auto' not in patch:
+                current['builtin_kv_auto'] = False
+            if 'builtin_kv_auto' in patch and type(patch['builtin_kv_auto']) is not bool:
+                raise StudioError('Укажите режим выбора KV-кеша.')
             if 'builtin_runtime' in patch:
                 current['builtin_runtime_policy_version'] = 1
             old_recipient = (current['provider'], current['base_url'])
