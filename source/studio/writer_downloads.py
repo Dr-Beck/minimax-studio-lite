@@ -184,6 +184,8 @@ class WriterDownloads:
         with self.lock:
             if self.thread and self.thread.is_alive():raise StudioError('Скачивание уже идёт.',409)
             self.cancel.clear();self.state={'status':'downloading','message':'Скачивание…','bytes':0,'total_bytes':0}
+            if plan.get('repo'):
+                self.state.update(repo=plan['repo'], files=[f['name'] for f in plan['files']])
             if plan.get('vision_bundle'):
                 self.state.update(vision_model_id=plan['model']['id'],total_bytes=plan.get('download_bytes',0),message='Подготавливаем компоненты…')
             self.thread=threading.Thread(target=self.run,args=(plan,),daemon=True,name='studio-writer-download')

@@ -48,8 +48,12 @@
       <h4 id="guide-writer-title"></h4>
       <p id="guide-writer-note"></p>
       ${meter('guide-writer',t('Сценарист','Writer'))}
+      <label id="guide-writer-choice" hidden>${t('Модель сценариста','Writer model')}
+        <select id="guide-writer-model"></select>
+      </label>
       <div class="guide-row">
         <button type="button" id="guide-writer-action"></button>
+        <button type="button" id="guide-writer-change" hidden></button>
         <button type="button" id="guide-writer">${t('Подключить своего сценариста','Connect my own writer')}</button>
       </div>
     </div>
@@ -64,7 +68,19 @@
       <button type="button" id="guide-open" class="primary" hidden>${t('Перейти в Studio','Open Studio')}</button>
     </div>`;
   originalVideo.before(panel);
-  $('guide-settings').append($('model-sources'),$('connections-status'),originalVideo,originalWriter);
+  // The guide owns the standard download. Keep the independent source browser
+  // available for connecting folders, inspecting files and choosing other kits.
+  function details(id,label,...children) {
+    const box=document.createElement('details'),summary=document.createElement('summary');
+    box.id=id; summary.textContent=label; box.append(summary,...children);
+    return box;
+  }
+  $('guide-settings').append(
+    details('guide-sources',t('Папки и файлы моделей','Model folders and files'),$('model-sources')),
+    details('guide-engine',t('Движок и диагностика','Engine and diagnostics'),$('connections-status'),originalVideo),
+    originalWriter);
+  const packs=$('model-source-full')?.closest('details');
+  if(packs)packs.querySelector('p')?.classList.add('guide-pack-help');
   const banner=document.createElement('section');
   banner.id='studio-first-run'; banner.hidden=true; banner.className='panel';
   banner.innerHTML='<strong></strong><p></p><button type="button"></button>';
@@ -107,7 +123,41 @@
     running(s)?t('Пауза','Pause'):failed(s)?t('Повторить','Retry'):t('Продолжить','Resume');
   const note=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
   const pending=new Set(), errors={};
-  let last=null,timer,opened=false,sequence=0;
+  let last=null,timer,opened=false,sequence=0,writerChoice='',changingWriter=false,lastTransferKey='';
+  const writerSelect=$('guide-writer-model');
+  writerSelect.onchange=()=>{writerChoice=writerSelect.value;render();};
+  $('guide-writer-change').onclick=()=>{
+    changingWriter=!changingWriter;
+    writerChoice=changingWriter?last.writer.options.find(o=>o.id!==last.writer.model)?.id:'';
+    render();
+    if(changingWriter)writerSelect.focus();
+  };
+  function writerOption(w) {
+    const options=w.options?.length?w.options:[{id:'9b',label:'Qwen 9B',remaining_bytes:w.remaining_bytes}];
+    const canChoose=waiting(w)||paused(w)||failed(w)||changingWriter;
+    const selected=options.find(o=>o.id===(canChoose&&writerChoice||w.model))||options[0];
+    const key=JSON.stringify(options.map(o=>[o.id,o.label]));
+    if(writerSelect.dataset.options!==key){
+      writerSelect.replaceChildren(...options.map(o=>new Option(o.label,o.id)));
+      writerSelect.dataset.options=key;
+    }
+    writerSelect.value=selected.id;
+    writerSelect.disabled=pending.has('guide-writer');
+    $('guide-writer-choice').hidden=!canChoose||w.external_active||options.length<2;
+    return selected;
+  }
+  function publishTransfers(s) {
+    // Also tell the individual model pickers which files Studio already owns.
+    // Progress ticks must not replace an open selection or erase an edited form.
+    const key=JSON.stringify([s.video,s.writer].map(l=>l&&[
+      l.status,l.files,l.repo,l.external_active,l.external_files,l.external_repo,l.model
+    ]));
+    window.studioSetupState=s;
+    if(key!==lastTransferKey){
+      lastTransferKey=key;
+      window.dispatchEvent(new Event('studio:setup-transfers'));
+    }
+  }
   function drawMeter(id,s) {
     const total=s.total_bytes||s.preparation?.total||0;
     const done=s.bytes||(paused(s)?s.preparation?.saved:0)||0;
@@ -132,7 +182,11 @@
   }
   function render() {
     const s=last||{status:'idle'},v=s.video||{status:'waiting'},w=s.writer||{status:'waiting'};
-    const terms=s.accepted===false,done=finished(s),choose=waiting(v);
+    const terms=s.accepted===false,done=finished(s),choose=waiting(v)&&!v.external_active;
+    const videoBusy=!last||v.external_active||running(v)||pending.has('guide-video');
+    panel.classList.toggle('guide-video-busy',!!videoBusy);
+    panel.classList.toggle('guide-video-reserved',!!videoBusy||paused(v)||failed(v));
+    panel.classList.toggle('guide-video-ready',ready(v));
     const title=terms?t('Условия использования','Terms of use'):
       done?t('Всё готово','All set'):
       connecting(s)?t('Подключаем видеодвижок…','Connecting the video engine…'):
@@ -146,31 +200,45 @@
     drawMeter('guide',s);
     control('guide',s,terms?t('Открыть условия','Review terms'):actionLabel(s),!terms&&(ready(s)||(!paused(s)&&s.status==='idle')));
     $('guide-video').hidden=terms||done;
-    note('guide-video-title',ready(v)?t('Модели для видео готовы','Video models are ready'):
+    note('guide-video-title',!last?t('Проверяем модели…','Checking models…'):
+      v.external_active?t('Загружаем модели для видео','Downloading video models'):
+      ready(v)?t('Модели для видео готовы','Video models are ready'):
       choose?t('Модели для видео','Video models'):
       paused(v)?t('Загрузка моделей на паузе','Video download paused'):
       failed(v)?t('Не удалось подключить модели','Could not connect video models'):
       t('Загружаем модели для видео','Downloading video models'));
-    note('guide-video-note',choose?t('REF создаёт видео по описанию и референсам. FL работает с первым и последним кадрами.','REF creates videos from prompts and references. FL works with the first and last frames.'):transferNote(v));
+    note('guide-video-note',!last?'':v.external_active?t('Загрузка уже идёт в настройках моделей.','A download is in progress in model settings.'):
+      choose?t('REF создаёт видео по описанию и референсам. FL работает с первым и последним кадрами.','REF creates videos from prompts and references. FL works with the first and last frames.'):transferNote(v));
     drawMeter('guide-video',v);
     const amount=v.remaining_bytes;
     const download=amount===0?t('Подключить модели','Connect models'):
       t('Скачать FL и REF','Download FL and REF')+' · '+(Number.isFinite(amount)?size(amount):t('до 63,6 ГБ','up to 63.6 GB'));
-    control('guide-video',v,choose?download:actionLabel(v),ready(v));
+    control('guide-video',v,choose?download:actionLabel(v),!last||!!v.external_active||ready(v));
     $('guide-video-action').classList.toggle('primary',!running(v));
-    const canLink=!running(v)&&!ready(v);
+    const canLink=!!last&&!v.external_active&&!running(v)&&!ready(v);
     $('guide-folder').hidden=$('guide-folder-note').hidden=$('guide-candidates').hidden=!canLink;
     $('guide-folder').disabled=pending.has('guide-video')||!last;
-    $('guide-writing').hidden=terms||(choose&&waiting(w));
-    note('guide-writer-title',ready(w)?t('Сценарист установлен','Writer installed'):t('Сценарист','Writer'));
-    note('guide-writer-note',w.status==='queued'?(paused(s)||failed(s)?t('Продолжите подготовку Studio, чтобы началась загрузка сценариста.','Resume Studio setup to start the writer download.'):t('Загрузка начнётся, когда Studio подготовит сценариста.','The download will start when the writer tools are ready.')):
-      waiting(w)?t('Qwen 9B поможет описать сцену по идее или картинке. Можно писать промпты самостоятельно.','Qwen 9B can write a scene from an idea or image. You can also write your own prompts.'):
+    const selected=writerOption(w);
+    const switching=!!w.model&&selected.id!==w.model&&(paused(w)||failed(w)||changingWriter);
+    $('guide-writer-change').hidden=!ready(w)||!!w.external_active||!(w.options?.length>1);
+    $('guide-writer-change').disabled=pending.has('guide-writer');
+    note('guide-writer-change',changingWriter?t('Отмена','Cancel'):t('Сменить модель','Change model'));
+    $('guide-writing').hidden=!last||terms||(choose&&waiting(w)&&!w.external_active);
+    note('guide-writer-title',ready(w)?t('Сценарист установлен','Writer installed'):
+      waiting(w)||switching||w.external_active?t('Сценарист','Writer'):t('Сценарист · ','Writer · ')+selected.label);
+    note('guide-writer-note',w.external_active?t('Загрузка уже идёт в настройках сценариста.','A download is in progress in writer settings.'):
+      switching&&ready(w)?t('Текущая модель останется на диске.','Your current model will stay on disk.'):
+      switching?t('Уже скачанные части предыдущей модели сохранятся.','Downloaded parts of the previous model will be kept.'):
+      w.status==='queued'?(paused(s)||failed(s)?t('Продолжите подготовку Studio, чтобы началась загрузка сценариста.','Resume Studio setup to start the writer download.'):t('Загрузка начнётся, когда Studio подготовит сценариста.','The download will start when the writer tools are ready.')):
+      waiting(w)?t('Сценарист поможет описать сцену по идее или картинке. Можно писать промпты самостоятельно.','A writer can describe a scene from an idea or image. You can also write your own prompts.'):
       paused(w)?t('Загрузка на паузе.','Download paused.'):transferNote(w));
-    drawMeter('guide-writer',w);
-    const writerChoice=w.remaining_bytes===0?t('Подключить Qwen 9B','Connect Qwen 9B'):
-      t('Скачать Qwen 9B','Download Qwen 9B')+' · '+size(w.remaining_bytes??6602227488);
-    control('guide-writer',w,waiting(w)?writerChoice:actionLabel(w),ready(w));
+    drawMeter('guide-writer',switching?{status:'waiting'}:w);
+    const writerBytes=selected.remaining_bytes;
+    const writerLabel=writerBytes===0?t('Подключить ','Connect ')+selected.label:
+      t('Скачать ','Download ')+selected.label+(Number.isFinite(writerBytes)?' · '+size(writerBytes):'');
+    control('guide-writer',w,waiting(w)||switching?writerLabel:actionLabel(w),(ready(w)&&!switching)||!!w.external_active);
     $('guide-writer').hidden=running(w);
+    $('guide-writer-settings').hidden=!$('guide-writing').hidden&&!$('guide-writer').hidden;
     note('guide-writer',ready(w)?t('Настройки сценариста','Writer settings'):t('Подключить своего сценариста','Connect my own writer'));
     $('guide-open').hidden=!done;
     $('guide-hide').hidden=done;
@@ -185,8 +253,12 @@
   const changed=()=>window.dispatchEvent(new CustomEvent('studio:models-changed',{detail:{origin:'guided'}}));
   function accept(s) {
     const newlyReady=ready(s.video)&&!ready(last?.video);
+    if(running(s.writer)||(ready(s.writer)&&(!ready(last?.writer)||last?.writer?.model!==s.writer.model))){
+      writerChoice='';changingWriter=false;
+    }
     last=s; note('guide-offline','');
     if(!waiting(s.video)&&!pending.has('guide-video'))note('guide-feedback','');
+    publishTransfers(s);
     render();
     if(newlyReady)changed();
     offerSetup();
@@ -200,9 +272,10 @@
       const s=await request(start?prep:api,start?{}:undefined);
       if(token!==sequence)return;
       accept(s);
-      const retry=s.accepted&&s.status==='idle'&&!paused(s);
-      const active=connecting(s)||[s,s.video,s.writer].some(running);
-      if(retry||active||dialog.open||(!finished(s)&&!paused(s)))
+      const retry=!!$('idea-form')&&s.accepted&&s.status==='idle'&&!paused(s);
+      const active=connecting(s)||[s,s.video,s.writer].some(l=>running(l)||l?.external_active);
+      const pickerOpen=$('local-writer-dialog')?.open||$('h3-models-form')?.closest('dialog')?.open;
+      if(retry||active||dialog.open||pickerOpen||(!finished(s)&&!paused(s)&&$('idea-form')))
         timer=setTimeout(()=>poll(retry),active?900:4000);
     } catch(e) {
       if(token!==sequence)return;
@@ -232,7 +305,13 @@
     act('guide',()=>running(last)?request(api+'/cancel',{}):request(api,{pack:'prepare',confirmed:true}));
   };
   $('guide-video-action').onclick=()=>act('guide-video',()=>request(videoAPI,{action:running(last?.video)?'pause':'start'}));
-  $('guide-writer-action').onclick=()=>act('guide-writer',()=>request(writerAPI,{action:running(last?.writer)?'pause':'start'}));
+  $('guide-writer-action').onclick=()=>act('guide-writer',()=>{
+    const w=last.writer;
+    if(running(w))return request(writerAPI,{action:'pause'});
+    const body={action:'start',model:writerSelect.value};
+    if(changingWriter&&ready(w)&&w.model!==body.model)body.switch_model=true;
+    return request(writerAPI,body);
+  });
   $('guide-hide').onclick=()=>dialog.close();
   $('guide-open').onclick=()=>{dialog.close();if(!$('idea-form'))location.href='/';};
   $('guide-writer').onclick=$('guide-writer-settings').onclick=()=>window.localWriter?.open();
@@ -278,6 +357,7 @@
     request('/api/setup/welcome',{}).catch(()=>{});
   };
   window.addEventListener('studio:models-changed',e=>{if(e.detail?.origin!=='guided')poll();});
+  window.addEventListener('studio:check-transfers',()=>poll());
   render();
   let checkingWelcome=false, dismissed=false, editing=false;
   function canOffer() {

@@ -176,6 +176,53 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.models.starts,0)
         self.assertEqual(setup.status()['writer']['status'],'completed')
 
+    def test_writer_choice_survives_pause_and_reopen_without_starting_both(self):
+        setup = self.guided()
+        queued = setup.choose('writer', dict(action='start', model='27b'))['writer']
+        self.assertEqual((queued['status'], queued['model']), ('queued', '27b'))
+        self.assertEqual(queued['files'][0], 'Qwen3.8-27B-UD-IQ3_S.gguf')
+        self.assertEqual([o['remaining_bytes'] for o in queued['options']], [6602227488, 12972029536])
+        self.assertEqual(setup.choose('writer', dict(action='start', model='9b'))['writer']['model'], '27b')
+        setup.choose('writer', dict(action='pause'))
+        reopened = self.guided()
+        state = reopened.status()['writer']
+        self.assertEqual((state['status'], state['model']), ('cancelled', '27b'))
+        self.assertEqual(self.writer.starts, 0)
+        started = []
+        start = self.writer.start
+        def record(choice):
+            started.append(choice)
+            return start(choice)
+        self.writer.start = record
+        reopened.runtime_ready = True
+        reopened.choose('writer', dict(action='start'))
+        reopened.tasks['writer'].join(2)
+        self.assertEqual(started, ['27b'])
+        self.assertEqual(reopened.status()['writer']['status'], 'completed')
+
+    def test_separate_downloads_are_visible_and_runtime_is_not_a_model(self):
+        setup = self.guided()
+        self.service.settings.local_writer = SimpleNamespace(downloads=self.writer)
+        self.models.state.update(status='downloading', files=['video.safetensors'])
+        self.writer.state.update(status='downloading')
+        current = setup.status()
+        self.assertTrue(current['video']['external_active'])
+        self.assertEqual(current['video']['external_files'], ['video.safetensors'])
+        self.assertFalse(current['writer']['external_active'])
+        self.writer.state.update(repo='other/writer', files=['model.gguf'])
+        self.assertTrue(setup.status()['writer']['external_active'])
+        self.assertEqual(setup.status()['writer']['external_repo'], 'other/writer')
+        self.models.state.update(status='ready')
+        self.writer.state.update(status='completed')
+        self.assertFalse(setup.status()['video']['external_active'])
+        self.assertFalse(setup.status()['writer']['external_active'])
+
+    def test_unknown_writer_cannot_start_the_default(self):
+        setup = self.guided()
+        with self.assertRaises(StudioError):
+            setup.choose('writer', dict(action='start', model='unknown'))
+        self.assertEqual(setup.status()['writer']['status'], 'waiting')
+
     def test_maxine_required(self):
         self.guided()
         self.setup.cancel.wait=lambda timeout:False

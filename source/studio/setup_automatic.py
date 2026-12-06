@@ -8,6 +8,9 @@ from .storage import StudioError, atomic_json, read_json
 from .build_metadata import metadata
 from .h3_terms import accepted
 from . import rtx_download
+from .writer_setup import WRITER_LABELS, writer_options
+from .gguf_catalog import model_id
+from .model_downloads import standard_catalog
 from .download_ranges import meter
 from .lora_downloads import PUBLIC_ADAPTERS
 from .lora_library import manager as lora_manager
@@ -357,6 +360,9 @@ class AutomaticSetup(_PackageInstaller):
         super().__init__(service, runtime, maxine)
         self.choices_path = self.preference.with_name('setup-choices.json')
         self.choices = read_json(self.choices_path, {})
+        self.writer_model = self.choices.get('writer_model', '9b')
+        if self.writer_model not in WRITER_LABELS:
+            self.writer_model = '9b'
         # A pause in the old 127 GB queue was a pause of that obsolete queue.
         # Never turn it into consent for either independent model download.
         if self.preparation.get('profile') != 'parallel':
@@ -364,6 +370,7 @@ class AutomaticSetup(_PackageInstaller):
         self.opened = False
         self.closing = False
         self.runtime_ready = False
+        self.seen_video_transfer = None
         self.connected = False
         self.connecting = False
         self.tasks = {}
@@ -385,9 +392,52 @@ class AutomaticSetup(_PackageInstaller):
 
     def status(self):
         with self.lock:
+            lanes = copy.deepcopy(self.lanes)
+            options = writer_options(self.service.store.root)
+            selected = next(o for o in options if o['id'] == self.writer_model)
+            if lanes['writer']['status'] == 'waiting':
+                # Also recognise models connected through the separate catalog.
+                settings = self.service.settings.get()
+                for option in options:
+                    if option['remaining_bytes'] or settings.get('provider') != 'builtin':
+                        continue
+                    root = self.service.store.root
+                    path = root / 'models/writer' / option['repo'].replace('/', '--') / option['files'][0]
+                    if settings.get('builtin_model') == model_id(path, root):
+                        selected = option
+                        lanes['writer'].update(status='completed', remaining_bytes=0)
+                        break
+                else:
+                    if not self.choices.get('writer_model'):
+                        selected = next((o for o in options if not o['remaining_bytes']), selected)
+                    lanes['writer']['remaining_bytes'] = selected['remaining_bytes']
+            lanes['writer'].update(model=selected['id'], options=options, repo=selected['repo'], files=selected['files'])
+            lanes['video']['files'] = [row[1] for row in standard_catalog()]
+            writer = getattr(self.service.settings, 'local_writer', None)
+            for key, manager in (('video', getattr(self.service, 'model_downloads', None)),
+                                 ('writer', getattr(writer, 'downloads', None))):
+                state = manager.status() if manager is not None else {}
+                if (key == 'video' and state.get('status') == 'ready' and state.get('transfer_id')
+                        and state['transfer_id'] != self.seen_video_transfer and not self.closing
+                        and self.opened and lanes[key]['status'] in ('waiting', 'cancelled')):
+                    # Refresh once after a separate picker finishes. Keep its progress
+                    # visible until the local inventory reflects the new files.
+                    task = self.tasks.get('discovery')
+                    if not task or not task.is_alive():
+                        self.seen_video_transfer = state['transfer_id']
+                        self.tasks['discovery'] = threading.Thread(target=self._discover, daemon=True,
+                                                                  name='studio-local-models')
+                        self.tasks['discovery'].start()
+                    lanes[key].update(external_active=True, external_files=state.get('files', []), external_repo='')
+                    continue
+                active = (key not in self.owned and lanes[key]['status'] != 'running'
+                          and state.get('status') in ('downloading', 'verifying', 'cancelling')
+                          and (key == 'video' or bool(state.get('files'))))
+                lanes[key].update(external_active=active, external_files=state.get('files', []) if active else [],
+                                  external_repo=state.get('repo', '') if active else '')
             return dict(**copy.deepcopy(self.state), **self._speed(),
                         accepted=accepted(self.service.store.root), preparation=dict(self.preparation),
-                        writer_runtime_ready=self.runtime_ready, connected=self.connected, **copy.deepcopy(self.lanes))
+                        writer_runtime_ready=self.runtime_ready, connected=self.connected, **lanes)
 
     def prepare_on_open(self):
         root = self.service.store.root
@@ -424,16 +474,6 @@ class AutomaticSetup(_PackageInstaller):
             with self.lock:
                 if self.lanes['video']['status'] == 'waiting':
                     self.lanes['video'].update(status='error', message=str(exc))
-        try:
-            plan = self._writer().plan('9b')
-            with self.lock:
-                lane = self.lanes['writer']
-                if lane['status'] in ('waiting','cancelled'):
-                    lane.update(remaining_bytes=max(0,plan['download_bytes']-plan.get('runtime_bytes',0)))
-                    if plan['connected']:
-                        lane.update(status='completed')
-        except Exception:
-            pass  # A writer choice can be retried independently of video.
 
     def start(self, payload):
         if payload.get('pack') not in ('prepare','all'):
@@ -526,6 +566,20 @@ class AutomaticSetup(_PackageInstaller):
             elif action == 'start':
                 if self.lanes[key]['status'] == 'cancelling':
                     raise StudioError('Дождитесь остановки загрузки.',409)
+                if self.lanes[key]['status'] in ('queued', 'running'):
+                    return self.status()
+                if key == 'writer':
+                    choice = payload.get('model', self.writer_model)
+                    if not isinstance(choice, str) or choice not in WRITER_LABELS:
+                        raise StudioError('Выберите доступную модель сценариста.')
+                    if payload.get('switch_model') is True:
+                        current = self.service.settings.get()
+                        self.choices['replace_writer'] = (current.get('builtin_model')
+                                                          if current.get('provider') == 'builtin' else None)
+                    elif self.lanes[key]['status'] not in ('cancelled', 'error'):
+                        self.choices.pop('replace_writer', None)
+                    self.writer_model = choice
+                    self.choices['writer_model'] = choice
                 self._begin(key)
             else:
                 raise StudioError('Неизвестное действие.')
@@ -569,9 +623,11 @@ class AutomaticSetup(_PackageInstaller):
                 start = lambda: manager.start(engine,16,'standard',configure=False)
             else:
                 manager = self._writer()
-                plan = manager.plan('9b')
+                choice = self.writer_model
+                plan = manager.plan(choice)
                 size = plan['download_bytes']
-                start = lambda: manager.start('9b')
+                replace = self.choices.get('replace_writer')
+                start = lambda: manager.start(choice, replace_model=replace) if replace else manager.start(choice)
             with self.lock:
                 lane.update(total_bytes=size, remaining_bytes=plan.get('remaining_bytes',size))
             if stop.is_set():
@@ -601,6 +657,8 @@ class AutomaticSetup(_PackageInstaller):
                 self.owned.pop(key,None)
                 if stop.is_set():
                     raise InterruptedError()
+                if key == 'writer':
+                    self.choices.pop('replace_writer', None)
                 self._save_choice(key,'ready')
                 lane.update(status='completed',bytes=size,remaining_bytes=0,network_speed=0,message='')
         except Exception as exc:

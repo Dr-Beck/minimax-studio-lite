@@ -23,6 +23,47 @@ WRITER_BUNDLE = {
 }
 
 
+WRITER_27B = {
+    'repo': 'unsloth/Qwen3.8-27B-GGUF',
+    'revision': '4af51b3542f775b0a8e4b310bfb3f17e01c306c9',
+    'files': [
+        {'name': 'Qwen3.8-27B-UD-IQ3_S.gguf', 'bytes': 12040883104,
+         'sha256': 'd847e2c1e4aa276e4b7b8e9ad7628050e61e165d49ab995407bc36677a6f3864'},
+        {'name': 'mmproj-BF16.gguf', 'bytes': 931146432,
+         'sha256': '83ee4f4f205fa514161778c41df1ea14144faa0f713510893b63c2395f5c2d53'},
+    ],
+}
+WRITER_LABELS = {'9b': 'Qwen 3.5 9B', '27b': 'Qwen 3.8 27B · UD-IQ3_S'}
+
+
+def bundle(choice):
+    if choice == '9b':
+        return WRITER_BUNDLE
+    if choice == '27b':
+        return WRITER_27B
+    raise StudioError('Выберите доступную модель сценариста.')
+
+
+def writer_options(root):
+    # Local file metadata only. Previewing the other model must never change
+    # the download manager's current plan or start either transfer.
+    options = []
+    for key, label in WRITER_LABELS.items():
+        meta = bundle(key)
+        folder = root / 'models/writer' / meta['repo'].replace('/', '--')
+        missing = 0
+        for f in meta['files']:
+            try:
+                if (folder / f['name']).stat().st_size == f['bytes']:
+                    continue
+            except OSError:
+                pass
+            missing += f['bytes']
+        options.append(dict(id=key, label=label, remaining_bytes=missing, repo=meta['repo'],
+                            files=[f['name'] for f in meta['files']]))
+    return options
+
+
 def selection_snapshot(settings):
     value = settings.get()
     keys = ('provider', 'builtin_model', 'model', 'base_url', 'api_style', 'codex_model')
@@ -59,9 +100,7 @@ class WriterSetup:
         return {'runtime_kind': kind, 'download_bytes': size}
 
     def plan(self, choice):
-        if choice != '9b':
-            raise StudioError('Выберите доступную модель сценариста.')
-        meta = WRITER_BUNDLE
+        meta = bundle(choice)
         preset = next(p for p in PRESETS if p['repo'] == meta['repo'])
         files = [next((f for f in meta['files'] if f['name'] == name), None)
                  for name in (preset['file'], preset['projector'])]
@@ -112,6 +151,10 @@ class WriterSetup:
             self.downloader.cancel.clear()
             self.downloader.state = {'status': 'downloading', 'message': 'Подготавливаем сценариста…',
                                      'bytes': 0, 'total_bytes': size}
+            if pending is not None:
+                offered = args[0]
+                self.downloader.state.update(repo=offered['meta']['repo'],
+                                             files=[f['name'] for f in offered['files']])
             self.pending_sizes = pending or {}
             self.runtime_stage = pending is None
             self.state = dict(self.downloader.state)
@@ -153,13 +196,13 @@ class WriterSetup:
             self.state = dict(status=status, message=message, runtime_kind=kind,
                               bytes=done, total_bytes=size, setup_bytes=done, network_speed=0)
 
-    def start(self, choice):
+    def start(self, choice, *, replace_model=None):
         with self.lock:
             if self.thread and self.thread.is_alive():
                 raise StudioError('Настройка сценариста уже идёт.', 409)
             if not self.offered or self.offered['choice'] != choice:
                 raise StudioError('Сначала проверьте размер загрузки.')
-            offered = self.offered
+            offered = dict(self.offered, replace_model=replace_model)
             with self.service.store.lock:
                 baseline = selection_snapshot(self.writer.settings)
             target = self.writer.root / 'models/writer' / offered['meta']['repo'].replace('/', '--')
@@ -201,7 +244,9 @@ class WriterSetup:
                 current = selection_snapshot(self.writer.settings)
                 if current['provider'] == 'builtin' and current['builtin_model'] == selected:
                     connected = True
-                elif current == baseline and factory_selection(baseline):
+                elif current == baseline and (factory_selection(baseline) or (
+                        offered.get('replace_model') and current['provider'] == 'builtin'
+                        and current['builtin_model'] == offered['replace_model'])):
                     self.writer.settings.update({'provider': 'builtin', 'builtin_model': selected})
                     connected = True
             message = 'Сценарист готов и подключён.' if connected else 'Модель готова. Текущие настройки сохранены; выбрать её можно в настройках сценариста.'

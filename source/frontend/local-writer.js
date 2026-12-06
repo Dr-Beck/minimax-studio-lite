@@ -22,7 +22,7 @@ dialog.innerHTML=`<div class="section-heading"><h2>${globalThis.studioEnglish?"W
  <label>${globalThis.studioEnglish?"KV cache":"KV-кеш"}<select id="lw-kv"><option value="q4_0">${globalThis.studioEnglish?"4-bit · Q4_0 · less memory":"4 бита · Q4_0 · меньше памяти"}</option><option value="q8_0">${globalThis.studioEnglish?"8-bit · Q8_0":"8 бит · Q8_0"}</option><option value="f16">${globalThis.studioEnglish?"16-bit · F16":"16 бит · F16"}</option></select></label>
  <div class="button-row"><button type="button" id="lw-unload">${globalThis.studioEnglish?"Unload model":"Выгрузить модель"}</button><button type="button" id="lw-runtime" hidden>${globalThis.studioEnglish?"Install engine":"Установить движок"}</button></div>
  <label>${globalThis.studioEnglish?"Additional GGUF folder":"Дополнительная папка GGUF"}<input id="lw-folder" placeholder="${globalThis.studioEnglish?"Folder path":"Путь к папке"}"></label><button type="button" id="lw-add-folder">${globalThis.studioEnglish?"Find models in folder":"Найти модели в папке"}</button></details>
- <details><summary>${globalThis.studioEnglish?"Download model":"Скачать модель"}</summary><label>${globalThis.studioEnglish?"Model":"Модель"}<select id="lw-preset"></select></label><label id="lw-custom-label" hidden>${globalThis.studioEnglish?"Hugging Face · author/model":"Hugging Face · автор/модель"}<input id="lw-repo" placeholder="${globalThis.studioEnglish?"Author/model":"Автор/модель"}"></label><div class="button-row"><button type="button" id="lw-files">${globalThis.studioEnglish?"Show options":"Показать варианты"}</button><button type="button" id="lw-repo-save" hidden>${globalThis.studioEnglish?"Save repository":"Сохранить репозиторий"}</button><button type="button" id="lw-repo-remove" hidden>${globalThis.studioEnglish?"Remove from saved":"Удалить из сохранённых"}</button></div>
+ <details id="lw-catalog"><summary>${globalThis.studioEnglish?"Model catalog":"Каталог моделей"}</summary><label>${globalThis.studioEnglish?"Model":"Модель"}<select id="lw-preset"></select></label><label id="lw-custom-label" hidden>${globalThis.studioEnglish?"Hugging Face · author/model":"Hugging Face · автор/модель"}<input id="lw-repo" placeholder="${globalThis.studioEnglish?"Author/model":"Автор/модель"}"></label><div class="button-row"><button type="button" id="lw-files">${globalThis.studioEnglish?"Show options":"Показать варианты"}</button><button type="button" id="lw-repo-save" hidden>${globalThis.studioEnglish?"Save repository":"Сохранить репозиторий"}</button><button type="button" id="lw-repo-remove" hidden>${globalThis.studioEnglish?"Remove from saved":"Удалить из сохранённых"}</button></div>
  <div id="lw-download-options" hidden><label>GGUF<select id="lw-file"></select></label><label>${globalThis.studioEnglish?"Vision encoder":"Vision-энкодер"}<select id="lw-projector"><option value="">${globalThis.studioEnglish?"No encoder · text only":"Без энкодера · только текст"}</option></select></label><p id="lw-size"></p><button type="button" id="lw-download">${globalThis.studioEnglish?"Download":"Скачать"}</button></div>
  <p id="lw-download-status" role="status"></p><button type="button" id="lw-download-cancel" hidden>${globalThis.studioEnglish?"Stop download":"Остановить скачивание"}</button></details>
  </section>`;
@@ -163,15 +163,18 @@ async function poll(){
   contextStatus.textContent=s.status==='ready'&&Number.isFinite(actualContext)&&actualContext>0?(globalThis.studioEnglish?"Loaded context: ":'Загруженный контекст: ')+actualContext.toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU')+(globalThis.studioEnglish?" tokens":' токенов')+(Number.isFinite(modelMax)&&modelMax>0?(globalThis.studioEnglish?" · model limit: ":' · предел модели: ')+modelMax.toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU'):'')+(fallback?' · '+fallback:'')+'.':s.status==='loading'&&Number(s.context_attempt)>0?(globalThis.studioEnglish?"Selecting context: trying ":'Подбираем контекст: пробуем ')+Number(s.context_attempt).toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU')+(globalThis.studioEnglish?" tokens":' токенов')+(fallback?' · '+fallback:'')+'.':(globalThis.studioEnglish?"Actual context appears after the model loads.":'Фактический контекст появится после загрузки модели.');
   if(s.status==='ready'&&Number.isFinite(actualContext)&&actualContext>0)loaded.textContent+=(globalThis.studioEnglish?" · context ":' · контекст ')+actualContext.toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU')+(globalThis.studioEnglish?" tokens":' токенов')+(fallback?' · '+fallback:'');
   liveProgress.textContent=window.studioWriterProgress?.(s.progress)||'';liveProgress.hidden=!s.busy||!liveProgress.textContent;
-  const d=snapshot.downloads,active=['downloading','cancelling'].includes(d.status);$('lw-download-cancel').hidden=!active;$('lw-download').disabled=active||!repoPlan||!$('lw-file').value||!$('lw-projector').value;$('lw-runtime').disabled=active;$('lw-download-status').textContent=d.status==='idle'?'':wrWriterSystem(d.message)+(d.total_bytes?' · '+Math.round(d.bytes/d.total_bytes*100)+'%':'');
-  for(const button of $('lw-models').querySelectorAll('.writer-vision-download'))button.disabled=active;
+  const d=snapshot.downloads,active=['downloading','verifying','cancelling'].includes(d.status);$('lw-download-cancel').hidden=!active;$('lw-download').disabled=active||!repoPlan||!$('lw-file').value||!$('lw-projector').value;$('lw-runtime').disabled=active;$('lw-download-status').textContent=d.status==='idle'?'':wrWriterSystem(d.message)+(d.total_bytes?' · '+Math.round(d.bytes/d.total_bytes*100)+'%':'');
+  for(const button of $('lw-models').querySelectorAll('.writer-vision-download')){
+    button.disabled=active;
+    button.hidden=active||guidedWriterBusy();
+  }
   for(const cancel of $('lw-models').querySelectorAll('.writer-vision-cancel'))cancel.hidden=!active||cancel.dataset.model!==d.vision_model_id;
   for(const status of $('lw-models').querySelectorAll('.writer-vision-progress'))status.textContent=status.dataset.model===d.vision_model_id&&d.status!=='idle'?wrWriterSystem(d.message||'')+(d.total_bytes?' · '+Math.round(d.bytes/d.total_bytes*100)+'%':'')+(d.bytes_per_second>0?' · '+(d.bytes_per_second/1e6).toFixed(1)+(globalThis.studioEnglish?" MB/s":' МБ/с'):''):'';
   if(['completed','error','cancelled'].includes(d.status)&&before?.downloads.status!==d.status&&dialog.open)queueMicrotask(refresh);
-  drawReasoning();drawRuntime();paintDisabled();updateServerStatus();
+  drawReasoning();drawRuntime();paintDisabled();updateServerStatus();size();
  }catch(e){if(dialog.open)error(e);}finally{polling=false;}
 }
-async function open(){if(!dialog.open){const cfg=snapshot?.settings;if(cfg?.provider==='local'){$('lw-manual-url').value=cfg.base_url||'';$('lw-manual-model').value=cfg.model||'';}$('lw-manual-status').textContent='';dialog.showModal();}dialog.scrollTop=0;const cfg=snapshot?.settings,cloud=['chatgpt','openai','deepseek','openrouter','compatible'].includes(cfg?.provider)&&(cfg.provider==='chatgpt'?!!cfg.codex_model:!!cfg.model);await setSource(cfg?.provider==='builtin'?'builtin':cloud?'cloud':'local');await refresh();}
+async function open(){window.dispatchEvent(new Event('studio:check-transfers'));if(!dialog.open){const cfg=snapshot?.settings;if(cfg?.provider==='local'){$('lw-manual-url').value=cfg.base_url||'';$('lw-manual-model').value=cfg.model||'';}$('lw-manual-status').textContent='';dialog.showModal();}dialog.scrollTop=0;const cfg=snapshot?.settings,cloud=['chatgpt','openai','deepseek','openrouter','compatible'].includes(cfg?.provider)&&(cfg.provider==='chatgpt'?!!cfg.codex_model:!!cfg.model);await setSource(cfg?.provider==='builtin'?'builtin':cloud?'cloud':'local');await refresh();}
 header.onclick=open;$('lw-close').onclick=()=>{dialog.close();document.dispatchEvent(new Event('studio:writer-changed'));};dialog.addEventListener('close',()=>{placeCloudForm(false);$('lw-manual-key').value='';});$('lw-refresh').onclick=refresh;$('lw-search').oninput=draw;
 $('lw-unload').onclick=async()=>{try{await api('unload',{});await poll();}catch(e){error(e);}};
 $('lw-load').onclick=async()=>{try{await api('load',{});await poll();}catch(e){error(e);}};
@@ -234,14 +237,61 @@ $('lw-files').onclick=async()=>{
  }catch(e){if(request===repoRequest){repoPlan=null;error(e);}}
  finally{$('lw-files').disabled=false;}
 };
+function guidedWriterBusy(){
+ const w=window.studioSetupState?.writer;
+ return ['queued','running','cancelling'].includes(w?.status);
+}
+function writerReservation(repo,names){
+ const w=window.studioSetupState?.writer;
+ const same=(a,b)=>!!a&&a.toLowerCase()===b?.toLowerCase();
+ const includes=(source,files)=>same(repo,source)&&!!names[0]&&files?.some(f=>same(f,names[0]));
+ if((w?.external_active&&includes(w.external_repo,w.external_files))||
+    (guidedWriterBusy()&&includes(w.repo,w.files)))
+   return globalThis.studioEnglish?'Already in the download queue':'Уже в очереди загрузки';
+ if(['cancelled','error','completed_with_warnings'].includes(w?.status)&&includes(w.repo,w.files))
+   return globalThis.studioEnglish?'Resume in Studio setup':'Продолжите в настройке Studio';
+ const installed=w?.options?.some(o=>o.remaining_bytes===0&&includes(o.repo,o.files)&&
+   names.filter(n=>n&&n!=='text-only').every(n=>o.files.some(f=>same(f,n))));
+ if(installed)return globalThis.studioEnglish?'Already installed':'Уже установлено';
+ return '';
+}
+window.addEventListener('studio:setup-transfers',size);
 function size(){
+ const active=window.studioSetupState?.writer?.external_active||['downloading','verifying','cancelling'].includes(snapshot?.downloads?.status);
+ // Preserve the expanded catalog and the selected files. A guide-owned
+ // transfer is paused/resumed in the guide, including between its two files.
+ const guided=guidedWriterBusy();
+ if(guided)$('lw-download-cancel').hidden=true;
+ for(const opt of $('lw-preset').options){
+   const preset=catalog?.presets?.[Number(opt.value)];
+   if(!preset)continue;
+   const reason=writerReservation(preset.repo,[preset.file,preset.projector]);
+   opt.dataset.label??=opt.textContent;
+   const label=reason?preset.name+' · '+reason:opt.dataset.label;
+   if(opt.textContent!==label)opt.textContent=label;
+ }
  if(!repoPlan)return;
  const names=[$('lw-file').value,$('lw-projector').value],missing=!names[0]||!names[1];
- $('lw-download').disabled=missing||['downloading','cancelling'].includes(snapshot?.downloads.status);
+ const reason=writerReservation(repoPlan.repo,names);
+ $('lw-download').hidden=active||guided||!!reason;
+ $('lw-download').disabled=missing||$('lw-download').hidden;
+ if($('lw-download').hidden){
+   $('lw-size').textContent=reason||(globalThis.studioEnglish?'A download is in progress.':'Загрузка уже идёт.');
+   return;
+ }
  $('lw-size').textContent=missing?(globalThis.studioEnglish?"Choose a model and vision encoder, or explicitly select text-only mode.":'Выберите модель и vision-энкодер или явно укажите режим только текста.'):(globalThis.studioEnglish?"Download ":'Скачать ')+(repoPlan.files.filter(x=>names.includes(x.name)).reduce((n,x)=>n+x.bytes,0)/1024**3).toFixed(1)+(globalThis.studioEnglish?" GB":' ГБ');
 }
 $('lw-file').onchange=size;$('lw-projector').onchange=size;
-$('lw-download').onclick=async()=>{if(!repoPlan||!$('lw-file').value||!$('lw-projector').value)return;try{await api('download',{repo:repoPlan.repo,files:[$('lw-file').value,$('lw-projector').value].filter(x=>x&&x!=='text-only')});await poll();}catch(e){error(e);}};
+$('lw-download').onclick=async()=>{
+ size();
+ if(!repoPlan||$('lw-download').disabled)return;
+ $('lw-download').disabled=true;
+ try{
+  await api('download',{repo:repoPlan.repo,files:[$('lw-file').value,$('lw-projector').value].filter(x=>x&&x!=='text-only')});
+  window.dispatchEvent(new Event('studio:check-transfers'));
+  await poll();
+ }catch(e){error(e);size();}
+};
 $('lw-download-cancel').onclick=async()=>{try{await api('download-cancel',{});await poll();}catch(e){error(e);}};
 const existing=$('local-server-list');if(existing)existing.closest('section').hidden=true;
 const providerChange=$('provider').onchange;$('provider').onchange=()=>{providerChange();if($('provider').value==='builtin'){$('settings-dialog').close();open();}};

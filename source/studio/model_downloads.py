@@ -220,7 +220,8 @@ class ModelDownloads:
             if self.state['status'] in ('downloading', 'cancelling'):
                 raise StudioError('Скачивание уже идёт.', 409)
             self.cancel.clear()
-            self.state = {'status': 'downloading', 'message': 'Начинаем скачивание', 'bytes': 0, 'total_bytes': plan['bytes'], 'threads': threads, 'transfer_id': uuid.uuid4().hex}
+            self.state = {'status': 'downloading', 'message': 'Начинаем скачивание', 'bytes': 0, 'total_bytes': plan['bytes'], 'threads': threads, 'transfer_id': uuid.uuid4().hex,
+                          'files': [f['name'] for f in plan['files']]}
             started = dict(self.state)
         threading.Thread(target=self._run, args=(plan, threads, configure), daemon=True, name='studio-model-download').start()
         return started

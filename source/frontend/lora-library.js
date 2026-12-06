@@ -43,6 +43,9 @@
     finally { controls.forEach((node, i) => { node.disabled = disabled[i]; }); busy = false; syncControls(); }
   }
   function syncControls(){
+    // The transfer card already shows the file, progress and cancel action.
+    recommended.hidden=transferActive;
+    $('lora-download-details').hidden=transferActive;
     $('lora-import').disabled=busy||transferActive;$('lora-plan-button').disabled=busy||transferActive;
     $('lora-download-threads').disabled=busy||transferActive;$('lora-download-start').disabled=busy||transferActive||!plan||plan.compatibility==='incompatible';
   }
@@ -77,7 +80,7 @@
     const current = ++revision, result = await api('/api/loras');
     if (current !== revision || !dialog.open) return;
     catalog = {...result, items:result.items || []}; render(preserve); showDownload(result.download);
-    recommended.replaceChildren(...(result.recommended||[]).filter(item=>!catalog.items.some(row=>row.name.split('/').pop()===item.filename)).map(item=>{
+    recommended.replaceChildren(...(result.recommended||[]).filter(item=>![...catalog.items,...(catalog.hidden_items||[])].some(row=>row.name.split('/').pop()===item.filename)).map(item=>{
       const box=text('div','');box.append(text('p',`${item.title} · ${globalThis.studioMessage?.(item.description) ?? item.description} ${globalThis.studioEnglish ? "Strength" : "Сила"} ${item.default_strength}${globalThis.studioEnglish ? " · phrase" : "; фраза"} ${item.trigger_words}.`),action((globalThis.studioEnglish ? "Check and download" : "Проверить и скачать"),()=>{$('lora-download-details').open=true;$('lora-url').value=item.url;$('lora-plan-form').requestSubmit();}));return box;
     }));
     document.dispatchEvent(new CustomEvent('studio:lora-library-changed', {detail:catalog}));

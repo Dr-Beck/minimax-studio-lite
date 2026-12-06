@@ -43,13 +43,47 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
   const fields = ['ref2va','fl2va','encoder','vae'];
   const picked = new Set();
   const selectedOption = field => $('h3-'+field).selectedOptions[0];
+  const basename = path => (path||'').split(/[\\/]/).pop().toLowerCase();
+  function transferLabel(name) {
+    const video=window.studioSetupState?.video;
+    if(!video||!name)return '';
+    const owns=files=>files?.some(file=>basename(file)===basename(name));
+    if(video.external_active&&owns(video.external_files))return t('Уже загружается','Downloading');
+    if(!owns(video.files))return '';
+    if(['cancelled','error','completed_with_warnings'].includes(video.status))
+      return t('Продолжите в настройке Studio','Resume in Studio setup');
+    return ['queued','running','cancelling'].includes(video.status)
+      ? t('Загружается в настройке Studio','Downloading in Studio setup') : '';
+  }
+  function markTransfers() {
+    for(const field of fields){
+      for(const opt of $('h3-'+field).options){
+        if(!opt.dataset.download)continue;
+        const label=transferLabel(opt.value);
+        opt.textContent=opt.dataset.format+(label?' · '+label:t(' · скачать ',' · download ')+gb(Number(opt.dataset.download)));
+        opt.disabled=!!label;
+      }
+    }
+    showSize();
+  }
+  let inventoryMessage='';
+  function showInventory() {
+    const v=window.studioSetupState?.video;
+    const node=$('h3-models-status');
+    if(node.textContent!==inventoryMessage&&inventoryMessage)return;
+    inventoryMessage=v?.status==='cancelled'?t('Загрузка моделей на паузе. Продолжить можно в настройке Studio.','Video download paused. Resume in Studio setup.'):
+      v?.external_active||['running','queued','cancelling'].includes(v?.status)
+        ?t('Модели загружаются. Список обновится автоматически.','Models are downloading. The list will refresh automatically.')
+        :t('Найдено моделей H3: ','H3 models found: ')+catalog.models.length+'. '+wrH3System(catalog.note);
+    node.textContent=inventoryMessage;
+  }
   function pendingFiles() {
     // A new Lite already names its default encoder before the user installs
     // video. Editing an unrelated setting must never start that download.
     return fields.filter(field => picked.has(field)).map(selectedOption).filter(o => o?.dataset.download);
   }
   function showSize() {
-    const files = pendingFiles();
+    const files = pendingFiles().filter(o=>!transferLabel(o.value));
     const size = files.reduce((sum,o) => sum + Number(o.dataset.download), 0);
     $('h3-models-save').textContent = size
       ? t('Скачать до ','Download up to ') + gb(size) + t(' и применить',' and apply')
@@ -66,8 +100,9 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
         + (format === 'INT4' ? t(' · только простые ролики',' · very simple clips only') : '');
       option(select, file.name, label + t(' · скачать ',' · download ') + gb(file.bytes));
       select.lastElementChild.dataset.download = String(file.bytes);
+      select.lastElementChild.dataset.format = label;
     }
-    showSize();
+    markTransfers();
   }
   dialog.addEventListener('change',event => {
     const field = fields.find(key => event.target === $('h3-'+key));
@@ -124,6 +159,10 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
     const automatic = !$('h3-' + mode).value;
     const name = $('h3-' + mode).value || catalog.automatic[mode].model;
     const model = catalog.models.find(m => m.id.replaceAll('\\', '/') === name.replaceAll('\\', '/'));
+    if(!model&&transferLabel(name)){
+      $('h3-'+mode+'-note').textContent=transferLabel(name);
+      return;
+    }
     $('h3-' + mode + '-note').textContent = model
       ? `${model.quantization} · ${(model.bytes / 1024 ** 3).toFixed(2)}${globalThis.studioEnglish?" GiB. ":" ГиБ. "}` + (name === catalog.defaults[mode] ? (globalThis.studioEnglish?"Standard Studio model.":'Стандартная модель Studio.') : (globalThis.studioEnglish?"Experimental model: quality must be checked.":'Экспериментальная модель: качество ещё нужно проверить.')) + (!model.mode_known ? (globalThis.studioEnglish?" Model mode was not specified by its author.":' Режим не указан автором файла.') : '')
       : (globalThis.studioEnglish?"File not found. Add the model or choose an installed one.":'Файл не найден. Добавьте модель или выберите установленную.');
@@ -189,13 +228,28 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
     try {
       const data = await api('/api/models/h3');
       if (revision !== token) return;
-      catalog = data; fill(values); $('h3-models-status').textContent = `${globalThis.studioEnglish?"H3 models found: ":"Найдено моделей H3: "}${catalog.models.length}. ${wrH3System(catalog.note)}`;
+      catalog = data; fill(values); inventoryMessage=''; showInventory();
     } catch (error) {
       if (revision !== token) return;
       catalog = null; $('h3-models-status').textContent = wrH3System(error.message);
     } finally { if (revision === token) busy(false); }
   }
-  button.onclick = () => { dialog.showModal(); if (!applying) refresh(); };
+  button.onclick = () => {
+    dialog.showModal();
+    window.dispatchEvent(new Event('studio:check-transfers'));
+    if (!applying) refresh();
+  };
+  let priorTransfer=false;
+  window.addEventListener('studio:setup-transfers',()=>{
+    const v=window.studioSetupState?.video;
+    const wasActive=priorTransfer;
+    priorTransfer=!!v?.external_active||['running','queued','cancelling'].includes(v?.status);
+    if(!dialog.open||!catalog||applying||loading)return;
+    if(wasActive&&!priorTransfer){refresh(true);return;}
+    markTransfers();
+    showInventory();
+    for(const mode of ['ref2va','fl2va'])description(mode);
+  });
   $('h3-models-close').onclick = () => dialog.close();
   dialog.addEventListener('close', () => { if (!dialog.open) ++token; });
   let encoderScan = false;
@@ -253,15 +307,17 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
   }
   async function downloadSelected(files) {
     const baseline = snapshot(catalog);
+    $('h3-models-save').hidden=true;
     status.textContent = t('Начинаем загрузку…','Starting download…');
     let state = await api('/api/setup/download','POST',{pack:files, threads:16, confirmed:true});
     if (!state.transfer_id) throw Error(t('Обновите Studio и повторите попытку.','Update Studio and try again.'));
     transfer = {id:state.transfer_id, cancelled:false};
+    window.dispatchEvent(new Event('studio:check-transfers'));
     bar.hidden = stop.hidden = stop.disabled = false;
     while (true) {
       if (state.transfer_id !== transfer.id)
         throw Error(t('Загрузка сменилась. Проверьте выбор и нажмите «Применить».','Download changed. Review your selection and click Apply.'));
-      if (!['downloading','cancelling'].includes(state.status)) break;
+      if (!['downloading','verifying','cancelling'].includes(state.status)) break;
       const fraction = Math.min(1,(state.bytes || 0) / (state.total_bytes || 1));
       bar.value = fraction;
       const speed = (state.network_speed || state.bytes_per_second || 0) / 1e6;
@@ -288,6 +344,8 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
   }
   $('h3-models-form').onsubmit = async event => {
     event.preventDefault(); if (loading || !catalog) return;
+    const reserved=pendingFiles().map(o=>transferLabel(o.value)).find(Boolean);
+    if(reserved){status.textContent=reserved;return;}
     if ([...dialog.querySelectorAll('select')].some(s => s.selectedOptions[0]?.dataset.missing === 'true')) {
       $('h3-models-status').textContent = (globalThis.studioEnglish?"Select installed files or restore standard models.":'Выберите установленные файлы или верните стандартные модели.'); return;
     }
@@ -321,6 +379,7 @@ const wrH3System = value => globalThis.studioMessage?.(value) ?? value;
       applying = false;
       transfer = null;
       bar.hidden = stop.hidden = true;
+      $('h3-models-save').hidden=false;
       busy(false);
     }
   };

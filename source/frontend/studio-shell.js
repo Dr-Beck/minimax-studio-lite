@@ -349,12 +349,22 @@ $('quick-effort').onchange=()=>saveInlineWriter();
     serverStatus.textContent=(globalThis.studioEnglish?"Local server list refreshed.":'Список локальных серверов обновлён.');serverStatus.className='muted';
     $('installation-list').replaceChildren();
     if(!result.installations.length){const p=document.createElement('p');p.textContent=(globalThis.studioEnglish?"MiniMax was not found nearby. Select your installed build folder. If you do not have one, move or install MiniMax with models first; Studio alone is not enough to generate video.":'MiniMax рядом не найден. Выберите папку вашей установленной сборки. Если её нет, сначала перенесите или установите MiniMax с моделями; одной копии Studio для генерации видео недостаточно.');$('installation-list').append(p);}
-    for(const item of result.installations){const card=document.createElement('article');card.className='connection-card';const h=document.createElement('h4');h.textContent=item.path;card.append(h);const list=document.createElement('ul');for(const check of item.checks){const li=document.createElement('li');li.textContent=(check.ok?'✓ ':(globalThis.studioEnglish?"Required: ":'Нужно добавить: '))+check.name+(check.ok?'':' — '+check.help);list.append(li);}card.append(list);
-      for(const [mode,profile] of Object.entries(item.profiles)){const p=document.createElement('p');p.textContent=(mode==='standard'?(globalThis.studioEnglish?"Video from description":'Видео по описанию'):(globalThis.studioEnglish?"Frames, intro and outro":'Кадры, интро и аутро'))+': '+(profile.ready?(globalThis.studioEnglish?"files found":'файлы найдены'):(globalThis.studioEnglish?"some files missing":'не все файлы найдены'));card.append(p);for(const f of profile.files.filter(x=>!x.ok)){const line=document.createElement('p');line.className='missing-model';line.textContent=(globalThis.studioEnglish?"Not found: ":'Не найден ')+f.name+(globalThis.studioEnglish?" — folder models/":' — папка models/')+f.folder;card.append(line);}}
+    for(const item of result.installations){const card=document.createElement('article');card.className='connection-card';const h=document.createElement('h4');h.textContent=item.path;card.append(h);const inventory=document.createElement('div');inventory.className='installation-inventory';card.append(inventory);const list=document.createElement('ul');for(const check of item.checks){const li=document.createElement('li');li.textContent=(check.ok?'✓ ':(globalThis.studioEnglish?"Required: ":'Нужно добавить: '))+check.name+(check.ok?'':' — '+check.help);list.append(li);}inventory.append(list);
+      for(const [mode,profile] of Object.entries(item.profiles)){const p=document.createElement('p');p.textContent=(mode==='standard'?(globalThis.studioEnglish?"Video from description":'Видео по описанию'):(globalThis.studioEnglish?"Frames, intro and outro":'Кадры, интро и аутро'))+': '+(profile.ready?(globalThis.studioEnglish?"files found":'файлы найдены'):(globalThis.studioEnglish?"some files missing":'не все файлы найдены'));inventory.append(p);for(const f of profile.files.filter(x=>!x.ok)){const line=document.createElement('p');line.className='missing-model';line.textContent=(globalThis.studioEnglish?"Not found: ":'Не найден ')+f.name+(globalThis.studioEnglish?" — folder models/":' — папка models/')+f.folder;inventory.append(line);}}
       const help=document.createElement('p');help.className='muted';help.textContent=(globalThis.studioEnglish?"Switching engines changes the ComfyUI installation used. Connected model libraries remain available.":'Смена движка изменит используемую установку ComfyUI. Подключённые библиотеки моделей сохранятся.');card.append(help);
       const apply=document.createElement('button');apply.type='button';apply.textContent=(globalThis.studioEnglish?"Use this engine":'Использовать этот движок');apply.disabled=!item.python_path;apply.onclick=async()=>{try{await save({comfy_path:item.comfy_path,python_path:item.python_path,text_encoder:item.encoder||''});window.dispatchEvent(new Event('studio:models-changed'));}catch(e){error(e);}};card.append(apply);
 
-      if(!item.ready){const download=document.createElement('button');download.type='button';download.textContent=(globalThis.studioEnglish?"Download missing models":'Скачать недостающие модели');download.onclick=()=>window.studioDownloads.plan(item.path);card.append(download);}
+      if(!item.ready){
+        const download=document.createElement('button');
+        download.type='button';
+        download.textContent=globalThis.studioEnglish?'Download missing models':'Скачать недостающие модели';
+        download.className='installation-download';
+        const normalize=path=>(path||'').replaceAll('\\','/').replace(/\/$/,'').toLowerCase();
+        if(item.comfy_path&&lastSettings?.comfy_path&&normalize(item.comfy_path)!==normalize(lastSettings.comfy_path))
+          download.classList.add('other-engine');
+        download.onclick=()=>window.studioDownloads.plan(item.path);
+        card.append(download);
+      }
       $('installation-list').append(card);
     }
     $('local-server-list').replaceChildren();
@@ -362,7 +372,7 @@ $('quick-effort').onchange=()=>saveInlineWriter();
     for(const server of result.servers){const card=document.createElement('article');card.className='connection-card';const h=document.createElement('h4');h.textContent=server.name;card.append(h);const p=document.createElement('p');p.className='muted';p.textContent=server.base_url+' · '+server.message;card.append(p);for(const model of server.models){const b=document.createElement('button');b.type='button';b.textContent=(lastSettings?.provider==='local'&&lastSettings.base_url===server.base_url&&lastSettings.model===model.id?(globalThis.studioEnglish?"Selected: ":'Выбрана: '):(globalThis.studioEnglish?"Use: ":'Использовать: '))+model.name;b.onclick=async()=>{if(locked()){message((globalThis.studioEnglish?"Wait for the job to finish.":'Дождитесь завершения задания.'));return;}b.disabled=true;try{current(await api('/api/setup/connect','POST',{base_url:server.base_url,model:model.id}));message((globalThis.studioEnglish?"Local writer connected: ":'Локальный сценарист подключён: ')+model.name+(globalThis.studioEnglish?". No key required.":'. Ключ не требуется.'));draw(result);}catch(e){error(e);}finally{b.disabled=false;}};card.append(b);const vision=document.createElement('p');vision.className='muted';vision.textContent=model.vision_message||(globalThis.studioEnglish?"Image support unknown":'Поддержка картинок неизвестна');card.append(vision);}$('local-server-list').append(card);}
     const count=result.servers.reduce((n,s)=>n+s.models.length,0);button.textContent=(globalThis.studioEnglish?"Setup wizard":'Мастер настройки');
   }
-  async function scan(path){if(scanning){rescan=true;return;}scanning=true;$('connections-scan').disabled=true;message((globalThis.studioEnglish?"Searching installations and local models…":'Ищем установки и локальные модели…'));try{current(await api('/api/settings'));const result=await api('/api/setup/discover','POST',{path:path||''});lastDiscovery=result;draw(result);message((globalThis.studioEnglish?"Search complete. If there are several options, choose one.":'Поиск завершён. Если вариантов несколько, выберите нужный.'));first=false;}catch(e){error(e);}finally{scanning=false;$('connections-scan').disabled=false;if(rescan){rescan=false;scan(lastSettings?.comfy_path);}}}
+  async function scan(path){if(scanning){rescan=true;return;}scanning=true;$('connections-scan').disabled=true;message((globalThis.studioEnglish?"Searching installations and local models…":'Ищем установки и локальные модели…'));try{current(await api('/api/settings'));const result=await api('/api/setup/discover','POST',{path:path||''});lastDiscovery=result;draw(result);message($('guide-settings')?'':(globalThis.studioEnglish?"Search complete. If there are several options, choose one.":'Поиск завершён. Если вариантов несколько, выберите нужный.'));first=false;}catch(e){error(e);}finally{scanning=false;$('connections-scan').disabled=false;if(rescan){rescan=false;scan(lastSettings?.comfy_path);}}}
   window.addEventListener('studio:models-changed',()=>{lastDiscovery=null;if(dialog.open)scan(lastSettings?.comfy_path);});
   button.onclick=()=>{dialog.showModal();scan();};$('connections-close').onclick=()=>{localStorage.setItem('minimax:setup-seen','1');dialog.close();};$('connections-scan').onclick=()=>scan();
   $('installation-inspect').onclick=()=>scan($('installation-path').value.trim());
@@ -410,10 +420,77 @@ $('quick-effort').onchange=()=>saveInlineWriter();
 })();
 (() => {
   const dialog=document.createElement('dialog');dialog.id='model-download-dialog';dialog.innerHTML=`<h2>${globalThis.studioEnglish?"Missing MiniMax models":"Недостающие модели MiniMax"}</h2><p id="download-plan-info"></p><ul id="download-plan-files"></ul><p><a href="https://huggingface.co/Comfy-Org/MiniMax-H3" target="_blank" rel="noopener">${globalThis.studioEnglish?"MiniMax H3 source and terms of use":"Источник и условия использования MiniMax H3"}</a> · Turbo LoRA: drbaph/MiniMax-H3-Turbo-Lora-ComfyUI.</p><label>${globalThis.studioEnglish?"Download threads":"Потоки скачивания"} <select id="model-download-threads"><option value="16">${globalThis.studioEnglish?"16 — faster with a good connection":"16 — быстрее при хорошем интернете"}</option><option value="8">8</option><option value="4">4</option><option value="1">${globalThis.studioEnglish?"1 — if the source does not support parts":"1 — если источник не поддерживает части"}</option></select></label><p>${globalThis.studioEnglish?"Speed depends on the connection and source. Completed parts are retained after stopping.":"Скорость зависит от интернета и источника. После остановки готовые части сохраняются."}</p><p id="model-download-status" role="status"></p><div class="button-row"><button type="button" id="model-download-close">${globalThis.studioEnglish?"Close":"Закрыть"}</button><button type="button" id="model-download-stop" hidden>${globalThis.studioEnglish?"Stop download":"Остановить скачивание"}</button><button type="button" id="model-download-start" class="primary">${globalThis.studioEnglish?"Download this bundle":"Скачать этот комплект"}</button></div>`;document.body.append(dialog);let selected=null;
-  window.studioDownloads={plan:async (path,pack='base')=>{dialog.showModal();$('download-plan-info').textContent=(globalThis.studioEnglish?"Checking files and disk space…":'Проверяем файлы и место на диске…');$('model-download-start').disabled=true;try{selected=await api('/api/setup/download-plan','POST',{path,pack});$('download-plan-files').replaceChildren();for(const f of selected.files){const li=document.createElement('li');li.textContent=f.name+' · '+(f.bytes/1024**3).toFixed(2)+(globalThis.studioEnglish?" GB":' ГБ');$('download-plan-files').append(li);}$('download-plan-info').textContent=selected.message+(globalThis.studioEnglish?" Total ":' Всего ')+(selected.bytes/1024**3).toFixed(1)+(globalThis.studioEnglish?" GB, free ":' ГБ, свободно ')+(selected.free_bytes/1024**3).toFixed(1)+(globalThis.studioEnglish?" GB. Files will be saved to ":' ГБ. Файлы попадут в ')+selected.path+'\\models.';$('model-download-start').disabled=!selected.files.length||selected.free_bytes<selected.remaining_bytes+512*1024**2;}catch(e){$('download-plan-info').textContent=wrShellSystem(e.message);}}};
-  $('model-download-start').onclick=async()=>{if(!selected)return;$('model-download-start').disabled=true;try{await api('/api/setup/download','POST',{path:selected.path,pack:selected.pack||'base',confirmed:true,threads:Number($('model-download-threads').value)});$('model-download-status').textContent=(globalThis.studioEnglish?"Download started.":'Скачивание запущено.');}catch(e){$('model-download-status').textContent=wrShellSystem(e.message);$('model-download-start').disabled=false;}};
-  $('model-download-close').onclick=()=>dialog.close();$('model-download-stop').onclick=async()=>{try{await api('/api/setup/download-cancel','POST',{});}catch(e){$('model-download-status').textContent=wrShellSystem(e.message);}};
-  async function poll(){if(dialog.open){try{const s=await api('/api/setup/downloads');if(s.status!=='idle'){$('model-download-status').textContent=wrShellSystem(s.message)+(s.threads?(globalThis.studioEnglish?" · threads: ":' · потоков: ')+s.threads:'')+(s.total_bytes?' · '+(100*s.bytes/s.total_bytes).toFixed(1)+'%':'');const active=['downloading','cancelling'].includes(s.status);$('model-download-stop').hidden=!active;$('model-download-threads').disabled=active;$('model-download-start').disabled=active||!selected?.files.length;}}catch{}}setTimeout(poll,1500);}poll();
+  const start=$('model-download-start'),stop=$('model-download-stop'),threads=$('model-download-threads');
+  const status=$('model-download-status');
+  let generation=0,submitting=false,active=false;
+  function controls(){
+    const canStart=selected?.files.length&&selected.free_bytes>=selected.remaining_bytes+512*1024**2;
+    start.hidden=!selected?.files.length||active||submitting;
+    start.disabled=!canStart||active||submitting;
+    threads.closest('label').hidden=start.hidden;
+    stop.hidden=!active;
+  }
+  async function readStatus(ticket){
+    const s=await api('/api/setup/downloads');
+    if(!dialog.open||ticket!==generation)return;
+    const wasActive=active;
+    active=['downloading','verifying','cancelling'].includes(s.status);
+    if(active||wasActive){
+      status.textContent=wrShellSystem(s.message)+(s.total_bytes?' · '+(100*s.bytes/s.total_bytes).toFixed(1)+'%':'');
+    }
+    if(wasActive&&!active&&s.status==='ready'){
+      selected=null;
+      $('download-plan-files').replaceChildren();
+      $('download-plan-info').textContent='';
+      window.dispatchEvent(new Event('studio:models-changed'));
+    }
+    controls();
+  }
+  window.studioDownloads={plan:async(path,pack='base')=>{
+    const ticket=++generation;
+    selected=null; active=false; submitting=false;
+    $('download-plan-files').replaceChildren();
+    const info=$('download-plan-info');
+    info.textContent=globalThis.studioEnglish?'Checking files and disk space…':'Проверяем файлы и место на диске…';
+    status.textContent='';controls();dialog.showModal();
+    try{
+      const plan=await api('/api/setup/download-plan','POST',{path,pack});
+      await readStatus(ticket);
+      if(ticket!==generation||!dialog.open)return;
+      selected=plan;
+      for(const f of plan.files){
+        const li=document.createElement('li');
+        li.textContent=f.name+' · '+(f.bytes/1e9).toFixed(2)+(globalThis.studioEnglish?' GB':' ГБ');
+        $('download-plan-files').append(li);
+      }
+      const gb=n=>(n/1e9).toFixed(1)+(globalThis.studioEnglish?' GB':' ГБ');
+      info.textContent=plan.message+(globalThis.studioEnglish?' Remaining ':' Осталось ')+gb(plan.remaining_bytes)+
+        (globalThis.studioEnglish?', free ':', свободно ')+gb(plan.free_bytes)+
+        (globalThis.studioEnglish?'. Files will be saved to ':'. Файлы попадут в ')+plan.path+'\\models.';
+      controls();
+    }catch(e){if(ticket===generation)info.textContent=wrShellSystem(e.message);}
+  }};
+  start.onclick=async()=>{
+    if(start.disabled||!selected)return;
+    const ticket=generation;
+    submitting=true;controls();
+    try{
+      await api('/api/setup/download','POST',{path:selected.path,pack:selected.pack||'base',confirmed:true,threads:Number(threads.value)});
+      window.dispatchEvent(new Event('studio:check-transfers'));
+      if(ticket!==generation)return;
+      active=true;
+      status.textContent=globalThis.studioEnglish?'Download started.':'Скачивание запущено.';
+    }catch(e){if(ticket===generation)status.textContent=wrShellSystem(e.message);}
+    finally{if(ticket===generation){submitting=false;controls();}}
+  };
+  $('model-download-close').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{if(!dialog.open)generation++;});
+  stop.onclick=async()=>{try{await api('/api/setup/download-cancel','POST',{});}catch(e){status.textContent=wrShellSystem(e.message);}};
+  async function poll(){
+    if(dialog.open&&!submitting){try{await readStatus(generation);}catch{}}
+    setTimeout(poll,1500);
+  }
+  poll();
 })();
 (() => {
   const box=document.createElement('section');box.innerHTML=`<h3>${globalThis.studioEnglish?"Check this computer":"Проверка этого компьютера"}</h3><p>${globalThis.studioEnglish?"Check MiniMax libraries and GPU availability. Models are not loaded.":"Проверим библиотеки MiniMax и доступность видеокарты. Модели не загружаются."}</p><button type="button" id="computer-check">${globalThis.studioEnglish?"Check computer":"Проверить компьютер"}</button><p id="computer-status" role="status"></p><ul id="computer-checks"></ul><p id="computer-gpus"></p><a href="https://www.nvidia.com/Download/index.aspx" target="_blank" rel="noopener">${globalThis.studioEnglish?"NVIDIA driver":"Драйвер NVIDIA"}</a>`;$('installation-list').after(box);

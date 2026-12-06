@@ -64,6 +64,41 @@ class SetupTests(unittest.TestCase):
         manifest = json.loads((self.target / 'download-manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['projectors'][self.meta['files'][0]['name']], self.meta['files'][1]['name'])
 
+    def test_27b_uses_only_its_own_model_and_projector_and_reconnects(self):
+        from studio.writer_setup import WRITER_27B, writer_options
+        meta = dict(WRITER_27B, files=[dict(f, bytes=4) for f in WRITER_27B['files']])
+        urls = []
+        def fake_download(url, target, size, sha, cancel, progress, status=None):
+            urls.append(url)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'test')
+        with patch('studio.writer_setup.WRITER_27B', meta), patch('studio.writer_downloads.download_model', fake_download):
+            self.assertEqual(self.setup.plan('27b')['download_bytes'], 8)
+            writer_options(self.store.root)
+            self.setup.start('27b')
+            self.setup.thread.join(3)
+            self.assertTrue(self.setup.status().get('connected'), self.setup.status())
+            self.assertEqual(urls, ['https://huggingface.co/' + meta['repo'] + '/resolve/' +
+                                    meta['revision'] + '/' + f['name'] for f in meta['files']])
+            self.assertFalse(self.target.exists())
+            self.assertEqual(self.setup.plan('27b')['download_bytes'], 0)
+            self.assertEqual([o['remaining_bytes'] for o in writer_options(self.store.root)], [8, 0])
+
+    def test_switch_only_replaces_the_writer_explicitly_selected_for_replacement(self):
+        def fake_download(url, target, size, sha, cancel, progress, status=None):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'x' * size)
+        self.settings.update({'provider': 'builtin', 'builtin_model': '1' * 24})
+        with patch('studio.writer_downloads.download_model', fake_download):
+            self.setup.plan('9b')
+            self.setup.start('9b', replace_model='2' * 24)
+            self.setup.thread.join(3)
+            self.assertEqual(self.settings.get()['builtin_model'], '1' * 24)
+            self.setup.plan('9b')
+            self.setup.start('9b', replace_model='1' * 24)
+            self.setup.thread.join(3)
+            self.assertTrue(self.setup.plan('9b')['connected'])
+
     def test_credentials_and_selection_changes_are_preserved(self):
         self.setup.plan('9b')
         def complete(plan):

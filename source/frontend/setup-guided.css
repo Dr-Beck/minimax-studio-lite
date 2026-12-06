@@ -29,7 +29,7 @@
 }
 #connections-dialog .guide-line button { min-height:34px; font-size:14px }
 #connections-dialog .guide-group { border-top:1px solid var(--guide-rule); padding:14px 0 }
-#connections-dialog .guide-group:has(.guide-row>button[hidden]+button[hidden]) .guide-row { display:none }
+#connections-dialog .guide-row:not(:has(>button:not([hidden]))) { display:none }
 #connections-dialog .guide .guide-error { margin:8px 0; padding-left:10px; border-inline-start:3px solid #ba6749 }
 #connections-dialog #guide-candidates button { display:block; margin-top:6px; text-align:left }
 #connections-dialog .guide-footer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:start; border-top:1px solid var(--guide-rule); padding-top:10px }
@@ -37,6 +37,17 @@
 #connections-dialog #guide-settings[open] { grid-column:1/-1 }
 #connections-dialog #guide-settings[open]~button { grid-column:2 }
 #connections-dialog #guide-settings summary { cursor:pointer; padding:9px 0 }
+/* Source discovery redraws independently of setup. Scope its legacy actions
+   to the standalone browser so a late inventory cannot offer a second job. */
+#connections-dialog #guide-settings :is(#model-source-guidance,#model-source-download,.installation-download:not(.other-engine)),
+#connections-dialog .guide:not(.guide-video-ready) #model-source-browse,
+#connections-dialog .guide-video-reserved :is(#model-source-full,.installation-download,.installation-inventory,#model-source-complete,
+  #model-source-model-count,#model-source-modes,#model-source-encoder:not(:has(select))),
+#connections-dialog .guide-video-busy :is(#model-source-compact,.guide-pack-help,#model-source-start),
+#connections-dialog .guide-video-busy #model-sources details:has(#model-source-full) { display:none!important }
+#connections-dialog #guide-writer-choice { display:grid; gap:5px; margin:10px 0; max-width:26rem }
+#connections-dialog #guide-writer-model { width:100%; min-width:0 }
+#connections-dialog .guide-row button { min-width:0 }
 #studio-first-run p { white-space:pre-line; overflow-wrap:anywhere }
 @media(max-width:580px){
  #connections-dialog>.section-heading { display:grid!important; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; padding-bottom:6px }
