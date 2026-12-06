@@ -92,9 +92,15 @@ internal static class Installer {
     }
     static void ShowStatus(string message) { lock (stateLock) latestStatus = message; }
     [ThreadStatic] static byte[] copyBuffer;
-    static void CopyChecked(Stream input, Stream output) {
+    static void CopyChecked(Stream input, Stream output, Action<int> written = null) {
         var buffer = copyBuffer ?? (copyBuffer = new byte[262144]); int n;
-        while (true) { CheckCancelled(); n = input.Read(buffer, 0, buffer.Length); if (n == 0) break; output.Write(buffer, 0, n); }
+        while (true) {
+            CheckCancelled();
+            n = input.Read(buffer, 0, buffer.Length);
+            if (n == 0) break;
+            output.Write(buffer, 0, n);
+            if (written != null) written(n);
+        }
     }
     static string Config() {
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("installer-url.txt"))
@@ -378,21 +384,36 @@ internal static class Installer {
             string prefix = Path.GetFullPath(app).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int extracted = 0;
-            using (var archive = ZipFile.OpenRead(zip)) foreach (var entry in archive.Entries) {
-                CheckCancelled();
-                if ((extracted % 64) == 0) lock (stateLock) {
-                    stagePercent = (int)(100L * extracted / archive.Entries.Count);
-                    latestStatus = String.Format(LabelFor("Распаковка Studio · {0:N0} из {1:N0} файлов", "Extracting Studio · {0:N0} of {1:N0} files"), extracted, archive.Entries.Count);
+            using (var archive = ZipFile.OpenRead(zip)) {
+                long unpacked = 0, unpackTotal = 0;
+                foreach (var item in archive.Entries) unpackTotal = checked(unpackTotal + item.Length);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                long nextReport = 0;
+                Action<int> report = delegate(int length) {
+                    unpacked += length;
+                    if (clock.ElapsedMilliseconds < nextReport) return;
+                    nextReport = clock.ElapsedMilliseconds + 200;
+                    lock (stateLock) {
+                        if (cancelled) return;
+                        stagePercent = (int)Math.Min(99, 100.0 * unpacked / Math.Max(1L, unpackTotal));
+                        latestStatus = String.Format(LabelFor(
+                            "Распаковка Studio · файл {0:N0} из {1:N0}\nРаспаковано {2:N1} из {3:N1} МБ",
+                            "Extracting Studio · file {0:N0} of {1:N0}\nExtracted {2:N1} of {3:N1} MB"),
+                            extracted, archive.Entries.Count, unpacked / 1000000.0, unpackTotal / 1000000.0);
+                    }
+                };
+                foreach (var entry in archive.Entries) {
+                    CheckCancelled();
+                    ++extracted;
+                    string name = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                    if (name.IndexOf(':') >= 0 || Path.IsPathRooted(name)) throw new Exception("Unsafe archive path.");
+                    string path = Path.GetFullPath(Path.Combine(app, name));
+                    if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !names.Add(path)) throw new Exception("Unsafe or duplicate archive path.");
+                    path = LongPath(path);
+                    if (name.EndsWith("\\")) { Directory.CreateDirectory(path); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    using (var src = entry.Open()) using (var dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) CopyChecked(src, dst, report);
                 }
-                ++extracted;
-                string name = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                if (name.IndexOf(':') >= 0 || Path.IsPathRooted(name)) throw new Exception("Unsafe archive path.");
-                string path = Path.GetFullPath(Path.Combine(app, name));
-                if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !names.Add(path)) throw new Exception("Unsafe or duplicate archive path.");
-                path = LongPath(path);
-                if (name.EndsWith("\\")) { Directory.CreateDirectory(path); continue; }
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (var src = entry.Open()) using (var dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) CopyChecked(src, dst);
             }
             File.Delete(zip);
             // Directory.Move is the commit point; it fails if another copy appears meanwhile.
