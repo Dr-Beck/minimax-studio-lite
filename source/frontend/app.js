@@ -413,6 +413,8 @@ function renderFilm() {
 }
 function controls() {
   const p=state.project,s=sceneObject(),blocked=state.busy||!state.online;
+  $('clone-project').hidden=!!p&&['audio','clip_edit','refmod'].includes(p.workspace);
+  $('clone-project').disabled=blocked||!p;
   const sceneDirty=!!draft('scene'),planDirty=!!draft('plan'),ideaDirty=!!draft('idea');
   const previous=p?.scenes?.find(item=>item.index===state.scene-1);
   const previousReady=mediaMode()!=='standard'||s?.continuity==='none'||state.scene===0||!!previous?.accepted_take_id||!!previous?.takes?.some(t=>t.status==='completed'&&!t.stale);
@@ -528,6 +530,46 @@ async function mutation(task, {skipSave=false}={}) {
   if(state.busy)return;state.epoch++;state.busy=true;controls();
   try {if(!skipSave)await window.studioSave?.flush();await task();}catch(error){notify(error.message);}finally{state.busy=false;render();}
 }
+const cloneButton=document.createElement('button');
+cloneButton.id='clone-project';cloneButton.type='button';
+cloneButton.textContent=globalThis.studioEnglish?'Create copy':'Создать копию';
+document.querySelector('.studio-page-actions').prepend(cloneButton);
+const cloneDialog=document.createElement('dialog');cloneDialog.id='clone-dialog';
+cloneDialog.innerHTML=globalThis.studioEnglish
+  ? '<form method="dialog"><h2>Create a copy</h2><p class="muted">The script, prompts, settings and assigned materials are copied. Takes and exports stay in the original.</p><label>Title<input name="title" maxlength="120" required></label><label>Resolution, MP <input name="resolution" type="number" min="0.01" step="any" placeholder="Keep original"></label><label>Steps <input name="steps" type="number" min="1" max="10000" step="1" placeholder="Keep each scene’s setting"></label><div class="button-row"><button value="cancel" type="button">Cancel</button><button type="submit" class="primary">Create copy</button></div></form>'
+  : '<form method="dialog"><h2>Создать копию</h2><p class="muted">Сценарий, промпты, настройки и назначенные материалы сохранятся. Дубли и готовые видео останутся в исходном проекте.</p><label>Название<input name="title" maxlength="120" required></label><label>Разрешение, Мп <input name="resolution" type="number" min="0.01" step="any" placeholder="Сохранить исходное"></label><label>Шаги <input name="steps" type="number" min="1" max="10000" step="1" placeholder="Сохранить для каждой сцены"></label><div class="button-row"><button value="cancel" type="button">Отмена</button><button type="submit" class="primary">Создать копию</button></div></form>';
+cloneDialog.querySelector('[name=resolution]').min='0';
+const cloneForm=cloneDialog.querySelector('form'),cloneGrid=document.createElement('div');cloneGrid.className='clone-grid';
+cloneForm.querySelector('[name=resolution]').closest('label').before(cloneGrid);
+cloneGrid.append(cloneForm.querySelector('[name=resolution]').closest('label'),cloneForm.querySelector('[name=steps]').closest('label'));
+const cloneAspect=document.createElement('label');cloneAspect.textContent=globalThis.studioEnglish?'Frame format':'Формат кадра';
+const cloneAspectInput=document.createElement('input');cloneAspectInput.name='aspect';cloneAspectInput.placeholder='16:9';cloneAspectInput.setAttribute('list','clone-aspect-options');cloneAspect.append(cloneAspectInput);
+const cloneAspectOptions=document.createElement('datalist');cloneAspectOptions.id='clone-aspect-options';cloneAspectOptions.innerHTML='<option value="16:9"><option value="9:16"><option value="1:1">';cloneAspect.append(cloneAspectOptions);
+const cloneSettings=document.createElement('p');cloneSettings.className='muted';
+const cloneGeometry=document.createElement('p');cloneGeometry.className='muted';cloneGeometry.hidden=true;cloneGeometry.textContent=globalThis.studioEnglish?'Fit or crop incompatible frames before generation. Originals stay intact.':'Несовместимые кадры перед генерацией впишите или обрежьте. Исходники сохранятся.';
+cloneGrid.before(cloneSettings,cloneAspect,cloneGeometry);
+document.body.append(cloneDialog);
+cloneDialog.querySelector('[value="cancel"]').onclick=()=>cloneDialog.close();
+let cloneRequestId=null;
+cloneDialog.querySelector('form').addEventListener('input',()=>{cloneRequestId=null;});
+cloneAspectInput.addEventListener('input',()=>{cloneGeometry.hidden=!cloneAspectInput.value.trim()||cloneAspectInput.value.trim()===cloneAspectInput.placeholder;});
+cloneButton.onclick=async()=>{if(!state.project)return;cloneRequestId=null;const form=cloneDialog.querySelector('form'),pid=state.selected;form.elements.title.value=(state.project.title+(globalThis.studioEnglish?' — copy':' — копия')).slice(0,120);form.elements.aspect.value='';form.elements.aspect.placeholder=state.project.aspect_ratio;form.elements.resolution.value='';form.elements.steps.value='';cloneGeometry.hidden=true;cloneSettings.textContent=globalThis.studioEnglish?'Checking current settings…':'Проверяем текущие параметры…';cloneDialog.showModal();form.elements.title.focus();try{const review=await api('/api/projects/'+encodeURIComponent(pid)+'/generation-review');if(!cloneDialog.open||pid!==state.selected)return;const groups=new Map();for(const row of review.scenes){const k=(row.resolution_mp??0.6)+' Мп / '+(row.steps??'?')+(globalThis.studioEnglish?' steps':' шагов');groups.set(k,(groups.get(k)||0)+1);}cloneSettings.textContent=(globalThis.studioEnglish?'Current: ':'Сейчас: ')+state.project.aspect_ratio+' · '+[...groups].map(([k,n])=>k+(n>1?' × '+n:'')).join('; ');}catch(error){cloneSettings.textContent=(globalThis.studioEnglish?'Could not read settings: ':'Не удалось прочитать параметры: ')+error.message;}};
+cloneDialog.querySelector('form').onsubmit=event=>{
+  event.preventDefault();const form=event.currentTarget;if(!form.reportValidity())return;
+  const source=state.selected, data={title:form.elements.title.value};
+  if(form.elements.resolution.value)data.resolution_mp=Number(form.elements.resolution.value);
+  if(form.elements.aspect.value.trim())data.aspect_ratio=form.elements.aspect.value.trim();
+  if(form.elements.steps.value)data.steps=Number(form.elements.steps.value);
+  mutation(async()=>{
+    if(source!==state.selected)throw new Error(globalThis.studioEnglish?'The selected project changed.':'Выбран другой проект.');
+    cloneRequestId ||= crypto.randomUUID();
+    const result=await api(apiPath()+'/clone','POST',{revision:state.project.revision,...data,request_id:cloneRequestId});
+    state.selected=result.project_id;state.project=await api(apiPath());state.scene=0;state.take=null;
+    state.tab=state.project.plan?'plan':'idea';state.projects=(await api('/api/projects')).projects;
+    try{localStorage.setItem('minimax:last-project',state.selected);}catch{}
+    cloneDialog.close();notify(globalThis.studioEnglish?'Copy created and opened.':'Копия создана и открыта.',false);
+  });
+};
 function isRevisionConflict(error){return error.status===409&&/^Проект изменился[.!]/.test(error.message);}
 async function save(kind) {
   const key=draftKey(kind), d=draft(kind);

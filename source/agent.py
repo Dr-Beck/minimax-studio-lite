@@ -54,6 +54,10 @@ def call(name, arguments, root=ROOT):
 
 
 def remote_call(name, arguments, root=ROOT, *, timeout=300):
+    if name == 'studio_read' and arguments.get('wait') is True:
+        duration = arguments.get('timeout', 600)
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool) and 0 < duration < float('inf'):
+            timeout = max(timeout, duration + 30)
     row = connection(root)
     data = json.dumps({'name': name, 'arguments': arguments}, ensure_ascii=False, allow_nan=False).encode('utf-8')
     if len(data) > LIMIT:
@@ -138,7 +142,7 @@ def error(code, message):
     return {'error': {'code': code, 'message': message}}
 
 
-def dispatch_rpc(request):
+def dispatch_rpc(request, root=ROOT):
     if not isinstance(request, dict) or request.get('jsonrpc') != '2.0' or not isinstance(request.get('method'), str):
         return {'jsonrpc': '2.0', 'id': None, **error(-32600, 'Invalid Request')}
     if 'id' not in request:
@@ -154,7 +158,7 @@ def dispatch_rpc(request):
         requested = params.get('protocolVersion')
         version = requested if requested in ('2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25') else '2025-11-25'
         result = {'result': {'protocolVersion': version, 'capabilities': {'tools': {}, 'logging': {}},
-                            'serverInfo': {'name': 'minimax-studio', 'version': (ROOT / 'VERSION').read_text(encoding='utf-8').strip()},
+                            'serverInfo': {'name': 'minimax-studio', 'version': (root / 'VERSION').read_text(encoding='utf-8').strip()},
                             'instructions': INSTRUCTIONS}}
     elif method == 'ping':
         result = {'result': {}}
@@ -169,7 +173,7 @@ def dispatch_rpc(request):
             result = error(-32602, 'Unknown tool or invalid arguments')
         else:
             try:
-                value = call(name, args)
+                value = call(name, args, root)
                 result = {'result': {'content': [{'type': 'text', 'text': json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2)}], 'structuredContent': value, 'isError': False}}
             except Exception as exc:
                 value = {'error': str(exc), 'status': getattr(exc, 'status', 400), **getattr(exc, 'details', {})}
@@ -179,7 +183,7 @@ def dispatch_rpc(request):
     return {'jsonrpc': '2.0', 'id': ident, **result}
 
 
-def serve(stdin=None, stdout=None):
+def serve(stdin=None, stdout=None, root=ROOT):
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
     import threading
     from studio.agent_notifications import Notifications
@@ -188,7 +192,7 @@ def serve(stdin=None, stdout=None):
         with output_lock:
             stdout.write(json.dumps(value, ensure_ascii=False, allow_nan=False) + '\n')
             stdout.flush()
-    notifications = Notifications(ROOT, send)
+    notifications = Notifications(root, send)
     while True:
         line = stdin.readline(LIMIT + 1)
         if not line:
@@ -202,7 +206,18 @@ def serve(stdin=None, stdout=None):
         else:
             try:
                 request = json.loads(line, parse_constant=lambda v: (_ for _ in ()).throw(ValueError(v)))
-                response = dispatch_rpc(request)
+                # Waiting must not block other MCP calls such as status or cancel.
+                params = request.get('params', {}) if isinstance(request, dict) else {}
+                wait_args = params.get('arguments', {}) if isinstance(params, dict) else {}
+                is_wait = (isinstance(request, dict) and request.get('method') == 'tools/call'
+                           and isinstance(wait_args, dict) and params.get('name') == 'studio_read'
+                           and wait_args.get('wait') is True and 'id' in request)
+                if is_wait:
+                    def respond_wait(record=request):
+                        send(dispatch_rpc(record, root))
+                    threading.Thread(target=respond_wait, daemon=True, name='studio-mcp-wait').start()
+                    continue
+                response = dispatch_rpc(request, root)
                 if isinstance(request, dict) and request.get('method') == 'logging/setLevel':
                     level = request.get('params', {}).get('level')
                     if level in ('debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'):
@@ -215,6 +230,40 @@ def serve(stdin=None, stdout=None):
                 notifications.watch(response['result'].get('structuredContent'))
 
 
+def template_input(path):
+    """Expand a local template before sending JSON; file paths never reach Studio."""
+    template = Path(path).resolve()
+    spec = json.loads(template.read_text(encoding='utf-8-sig'))
+    if not isinstance(spec, dict) or set(spec) - {'request', 'repeat_scenes', 'text_files'} or not isinstance(spec.get('request'), dict):
+        raise StudioError('Шаблон должен содержать объект request и необязательный repeat_scenes.')
+    request = spec['request']
+    text_files = spec.get('text_files', {})
+    if not isinstance(text_files, dict) or set(text_files) - {'plan', 'story_bible', 'idea', 'notes'} or not all(isinstance(v, str) for v in text_files.values()):
+        raise StudioError('text_files: допустимы пути для plan, story_bible, idea и notes.')
+    if text_files:
+        if not isinstance(request.get('payload'), dict):
+            raise StudioError('Для text_files нужен объект request.payload.')
+        for key, file in text_files.items():
+            if key in request['payload']:
+                raise StudioError('Поле из text_files уже задано в payload: ' + key)
+            request['payload'][key] = (template.parent / file).read_text(encoding='utf-8-sig')
+    repeat = spec.get('repeat_scenes')
+    if repeat is not None:
+        if not isinstance(repeat, dict) or set(repeat) - {'count', 'scene', 'prompt_file'} or type(repeat.get('count')) is not int or repeat['count'] < 1 or not isinstance(repeat.get('scene', {}), dict):
+            raise StudioError('repeat_scenes: укажите положительный count и объект scene.')
+        if request.get('action') != 'update' or not isinstance(request.get('payload'), dict) or 'scenes' in request['payload']:
+            raise StudioError('repeat_scenes поддерживается для update с payload без scenes.')
+        scene = dict(repeat.get('scene', {}))
+        if 'index' in scene or 'id' in scene:
+            raise StudioError('Не указывайте index/id в общей сцене шаблона.')
+        if 'prompt_file' in repeat:
+            if not isinstance(repeat['prompt_file'], str):
+                raise StudioError('prompt_file должен быть путём к UTF-8 тексту.')
+            scene['prompt'] = (template.parent / repeat['prompt_file']).read_text(encoding='utf-8-sig')
+        request['payload']['scenes'] = [dict(scene, index=i) for i in range(repeat['count'])]
+    return request
+
+
 def main():
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
@@ -222,27 +271,74 @@ def main():
     parser = argparse.ArgumentParser(description='Локальный пульт MiniMax Studio: MCP или один JSON-запрос.')
     parser.add_argument('--mcp', action='store_true')
     parser.add_argument('--config', action='store_true')
+    parser.add_argument('--root', help='Явный путь к установке Studio; по умолчанию папка этого agent.py.')
     parser.add_argument('--watch', action='store_true', help='После запуска получать события до завершения задания без опроса.')
+    parser.add_argument('--wait', action='store_true', help='Дождаться завершения задания, без отмены при таймауте.')
+    parser.add_argument('--timeout', type=float, default=600, help='Время ожидания в секундах (по умолчанию 600).')
+    parser.add_argument('--summary', '--quiet', action='store_true', dest='summary', help='Один компактный ответ.')
     parser.add_argument('tool', nargs='?', choices=[t['name'] for t in ALL_TOOLS])
     parser.add_argument('--input', help='Путь к UTF-8 JSON; - означает stdin. Без параметра используется {}.')
+    parser.add_argument('--template', help='Локальный JSON-шаблон запроса и повторяющихся сцен.')
     args = parser.parse_args()
+    root = Path(args.root).resolve() if args.root else ROOT
+    if args.input and args.template:
+        parser.error('--input и --template несовместимы')
     if args.mcp:
-        serve()
+        serve(root=root)
         return
     if args.config:
-        print(json.dumps(setup(ROOT, read_json(ROOT / 'data/settings.json', {}).get('agent_control_enabled', False)), ensure_ascii=False, indent=2))
+        enabled = read_json(root / 'data/settings.json', {}).get('agent_control_enabled', False)
+        value = setup(root, enabled)
+        version_file = root / 'VERSION'
+        value['installation'] = {'path': str(root), 'source': 'explicit' if args.root else 'agent.py',
+                                 'version': version_file.read_text(encoding='utf-8-sig').strip() if version_file.is_file() else None,
+                                 'agent_control_enabled': enabled}
+        try:
+            row = connection(root)
+            from studio.agent_lifetime import connection_owner_alive
+            state = 'owner_alive_unverified' if connection_owner_alive(root, row) else 'stale'
+            value['installation']['connection'] = {'state': state, 'url': row['url'], 'pid': row.get('pid')}
+        except StudioError as exc:
+            value['installation']['connection'] = {'state': 'unavailable', 'message': str(exc)}
+        print(json.dumps(value, ensure_ascii=False, indent=2))
         return
     if not args.tool:
         parser.print_help()
         return
     try:
-        data = (json.loads(sys.stdin.read(LIMIT + 1)) if args.input == '-' else json.loads(Path(args.input).read_text(encoding='utf-8-sig'))) if args.input else {}
-        value = call(args.tool, data)
-        print(json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2), flush=True)
-        if args.watch and value.get('job_id'):
+        import math
+        if not math.isfinite(args.timeout) or args.timeout <= 0:
+            raise StudioError('timeout должен быть положительным числом секунд.')
+        data = template_input(args.template) if args.template else (json.loads(sys.stdin.read(LIMIT + 1).lstrip('\ufeff')) if args.input == '-' else json.loads(Path(args.input).read_text(encoding='utf-8-sig'))) if args.input else {}
+        request_data = {**data, 'summary': True} if args.summary and args.tool in ('studio_do', 'studio_read') else data
+        value = call(args.tool, request_data, root)
+        job_id = value.get('job_id') or (data.get('job_id') if args.tool == 'studio_read' and data.get('kind') == 'job' else None)
+        if args.wait and not job_id:
+            value['wait_note'] = 'Действие выполнено; в ответе нет задания для ожидания.'
+        if args.wait and job_id:
             import threading
             from studio.agent_notifications import stream
-            for job in stream(ROOT, value['job_id'], threading.Event()):
+            from studio.agent_wait import TERMINAL
+            deadline = time.monotonic() + args.timeout
+            job_request = {'kind': 'job', 'job_id': job_id, **({'summary': True} if args.summary else {})}
+            job = call('studio_read', job_request, root)
+            if job.get('status') not in TERMINAL:
+                for event in stream(root, job_id, threading.Event(), deadline):
+                    if event.get('status') in TERMINAL:
+                        break
+                job = call('studio_read', job_request, root)
+            if job.get('status') not in TERMINAL:
+                job['timed_out'] = True
+            value = job
+        if args.summary:
+            from studio.agent_wait import compact
+            kind = 'job' if args.wait and job_id else data.get('kind') if args.tool == 'studio_read' else 'action' if args.tool == 'studio_do' else None
+            value = compact(kind, value, action=data.get('action') if args.tool == 'studio_do' else None)
+        print(json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2), flush=True)
+        if args.watch and not args.wait and not args.summary and job_id:
+            import threading
+            from studio.agent_notifications import stream
+            for job in stream(root, job_id, threading.Event()):
                 print(json.dumps(job, ensure_ascii=False, allow_nan=False, indent=2), flush=True)
     except Exception as exc:
         print(json.dumps({'error': str(exc), 'status': getattr(exc, 'status', 400), **getattr(exc, 'details', {})}, ensure_ascii=False, indent=2))

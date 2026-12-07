@@ -74,7 +74,11 @@ def view(service, project_id):
     films = {'exports': exports, 'export_url': current}
     a = p.get('agent_film')
     if not a:
-        return {'authorized': False, 'next': 'film_authorize after user requests a complete film', **films}
+        command = None
+        if not p.get('plan_approved') and p.get('plan', '').strip() and all(x.get('description', '').strip() for x in p['scenes']):
+            command = {'action': 'approve_plan', 'project_id': project_id, 'request_id': uid(), 'payload': {'revision': p['revision']}}
+        next_step = 'approve_plan' if command else ('film_authorize after user requests a complete film' if p.get('plan_approved') else 'prepare plan and scene descriptions')
+        return {'authorized': False, 'revision': p['revision'], 'next': next_step, 'next_action': command, **films}
     problem = None
     if a['state'] in ('active', 'exporting'):
         try:
@@ -112,6 +116,12 @@ def view(service, project_id):
             next_action = 'wait_export'
         else:
             next_action = 'inspect_export'
+    prompt_readiness = None
+    if next_action in ('run', 'retry') and index < len(p['scenes']):
+        from .prompt_state import state as prompt_state
+        prompt_readiness = prompt_state(p, index)
+        if prompt_readiness != 'ready':
+            next_action = 'inspect_inputs'
     next_command = None
     if next_action in ('run', 'retry', 'select'):
         next_command = {'action': 'film_select' if next_action == 'select' else 'film_run',
@@ -124,23 +134,44 @@ def view(service, project_id):
     elif next_action == 'retry_export':
         next_command = {'action': 'film_export', 'project_id': project_id, 'request_id': uid(),
                         'payload': {'revision': p['revision'], 'authorization_id': a['id'], 'retry': True}}
+    elif next_action == 'export':
+        next_command = {'action': 'film_export', 'project_id': project_id, 'request_id': uid(),
+                        'payload': {'revision': p['revision'], 'authorization_id': a['id']}}
+    elif next_action == 'result':
+        next_command = {'tool': 'studio_read', 'arguments': {'kind': 'result', 'project_id': project_id}}
+    elif next_action == 'inspect_inputs':
+        next_command = {'tool': 'studio_read', 'arguments': {'kind': 'inputs', 'project_id': project_id, 'scene_index': index}}
     elif next_action == 'reconnect_export':
         next_command = {'action': 'reconnect', 'request_id': uid(), 'payload': {'job_id': export_attempt['job_id']}}
     elif next_action in ('wait_export', 'inspect_export') and export_attempt:
         if export.get('id'):
-            next_command = {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': export_attempt['job_id']}}
+            next_command = {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': export_attempt['job_id'], **({'wait': True, 'summary': True, 'timeout': 600} if next_action == 'wait_export' else {})}}
         elif export_attempt.get('request_id'):
             next_command = {'tool': 'studio_read', 'arguments': {'kind': 'request', 'request_id': export_attempt['request_id']}}
         else:
             next_command = {'tool': 'studio_read', 'arguments': {'kind': 'status'}}
     elif next_action in ('wait', 'inspect') and attempt:
         if job.get('id'):
-            next_command = {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': attempt['job_id']}}
+            next_command = {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': attempt['job_id'], **({'wait': True, 'summary': True, 'timeout': 600} if next_action == 'wait' else {})}}
         elif attempt.get('request_id'):
             next_command = {'tool': 'studio_read', 'arguments': {'kind': 'request', 'request_id': attempt['request_id']}}
         else:
             next_command = {'tool': 'studio_read', 'arguments': {'kind': 'status'}}
-    return {'authorized': True, 'authorization_id': a['id'], 'state': state,
+    candidates = []
+    if index < len(p['scenes']):
+        entries = [*a.get('attempt_history', {}).get(str(index), []), *([attempt] if attempt else [])]
+        for entry in entries:
+            if entry is not attempt and job.get('status') in ('queued', 'running', 'cancelling'):
+                continue
+            candidate_job = service.jobs.get(entry.get('job_id'), {})
+            take = next((t for t in p['scenes'][index]['takes'] if t['id'] == entry.get('take_id')), None)
+            if take and take.get('status') == 'completed' and not take.get('stale') and candidate_job.get('status') == 'completed' and candidate_job.get('take_id') == take['id']:
+                candidates.append({'take_id': take['id'], 'job_id': entry['job_id'], 'current': entry is attempt})
+    generation_review = None
+    if next_action in ('run', 'retry', 'inspect_inputs') and hasattr(service, 'settings'):
+        from .agent_generation_review import review
+        generation_review = review(service, p)
+    return {'authorized': True, 'authorization_id': a['id'], 'state': state, 'revision': p['revision'],
             'target_seconds': a['target_seconds'], 'planned_seconds': a['planned_seconds'],
             'expected_seconds': a['expected_seconds'],
             'scene_count': len(p['scenes']), 'selected_count': a['start_index'] + len(a['selected']),
@@ -148,7 +179,7 @@ def view(service, project_id):
             'next': next_action, 'job_id': job.get('id'), 'job_status': job.get('status'),
             'export_job_id': a.get('export_job_id'), 'problem': problem,
             'export_attempt': export_attempt, 'export_history': a.get('export_history', []),
-            'next_action': next_command, 'attempt': attempt, 'job_message': job.get('message'),
+            'next_action': next_command, 'prompt_readiness': prompt_readiness, 'generation_review': generation_review, 'attempt': attempt, 'eligible_takes': candidates, 'job_message': job.get('message'),
             'attempt_history': a.get('attempt_history', {}).get(str(index), []),
             'user_reviewed': False, 'policy': 'explicit retry only; no automatic retry; no visual judgement', **films}
 
@@ -322,7 +353,11 @@ def dispatch(console, action, pid, payload):
                 raise StudioError('Не найдено разрешение на фильм.', 409)
             a['state'] = 'stopped'; a['stopped_at'] = now()
             s.store.save(p, 'agent_film_stopped')
-            return {**view(s, pid), 'note': 'Active render is not cancelled; use cancel with its exact owned job_id if requested.'}
+            result = view(s, pid)
+            active = next((entry.get('job_id') for entry in a.get('attempts', {}).values() if s.jobs.get(entry.get('job_id'), {}).get('status') in ('queued', 'running', 'cancelling')), None)
+            if not active and s.jobs.get(a.get('export_job_id'), {}).get('status') in ('queued', 'running', 'cancelling'):
+                active = a['export_job_id']
+            return {**result, 'active_job_id': active, 'cancel_if_requested': {'action': 'cancel', 'request_id': uid(), 'payload': {'job_id': active}} if active else None, 'note': 'Active render is not cancelled; use cancel with its exact owned job_id if requested.'}
         p = s.checked(pid, payload)
         if action == 'film_revise':
             return revise(console, p, payload)
@@ -415,16 +450,22 @@ def dispatch(console, action, pid, payload):
             s.store.save(p, 'agent_film_render_started')
             return result
         if action == 'film_select':
-            if not attempt or attempt.get('state') != 'submitted':
+            chosen_id = payload.get('take_id')
+            entries = [*a.get('attempt_history', {}).get(str(index), []), *([attempt] if attempt else [])]
+            chosen = next((entry for entry in entries if entry.get('take_id') == chosen_id), None) if chosen_id is not None else attempt
+            if not chosen or chosen.get('state') != 'submitted':
                 raise StudioError('Нет запущенного дубля этой автономной сцены.', 409)
-            job = s.jobs.get(attempt['job_id'], {})
-            if job.get('status') != 'completed' or job.get('take_id') != attempt['take_id']:
+            if chosen is not attempt and attempt and s.jobs.get(attempt.get('job_id'), {}).get('status') in ('queued', 'running', 'cancelling'):
+                raise StudioError('Текущий дубль ещё выполняется. Дождитесь его завершения или отдельно отмените своё задание перед выбором другого дубля.', 409)
+            job = s.jobs.get(chosen.get('job_id'), {})
+            take = next((t for t in p['scenes'][index]['takes'] if t['id'] == chosen.get('take_id')), None)
+            if job.get('status') != 'completed' or job.get('take_id') != chosen.get('take_id') or not take or take.get('status') != 'completed' or take.get('stale'):
                 raise StudioError('Сцена ещё не завершена успешно. Не выбирайте повреждённый результат.', 409)
-            if p['scenes'][index].get('accepted_take_id') not in (None, attempt['take_id']):
+            if p['scenes'][index].get('accepted_take_id') not in (None, chosen['take_id']):
                 raise StudioError('Пользователь выбрал другой дубль. Автономный выбор остановлен.', 409)
-            s.accept(pid, index, {'revision': p['revision'], 'take_id': attempt['take_id']},
+            s.accept(pid, index, {'revision': p['revision'], 'take_id': chosen['take_id']},
                               selection_origin='delegated', authorization_id=a['id'])
-            p = s.store.get(pid);p['agent_film']['selected'].append({'index':index,'take_id':attempt['take_id']})
+            p = s.store.get(pid);p['agent_film']['selected'].append({'index':index,'take_id':chosen['take_id']})
             advance_preserved(p, p['agent_film'])
             s.store.save(p, 'agent_film_scene_selected')
             return view(s, pid)

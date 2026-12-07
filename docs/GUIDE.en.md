@@ -11,7 +11,7 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.173.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.174.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -204,6 +204,16 @@ The writer first prepares the overall story, then describes each part for H3. To
 > The boat has already passed under the bridge and continues downstream. The camera now looks from the bank. The bridge remains behind it and gradually leaves the frame. Keep the red paper hull and sunset light.
 
 By default, **Extender** passes the last 22 frames as a guide. At 24 fps that is just under a second of motion. For experiments, use **«Настройки → Переход между частями фильма»** (Settings → Transition between film parts). A change of viewpoint can be intentional. When reviewing, focus on whether the action continues and the characters, objects and direction of motion remain consistent.
+
+### Make another version
+
+Open a video project and select **Create copy**. Name it and change any settings you want. For example, choose 9:16, 1 MP and 8 steps for a vertical clip. Blank settings keep their original values. Studio opens a separate project with the scenes, prompts, materials and assigned characters. Existing takes and assembled films stay in the first project. Check framing and prompts after changing the aspect ratio.
+
+You can also use the [agent console](AGENTS.en.md). For example, ask the following.
+
+> Make a separate version of the whole film. Keep the characters, script and landscape 16:9 framing. Reshoot at 1 MP and 8 steps and assemble the film. Keep the original intact.
+
+The supplied instructions tell the agent to ask for missing settings before starting. If you previously copied the OpenClaw skill elsewhere, refresh that copy from `integrations/openclaw/minimax-studio` or send the instructions from Settings → Agents again. Reconnect any running MCP client after updating so it picks up the new commands.
 
 ### Ask an agent to review
 

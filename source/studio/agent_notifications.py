@@ -1,15 +1,16 @@
 """Stdlib SSE client used by the persistent MCP process and CLI --watch."""
 import json
 import threading
+import time
 import urllib.request
 
 from .storage import StudioError
 
 
-def stream(root, job_id, stopped):
+def stream(root, job_id, stopped, deadline=None):
     from agent import connection
     from urllib.parse import urlencode
-    while not stopped.is_set():
+    while not stopped.is_set() and (deadline is None or time.monotonic() < deadline):
         row = connection(root)
         request = urllib.request.Request(row['url'] + '/api/agent/events?' + urlencode({'job_id': job_id} if job_id else {}),
                                          headers={'Authorization': 'Bearer ' + row['secret'], 'Accept': 'text/event-stream'})
@@ -18,9 +19,10 @@ def stream(root, job_id, stopped):
                 return None
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         try:
-            with opener.open(request, timeout=25) as response:
+            remaining = None if deadline is None else max(.05, deadline - time.monotonic())
+            with opener.open(request, timeout=25 if remaining is None else min(1, remaining)) as response:
                 for raw in response:
-                    if stopped.is_set():
+                    if stopped.is_set() or (deadline is not None and time.monotonic() >= deadline):
                         return
                     if not raw.startswith(b'data: '):
                         continue
@@ -35,7 +37,8 @@ def stream(root, job_id, stopped):
             if getattr(exc, 'code', None) in (401, 403):
                 raise StudioError('Доступ к событиям агента отключён.', 403) from exc
             # Only reconnect observation. Never restart Studio or submit /prompt.
-            if stopped.wait(2):
+            delay = 2 if deadline is None else max(0, min(.2, deadline - time.monotonic()))
+            if stopped.wait(delay):
                 return
 
 

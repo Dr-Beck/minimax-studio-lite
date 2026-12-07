@@ -1,3 +1,15 @@
+## Film copies and agent navigation in 1.174
+
+`GET /api/projects/<id>/generation-review` returns the planned settings for the copy dialog. Check the effective configuration again when preparing a render.
+
+`POST /api/projects/<id>/clone` creates an independent editable video project. Supply the source `revision` and optionally `title`, `aspect_ratio`, `resolution_mp` and `steps`. Omitted generation settings retain per-scene values. The response identifies the new project. The source keeps its own takes, jobs, permissions and exports. This endpoint requires no agent access and grants no film permission.
+
+For the agent console, send `studio_do` with `action=project_clone`, a unique `request_id`, the source `project_id` and the same payload. Only this route accepts optional `authorize={target_seconds,user_instruction}` to approve the copied plan and issue a new bounded permission. Supply the user's actual instruction for a complete film. Neither route starts rendering.
+
+Use `studio_catalog(topic=quick)` for calls and `topic=generation` for profiles. Before generating video, agree on aspect ratio, megapixels and steps with the user. Ask once about any missing choices. A suggested draft is 0.6 MP at 4 steps. For higher quality suggest 8 steps and agree on resolution, starting at 0.6 MP unless the user explicitly selects less. Confirm the resolved values before using a suggested launch.
+
+Use top-level `summary=true` for compact project, film, job and action responses. For jobs, `wait=true` and a positive timeout in seconds wait for the same job without cancelling on timeout. A job event URL is relative to the authenticated instance. Reuse the exact mutation ID and payload on uncertain delivery. In `film_select` an optional `take_id` selects an eligible completed attempt. After the final selection, `next_action` supplies `film_export`. Revoking film permission via `film_stop` leaves active work running. Execute a separate owned `cancel` only when requested.
+
 ## Connecting and installing Kimodo
 
 ## Язык интерфейса

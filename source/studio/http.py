@@ -479,6 +479,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/trash':
                 from .deferred_deletion import listing
                 return self.send_json({'projects': service.store.list(trashed=True, public=True), 'deferred':listing(service)})
+            match = re.fullmatch(r'/api/projects/([\w-]+)/generation-review', path)
+            if match:
+                from .agent_generation_review import review
+                project = service.store.get(match[1])
+                return self.send_json({'revision':project['revision'], **review(service, project)})
             match = re.fullmatch(r"/api/projects/([\w-]+)", path)
             if match:
                 return self.send_json(service.project(match[1]))
@@ -771,6 +776,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/trash/cancel-deferred' and method == 'POST':
             from .deferred_deletion import cancel
             return self.send_json(cancel(service, payload.get('id')))
+        match = re.fullmatch(r'/api/projects/([\w-]+)/clone', path)
+        if match and method == 'POST':
+            from .project_clone import clone
+            data = dict(payload)
+            request_id = data.pop('request_id', None)
+            if 'authorize' in data:
+                raise StudioError('Разрешение на автономный фильм доступно через пульт.', 403)
+            return self.send_json(clone(service, match[1], data, console=self.server.agent_console, request_id=request_id), 201)
         match = re.fullmatch(r'/api/projects/([\w-]+)/(trash|restore)', path)
         if match and method == 'POST':
             from .project_recovery_cleanup import set_trashed

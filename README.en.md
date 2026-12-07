@@ -176,6 +176,8 @@ Setup first looks for GGUF models in common folders and checks for available ser
 
 ## OpenClaw and the built-in MCP server
 
+**Prepare another cut with one command.** Ask your agent for a separate project with the same scenes, prompts and characters. The supplied instructions tell the agent to agree on framing, resolution and steps before rendering. The console shows scene settings, waits for a job and suggests the next command through final assembly. [OpenClaw, MCP and command-line examples](docs/AGENTS.en.md).
+
 **Studio includes a control interface for an AI agent.** An agent can open a project, supply materials, start work, monitor progress and retrieve the result. You can open the same project in the regular interface at any time.
 
 - **OpenClaw.** Studio includes instructions for the agent. In an already configured OpenClaw installation, send an ordinary message to request work, provided the agent can run commands on the computer hosting Studio.
@@ -208,7 +210,7 @@ The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring 
 
 ## Download and install MiniMax Studio for Windows
 
-Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.173](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.174](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt). The H3 license has regional restrictions.
 

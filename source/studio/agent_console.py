@@ -19,9 +19,12 @@ from .storage import StudioError, atomic_json, contained, identifier, read_json,
 
 INSTRUCTIONS = ('You operate MiniMax Studio locally. For a user generation/editing request call studio_open first; '
                 'it starts a background host without a desktop. Never ask the user to open a window. '
+                'Start with studio_catalog(topic="quick") for compact calls and follow each returned next_action. '
                 'Read studio_catalog(topic="program") for the installed runtime guide, then the relevant recipe and action contracts. '
                 'In ordinary work you author the screenplay and exact H3 prompt; render/reroll do not call a writer. '
                 'Use native presets and explicit reference roles; read the current revision before edits. '
+                'Before the first video, show the applied megapixels, steps and aspect ratio for all differing scene profiles; ask one concise question for whichever the user has not already specified or agreed, offering 9:16 for Shorts and source aspect when appropriate. Wait for the answer, apply and verify it. Do not ask again for unchanged agreed settings. '
+                'Suggest at least 0.6 MP; 0.6 MP and 4 steps is a draft. For higher quality suggest 8 steps, for example 1 MP and 8 steps, without promising results. Honor explicit different choices including lower resolutions; a model preset is not user consent. '
                 'Follow pushed job notifications or SSE. Every mutation needs a unique request_id; after an uncertain '
                 'transport call retry ONLY with the identical request_id and arguments. Do not automatically retry a failed generation '
                 'or accept takes without user authorization. When the user requests inspection or repair, inspect actual media within that scope. '
@@ -29,6 +32,7 @@ INSTRUCTIONS = ('You operate MiniMax Studio locally. For a user generation/editi
                 'Studio writes the parts, continues each from 22 frames, selects completed takes and exports without artistic review. '
                 'If the user requests a complete agent-managed film, film_authorize, film_run, film_select and film_export '
                 'operate within its bounded screenplay; delegated selection is not human review. '
+                'film_stop revokes future film actions but does not stop an active render: if the user requests cancellation, call cancel separately with the exact owned job_id from film/job. '
                 'If the user explicitly asks Studio to direct, visually review and retry a complete film, read the director_film '
                 'recipe and director_start contract, then use director_start with confirmed=true and the agreed bounds. '
                 'Follow its returned job; its writer plans, visually reviews and may retry within the authorised attempt limit. '
@@ -129,10 +133,11 @@ ACTION_FIELDS = {
     'refmod_build': ('revision', 'Encode the draft character once with native VAE. Returns job; poll completed, then read refmods. No internal LLM. Do not retry a failed build automatically.'),
     'film_authorize': ('revision target_seconds user_instruction', 'Authorize agent-managed production of the written approved film, only when the user requests the whole film autonomously. Sum of scene durations must match target_seconds. No render starts. After a host restart or a material change, an explicit new authorization preserves the selected chain and recorded attempts; inspect film before selecting a completed take. Fresh scenes must have no takes.'),
     'film_run': ('revision authorization_id scene_index retry', 'Prepare and run the next authorized scene. For a confirmed failed/cancelled attempt, explicitly set retry=true with a new request_id; previous jobs and takes remain. No automatic retry. Inspect film/job/request after uncertainty.'),
-    'film_select': ('revision authorization_id scene_index', 'Select only the successful take produced by film_run for this scene. Records delegated selection, not user review. Never selects failed or stale takes; never starts another render.'),
+    'film_select': ('revision authorization_id scene_index take_id', 'Select a successful, non-stale take produced by an attempt owned by this authorization for this scene. Omit take_id to select the current attempt; provide take_id to choose another eligible recorded attempt. Never automatically substitute an alternative. Records delegated selection, not user review.'),
     'film_revise': ('revision authorization_id scene_index take_id reshoot_through user_instruction', 'Explicitly select a completed replacement as delegated and authorize reshooting subsequent scenes through the given inclusive index. Preserves previous takes and exports; no render starts. If boundary review is missing, the response offers review.'),
     'film_export': ('revision authorization_id retry fps interpolation rtx', 'Assemble the fully selected authorized film using project output_processing unless overridden with fps, interpolation or rtx. Retry a confirmed failed/cancelled export explicitly with retry=true and a new request_id; existing scenes and export jobs remain. No H3 rerender or automatic retry.'),
     'film_stop': ('authorization_id', 'Revoke delegated film permission. Existing files remain. An active render is not implicitly cancelled; use cancel with its exact owned job_id if requested.'),
+    'project_clone': ('revision title resolution_mp steps aspect_ratio authorize', 'Create an independent project with copied plan and inputs; optionally authorize in the same action with authorize={target_seconds,user_instruction} using the exact user instruction. Existing projects and takes remain. No render starts.'),
     'director_start': ('revision confirmed target_seconds max_attempts until_accepted', 'With explicit user authorization, start Studio automatic film direction: plan, render, visually inspect, revise, and assemble. confirmed must be true. until_accepted=true explicitly retries visual rejects until accepted; otherwise max_attempts applies. Errors stop rather than loop. Existing selected scenes and takes are preserved. Read job for status and reviews; cancel the returned job_id to stop. Delegated selection is not user review.'),
     'lora_metadata': ('name title description trigger_words auto_trigger default_strength hidden', 'Save library metadata, including default strength and visibility. Does not select it. Read kind=loras for exact names.'),
     'lora_decision': ('job_id index decision', 'Mark a sweep result keep, discard or null to clear. Read lora_sweep for indexes.'),
@@ -197,15 +202,15 @@ ACTION_FIELDS = {
 TOOLS = [
     {'name': 'studio_close', 'description': 'Close an idle agent-started Studio and its owned processes. Refuses active jobs and desktop instances; call after saving/delivering results.',
      'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
-    {'name': 'studio_catalog', 'description': 'Discover local Studio recipes, presets and exact action contracts. No images or generation.',
-     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['overview', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
+    {'name': 'studio_catalog', 'description': 'Start with topic=quick for compact call templates; discover recipes, presets and exact action contracts. No images or generation.',
+     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
     {'name': 'studio_read', 'description': 'Read current text state, exact prompt/roles, job or completed local result. Reading does not itself inspect the media.',
      'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash']},
                       'project_id': {'type': 'string'}, 'scene_index': {'type': 'integer', 'minimum': 0}, 'job_id': {'type': 'string'},
-                      'take_id': {'type': 'string'}, 'request_id': {'type': 'string'},'prompt_id':{'type':'string'}}, 'required': ['kind'], 'additionalProperties': False}},
-    {'name': 'studio_do', 'description': 'Explicit native action. First read studio_catalog(topic=action,name=action). Every mutation needs a unique request_id. Use identical request_id+arguments after transport timeout; never resubmit under another ID.',
+                      'take_id': {'type': 'string'}, 'request_id': {'type': 'string'},'prompt_id':{'type':'string'}, 'summary': {'type':'boolean'}, 'wait': {'type':'boolean'}, 'timeout': {'type':'number','exclusiveMinimum':0}}, 'required': ['kind'], 'additionalProperties': False}},
+    {'name': 'studio_do', 'description': 'Explicit native action. Before first video show megapixels, steps and aspect ratio; ask once for missing user choices and wait. Suggest at least 0.6 MP; 0.6 MP/4 steps is draft, offer 1 MP/8 steps for higher quality without guarantee. Honor explicit choices. Read studio_catalog(topic=quick). Every mutation needs a unique request_id; retry identically.',
      'inputSchema': {'type': 'object', 'properties': {'action': {'enum': list(ACTION_FIELDS)}, 'request_id': {'type': 'string'},
-                      'project_id': {'type': 'string'}, 'payload': {'type': 'object'}}, 'required': ['action', 'request_id', 'payload'], 'additionalProperties': False}},
+                      'project_id': {'type': 'string'}, 'payload': {'type': 'object'}, 'summary': {'type': 'boolean'}}, 'required': ['action', 'request_id', 'payload'], 'additionalProperties': False}},
 ]
 
 
@@ -263,10 +268,18 @@ class AgentConsole:
         if name == 'studio_read':
             return self.read(**args)
         action, request_id, payload = args['action'], identifier(args['request_id']), args['payload']
+        summary = args.get('summary', False)
+        if type(summary) is not bool:
+            raise StudioError('summary должен быть логическим значением.')
+        def present(result):
+            if not summary:
+                return result
+            from .agent_wait import compact
+            return compact('action', result, action=action)
         if action not in ACTION_FIELDS or not isinstance(payload, dict) or set(payload) - set(ACTION_FIELDS[action][0].split()):
             raise StudioError('Неизвестное действие/поле. Прочитайте контракт действия в studio_catalog.')
         path = self.private / 'requests' / (request_id + '.json')
-        digest = fingerprint(args)
+        digest = fingerprint({k: v for k, v in args.items() if k != 'summary'})
         # Reserve only the receipt. Dispatch may wait on I/O; cancellation stays available.
         with self.lock:
             self.enabled()
@@ -280,15 +293,21 @@ class AgentConsole:
                 if old['digest'] != digest:
                     raise StudioError('request_id уже использован с другими параметрами.', 409)
                 if old['state'] == 'completed':
-                    return old['result']
+                    return present(old['result'])
                 job=next((j for j in self.service.jobs.values() if j.get('agent_request_id')==request_id),None)
                 if job:
                     result = {'job_id':job['id'],'project_id':job['project_id'],'status':job['status']}
                     if ((action,job.get('kind')) in (('director_start','director'),('continuous_video','continuous_video'))
                             and job.get('director_authorized') is True):
                         result['writer_policy'] = 'director_scoped'
-                    return result
+                    return present(result)
                 if old['state']=='dispatching' and request_id not in self.inflight:
+                    if action == 'project_clone':
+                        from .project_clone import lookup
+                        recovered = lookup(self.service, args.get('project_id'), payload, request_id)
+                        if recovered is not None:
+                            atomic_json(path, {**old, 'state': 'completed', 'result': recovered})
+                            return present(recovered)
                     raise StudioError('Backend завершился во время изменения данных. Прочитайте состояние проекта перед повтором этой операции.',409,request_id=request_id)
             if getattr(self.service, 'cleanup_pending', False):
                 raise StudioError('Назначена очистка Studio.', 409)
@@ -299,16 +318,32 @@ class AgentConsole:
                 receipt = {'digest': digest, 'state': 'dispatching', 'action': action, 'project_id': args.get('project_id')}
                 atomic_json(path, receipt)
                 self.inflight[request_id]=pending
-        if existing is not None:return existing.result()
+        if existing is not None:return present(existing.result())
         from .author_context import external_author, request_id as request_context
         author_token = external_author.set(True)
         request_token = request_context.set(request_id)
         try:
             result = self.dispatch(action, args.get('project_id'), copy.deepcopy(payload))
             if result is None:result = {'ok': True}
+            target = (result.get('project_id') or result.get('id')) if action in ('project_clone', 'create') else args.get('project_id')
+            if target and action in ('create', 'update', 'approve_plan', 'film_run', 'film_export', 'film_stop', 'film_select', 'film_authorize', 'film_revise', 'project_clone'):
+                current = self.store.get(target)
+                result['revision'] = current['revision']
+                if action in ('create', 'update') and not current.get('plan_approved') and current.get('plan', '').strip() and all(x.get('description', '').strip() for x in current['scenes']):
+                    result.setdefault('next_action', {'action': 'approve_plan', 'project_id': target, 'request_id': uid(), 'payload': {'revision': current['revision']}})
+                elif action == 'update' and (current.get('agent_film') or {}).get('state') == 'active':
+                    from .agent_film import view
+                    film = view(self.service, target)
+                    if not film.get('problem') and film.get('state') == 'active':
+                        result['next_action'] = film.get('next_action')
+                elif action == 'approve_plan':
+                    result.setdefault('authorization_template', {'action': 'film_authorize', 'project_id': target, 'payload': {'revision': current['revision'], 'target_seconds': sum(x['duration'] for x in current['scenes']), 'user_instruction': ''}, 'note': 'Fill in the exact user instruction only when the user explicitly requested a complete agent-managed film; supply a fresh request_id.'})
+                elif action in ('film_run', 'film_export'):
+                    from .agent_film import view
+                    result.setdefault('next_action', view(self.service, target).get('next_action'))
             atomic_json(path, {**receipt, 'state': 'completed', 'result': result})
             pending.set_result(result)
-            return result
+            return present(result)
         except Exception as exc:
             pending.set_exception(exc)
             atomic_json(path, {**receipt, 'state': 'failed', 'error': str(exc)[:2000], 'error_details': getattr(exc, 'details', {})})
@@ -319,6 +354,24 @@ class AgentConsole:
             with self.lock:self.inflight.pop(request_id,None)
 
     def catalog(self, topic='overview', name=None):
+        if topic == 'quick':
+            return {'schema': 'studio.agent.quick.v1',
+                    'navigation': 'Follow returned next_action; use its current revision and request_id. Retry uncertain calls only with the identical request_id and payload. Authorization templates need the exact user instruction and a fresh request_id.',
+                    'calls': {
+                        'project': {'tool': 'studio_read', 'arguments': {'kind': 'project', 'project_id': 'PROJECT_ID', 'summary': True}},
+                        'film': {'tool': 'studio_read', 'arguments': {'kind': 'film', 'project_id': 'PROJECT_ID', 'summary': True}},
+                        'wait': {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': 'JOB_ID', 'wait': True, 'timeout': 600, 'summary': True}},
+                        'clone': {'tool': 'studio_do', 'arguments': {'action': 'project_clone', 'project_id': 'PROJECT_ID', 'request_id': 'NEW_ID', 'payload': {'revision': 'CURRENT_REVISION', 'steps': 8, 'aspect_ratio': '16:9'}}},
+                        'stop': {'tool': 'studio_do', 'arguments': {'action': 'film_stop', 'project_id': 'PROJECT_ID', 'request_id': 'NEW_ID', 'payload': {'authorization_id': 'AUTH_ID'}}}},
+                    'notes': 'Replace placeholders with actual values. Before the first video show applied megapixels, steps and aspect ratio for all different scene profiles; ask once for missing choices, suggest 9:16 for Shorts or source aspect if appropriate, wait and verify. Suggest at least 0.6 MP: 0.6 MP/4 steps is a draft; offer 1 MP/8 steps for higher quality without a guarantee. Respect explicit other choices, including smaller resolutions; presets are not consent. Do not re-ask agreed unchanged settings. Clone may include authorize={target_seconds,user_instruction} only for explicit full-film delegation. film_stop revokes authorization; it does not cancel rendering. If cancellation was requested, use its separate cancel_if_requested with the exact owned job_id. summary=true also works on studio_do.',
+                    'details': {'profiles': 'studio_catalog topic=generation and topic=presets', 'actions': 'studio_catalog topic=action name=ACTION', 'recipes': 'studio_catalog topic=recipe name=RECIPE', 'guide': 'studio_catalog topic=program'}}
+        if topic == 'generation':
+            from .render_spec import FILMMAKER_PROFILE, KEYFRAME_PROFILE, REF_KEYFRAME_PROFILE
+            return {'resolution_mp': 'Target megapixels for output dimensions; aspect ratio and 32-pixel rounding determine actual dimensions. More pixels generally increase memory and rendering cost.',
+                    'steps': 'Sampling iterations, integer 1..10000; more steps generally cost more, without a guaranteed quality improvement. A scene steps override takes precedence over model/profile defaults; inspect project planned_scene_configs and completed take config.',
+                    'user_choice': 'Before the first video, show the applied megapixels, steps and aspect ratio and ask once for missing user choices. Suggest at least 0.6 MP; 0.6 MP/4 steps is draft, and 1 MP/8 steps is an example for higher quality without guarantee. Respect explicit other values, including smaller resolutions. Offer 9:16 for Shorts or source aspect as appropriate; a preset is not consent.',
+                    'baseline_profiles': [FILMMAKER_PROFILE, KEYFRAME_PROFILE, REF_KEYFRAME_PROFILE],
+                    'priority': 'Scene explicit steps override effective model/turbo and baseline defaults. Model, turbo and scene generation/LoRA settings can alter the effective profile. topic=presets shows configured profiles; a completed take config records actual generation.'}
         if topic == 'motion':
             from .motion.prompt_rules import RULES, SOURCE
             from .motion.pose_contract import POSE_EDIT_RULES
@@ -346,7 +399,7 @@ class AgentConsole:
                     'recipes': {k: v['title'] for k, v in RECIPES.items()},
                     'editor_capabilities': {'spatial_mask':True,'mask_tracking':'explicit interpolated polygon keyframes','source_video':'whole selected clip with edit_region; boundary contexts otherwise','audio_preservation':'original stream copy with hashes','clip_local_lora':True,'automatic_segmentation':False,'temporal_deflicker':True,'motion_reference_slot':True,'quality_acceptance':'technical completion is not visual acceptance'},
                     'actions': {k: v[1] for k, v in ACTION_FIELDS.items()},
-                    'discovery': 'Read topic=program for the installed full runtime guide; topic=geometry before importing endpoints; recipe/action for contracts; presets/hardware for installed options; prompt name=base|ref2va|audio|gold_reference for authoring guidance.',
+                    'discovery': 'Start with topic=quick for compact calls; read topic=program for the installed full runtime guide; topic=geometry before importing endpoints; recipe/action for contracts; presets/hardware for installed options; prompt name=base|ref2va|audio|gold_reference for authoring guidance.',
                     'acceptance': 'technical_success != user_accepted; delegated film_select needs explicit film_authorize; director_start may visually review and retry only within an explicitly requested Studio-directed film and its attempt limit'}
         if topic == 'recipe' and name in RECIPES:
             return copy.deepcopy(RECIPES[name])
@@ -380,7 +433,9 @@ class AgentConsole:
             raise StudioError('Выберите prompt: base, ref2va, audio или gold_reference.')
         if topic == 'action' and name in ACTION_FIELDS:
             from .storage import PROJECT_FIELDS, SCENE_FIELDS
+            from .agent_generation_review import INSTRUCTION as GENERATION_REVIEW_INSTRUCTION
             return {'action': name, 'payload_fields': ACTION_FIELDS[name][0].split(), 'description': ACTION_FIELDS[name][1],
+                    **({'generation_review_instruction': GENERATION_REVIEW_INSTRUCTION} if name in ('render', 'reroll', 'prepare', 'run', 'film_run', 'director_start', 'continuous_video') else {}),
                     'envelope': {'action': name, 'request_id': 'unique-safe-id', 'project_id': 'when action targets a project', 'payload': {}},
                     **({'project_fields': sorted(PROJECT_FIELDS), 'scene_fields': sorted(SCENE_FIELDS | {'index', 'id', 'confirm_prompt'})} if name == 'update' else {})}
         if topic == 'presets':
@@ -407,6 +462,11 @@ class AgentConsole:
     def project(self, pid):
         p = self.service.project(pid)
         p['jobs'] = [self.job(j['id']) for j in p['jobs']]
+        if p.get('workspace') not in ('clip_edit', 'audio', 'refmod'):
+            from .agent_generation_review import review
+            p['generation_review'] = review(self.service, p)
+            p['planned_scene_configs'] = p['generation_review']['scenes']
+            p['planned_scene_configs_note'] = 'Current planned settings, not proof of a render. See each completed take config for its actual receipt.'
         if p.get('workspace') == 'clip_edit':
             p['clip_editor'] = self.service.clip_editor.view(pid)
         return p
@@ -455,7 +515,11 @@ class AgentConsole:
         review = scene.get('intent_review') if isinstance(scene.get('intent_review'), dict) else {}
         review_summary = {key: review[key] for key in ('status', 'message') if key in review}
         feedback_pending = scene.get('feedback_pending') is True
+        from .prompt_state import state as prompt_state
+        readiness = prompt_state(p, index)
         return {'schema': 'studio.inputs.v2', 'project_id': pid, 'revision': revision, 'scene_index': index,
+                'prompt_readiness': readiness,
+                'prompt_next': 'Inspect inputs and adapt the prompt; then update or confirm_prompt using this revision.' if readiness != 'ready' else 'Prompt is bound to the current inputs.',
                 'user_feedback': scene.get('continuity_guide') or scene.get('feedback') or '',
                 'feedback_pending': feedback_pending, 'intent_review': review_summary,
                 'feedback_needs_review': feedback_pending or review.get('status') == 'conflict',
@@ -466,8 +530,24 @@ class AgentConsole:
                 'edit_preservation': 'source pixels outside region; original audio when selected' if p.get('_edit_region') else 'generative full-frame replacement',
                 'notes': 'Use [Shot 1] without At. For multiple shots substitute the actual last shot number in the endpoint prefix. Roles here are authoritative. This input mapping does not inspect media; follow the user-requested visual review.'}
 
-    def read(self, kind, project_id=None, scene_index=0, job_id=None, take_id=None, request_id=None, prompt_id=None):
-        value = self._read(kind, project_id, scene_index, job_id, take_id, request_id,prompt_id)
+    def read(self, kind, project_id=None, scene_index=0, job_id=None, take_id=None, request_id=None, prompt_id=None, summary=False, wait=False, timeout=600):
+        if type(summary) is not bool or type(wait) is not bool:
+            raise StudioError('summary и wait должны быть логическими значениями.')
+        if wait:
+            if kind != 'job' or not job_id:
+                raise StudioError('wait доступен для kind=job с указанным job_id.')
+            from .agent_wait import wait_job
+            def current_status(jid):
+                job = self.service.jobs.get(identifier(jid))
+                if not job:
+                    raise StudioError('Задание не найдено.', 404)
+                return {'status': job.get('status')}
+            observed = wait_job(current_status, job_id, timeout, events=self.service.events)
+            value = self.job(job_id)
+            if observed.get('timed_out') and value.get('status') not in ('completed', 'failed', 'cancelled', 'interrupted'):
+                value['timed_out'] = True
+        else:
+            value = self._read(kind, project_id, scene_index, job_id, take_id, request_id,prompt_id)
         value.setdefault('schema', 'studio.' + kind + '.v1')
         # Global libraries have no owning project. Every response says so
         # explicitly; project-scoped reads retain their resolved stable ID.
@@ -477,9 +557,36 @@ class AgentConsole:
         if not resolved and kind in ('project', 'film'):
             resolved = value.get('id') or value.get('project_id')
         value.setdefault('project_id', resolved)
+        if kind == 'job' and job_id:
+            # Resolve ownership from the job itself, never a caller-supplied project.
+            job = self.service.jobs.get(job_id, {})
+            owner = job.get('project_id')
+            if owner:
+                try:
+                    project = self.store.get(owner)
+                    value['revision'] = project['revision']
+                    authorization = project.get('agent_film') or {}
+                    if authorization.get('state') in ('active', 'exporting'):
+                        index = authorization.get('start_index', 0) + len(authorization.get('selected', []))
+                        attempt = authorization.get('attempts', {}).get(str(index), {})
+                        export = authorization.get('export_attempt') or {}
+                        current_job = (attempt.get('job_id') if index < len(project.get('scenes', []))
+                                       else export.get('job_id') or authorization.get('export_job_id'))
+                        if current_job == job_id:
+                            from .agent_film import view
+                            film = view(self.service, owner)
+                            for key in ('next_action', 'generation_review', 'prompt_readiness'):
+                                if key in film:
+                                    value[key] = film[key]
+                except (StudioError, OSError):
+                    # A deleted/unavailable project must not hide a valid job receipt.
+                    pass
         if kind == 'projects':
             for row in value['projects']:
                 row.setdefault('project_id', row['id'])
+        if summary:
+            from .agent_wait import compact
+            return compact(kind, value)
         return value
 
     def _read(self, kind, project_id=None, scene_index=0, job_id=None, take_id=None, request_id=None, prompt_id=None):
@@ -535,6 +642,7 @@ class AgentConsole:
             gpu = gpu_roles(self.service)
             gpu['actual_engine'] = renderer.get('actual_engine')
             return {'schema': 'studio.status.v2', 'project_id': project_id,
+                    'installation_root': str(self.store.root.resolve()), 'connection_source': 'active Studio host',
                     'version': version_path.read_text(encoding='utf-8-sig').strip() if version_path.is_file() else 'unknown',
                     'capabilities': ['autonomous_film', 'character_creation', 'scene_generation', 'safe_cache_release', 'render', 'reroll', 'events', 'external_author'],
                     'launch_mode': 'agent' if getattr(self.service, 'agent_mode', False) else 'desktop', 'process_id': os.getpid(),
@@ -693,7 +801,14 @@ class AgentConsole:
                'settings_digest': fingerprint(self.generation_settings(p,index)), 'consumed': False,
                **({'scene_duration_override': duration_override} if duration_override is not None else {})}
         atomic_json(self.private / 'prepared' / (prepared_id + '.json'), row)
-        return {'prepared_id': prepared_id, **row, 'prompt': prompt, 'inputs': self.inputs(pid, index),
+        from .agent_generation_review import INSTRUCTION
+        spec = config.get('render_spec', {})
+        profile = spec.get('generation_profile', {})
+        review = {'instruction': INSTRUCTION, 'scene_index': index, 'resolution_mp': options.get('resolution_mp', p.get('resolution_mp', .6)),
+                  'aspect_ratio': p.get('aspect_ratio'), 'width': spec.get('width', config.get('width')),
+                  'height': spec.get('height', config.get('height')), 'steps': profile.get('steps', options.get('steps')),
+                  'profile_id': profile.get('id'), 'note': 'Prepared native configuration; compare it with the user’s agreed choices.'}
+        return {'prepared_id': prepared_id, **row, 'prompt': prompt, 'inputs': self.inputs(pid, index), 'generation_review': review,
                 'effective_config': config, 'edit_options': options, 'render_started': False,
                 'note': 'No GPU render or visual inspection. run rechecks revision, settings and native preflight.'}
 
@@ -715,6 +830,10 @@ class AgentConsole:
 
     def dispatch(self, action, pid, d):
         s = self.service
+        if action == 'project_clone':
+            from .project_clone import clone
+            from .author_context import request_id
+            return clone(s, pid, d, console=self, request_id=request_id.get())
         if action == 'continuous_video':
             from .continuous_video import start
             return start(s, pid, d)

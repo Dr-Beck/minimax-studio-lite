@@ -4,6 +4,88 @@
 
 This guide helps an agent operate an installed copy of Studio at the user's request. Obtain the capabilities and exact fields of the installed version from its live catalog, which reflects the models available and the state of the application. For an overview see the [README](../README.en.md); for user instructions see the [user guide](GUIDE.en.md).
 
+## Film shortcuts in 1.174
+
+Start with `studio_catalog {"topic":"quick"}` for the most common calls. If you have several installations, use the command in **Settings → Agents** in the intended copy. Check its path and version with `agent.py --config`. Use `--root "path to Studio"` to select an installation explicitly. Each copy has its own projects and access setting.
+
+### Agree on framing and quality before rendering
+
+Before the first video generation, confirm **aspect ratio, resolution in megapixels and sampling steps**. This also applies to copies, retakes, continuations, edits and automated film runs. Check the current scene profiles in the project summary and use `prepare` when needed. Resolve automatic steps to an actual number. A model preset alone does not establish the user's choice.
+
+Show the current settings, ask one short question covering the missing choices and wait for the reply. Suggest 16:9 for landscape and 9:16 for Shorts. Other ratios are available. For edits, clarify whether to keep the source framing when that is unclear.
+
+- A **0.6 MP, 4-step** render is a draft.
+- For higher quality suggest **8 steps**, for example **1 MP at 8 steps**. Start recommendations at **0.6 MP**. Use less when the user specifically chooses it.
+- Explain any model-specific requirements. More steps take time and quality also depends on the model.
+
+For example, if a landscape project is being adapted for Shorts, ask the following.
+
+> The project is currently 16:9. Shall I switch to vertical 9:16 for Shorts? Would you like a draft at 0.6 MP and 4 steps, a higher-quality pass at 1 MP and 8 steps, or other settings?
+
+Apply choices already supplied without asking again. Save them via `update` or when cloning and verify the effective settings before launch. One agreement covers the film while those settings stay the same. Group scenes with different profiles in one question. Confirm any unrequested changes before proceeding. A runnable `next_action` does not imply consent.
+
+### Make another version of a film
+
+Open a video project and select **Create copy**, or send the following to `studio_do`. Substitute the source project ID and current revision. The title, aspect ratio and quality settings are optional. Omit any setting to preserve it.
+
+```json
+{
+  "action": "project_clone",
+  "request_id": "new-cut-001",
+  "project_id": "SOURCE_ID",
+  "payload": {"revision":12,"title":"Second cut","aspect_ratio":"16:9","resolution_mp":1.0,"steps":8}
+}
+```
+
+The new project has its own ID, plan, scenes, prompts, inputs and RefMod assignments. The source keeps its takes, exports and running jobs. You can leave it running.
+
+If the user explicitly asked the agent to remake the **whole film**, add an `authorize` object to the same payload. Replace this example with the actual total duration and the user's exact instruction.
+
+```json
+{"authorize":{"target_seconds":60,"user_instruction":"Remake the entire one-minute film at 1 MP and 8 steps and assemble it."}}
+```
+
+Studio approves the copied plan and issues fresh permission for that scope. Cloning starts no render. Continue with the **new** project ID. Check inputs and prompt readiness. When `next_action` contains `action`, pass the object to `studio_do`. When it contains `tool`, invoke that tool with its `arguments`. If a response was lost, repeat the identical request with the original ID.
+
+### Check settings and wait for results
+
+To change an existing project, set the aspect ratio and MP at project level and the steps on each target scene. Here is an example for two scenes. Verify the target project first.
+
+```json
+{"action":"update","request_id":"quality-001","project_id":"ID","summary":true,"payload":{"revision":3,"aspect_ratio":"9:16","resolution_mp":1.0,"scenes":[{"index":0,"steps":8},{"index":1,"steps":8}]}}
+```
+
+Check dimensions and steps in `generation_review`. A framing change or an earlier take selection can require another prompt check. Inspect `inputs`. To confirm unchanged text after checking it, send `{"index":1,"confirm_prompt":true}` inside `scenes` in the next `update`. You can omit the prompt text.
+
+| Task | Call |
+| --- | --- |
+| Understand megapixels and steps | `studio_catalog {"topic":"generation"}` |
+| Inspect planned scene profiles without full prompts | `studio_read {"kind":"project","project_id":"ID","summary":true}` |
+| See eligible takes and the next film action | `studio_read {"kind":"film","project_id":"ID","summary":true}` |
+| Wait for a job in one call | `studio_read {"kind":"job","job_id":"ID","wait":true,"timeout":600,"summary":true}` |
+
+For a compact action result in MCP or HTTP, set `summary:true` beside `action`. For a single CLI response use `agent.py studio_do --input run.json --wait --timeout 600 --summary`. To wait for an existing job use `studio_read --input job.json` with the same flags and `{"kind":"job","job_id":"ID"}`. A timeout ends the wait only. If `timed_out=true`, keep following the same job. Use `--watch` for intermediate events.
+
+`resolution_mp` targets a frame area. Aspect ratio and the model grid determine the dimensions. `steps` controls sampling iterations. Base Ref2VA defaults to six and also accepts eight directly. Other profiles vary. Neither setting requires rewriting the prompt. More pixels usually require more memory and additional steps take time. Judge quality from the video. The summary lists scenes and prompt readiness in `plan_scenes` and settings in `generation_review.scenes`. In the full response compare `planned_scene_configs` with the completed take's `render_spec.generation_profile`.
+
+Pass a specific `take_id` from `eligible_takes` to `film_select` or omit it for the current attempt. After the last selection, `next_action` supplies the full `film_export` call. If prompted to inspect `inputs`, check the scene against its current materials, revise it if needed and confirm the prompt via `update`. Wait for assembly and read `result`.
+
+**Stopping.** `film_stop` revokes permission for further work. A running render continues. If the user also asked to interrupt it, verify the owned job ID, execute the suggested `cancel_if_requested` and check the terminal status.
+
+### Fill five matching scenes from files
+
+For an existing film use `project_clone`. For a new five-scene project, put three UTF-8 text files beside `template.json`. Use a complete prompt for the selected mode in `prompt.txt`. Supply the current IDs, revision and scene description.
+
+```json
+{
+  "request": {"action":"update","request_id":"plan-001","project_id":"ID","payload":{"revision":2}},
+  "text_files": {"plan":"plan.txt","story_bible":"story.txt"},
+  "repeat_scenes": {"count":5,"scene":{"duration":12,"description":"One continuous shot","confirm_prompt":true},"prompt_file":"prompt.txt"}
+}
+```
+
+Run `agent.py studio_do --template template.json --summary`. The client resolves files relative to the template and sends one ordinary `update`. For different prompts pass individual `scenes` entries using `--input file.json` or stdin with `--input -`.
+
 ## Connecting
 
 1. The user opens Studio and enables **Настройки → Агенты → Разрешить управление агентам** (Settings → Agents → Allow agent control). Access is disabled until the user does this. Do not enable it yourself.
@@ -71,7 +153,7 @@ The table gives MCP tool arguments and CLI JSON examples.
 
 ## Changes and execution
 
-`studio_do` accepts `{action, request_id, project_id?, payload}`. For each new action create a unique `request_id` of at most 64 letters, digits, and hyphens. When changing an existing project, supply its latest `revision` from `studio_read(kind=project)`. The values below are examples. Obtain identifiers and revisions from your installation's responses.
+`studio_do` accepts `{action, request_id, project_id?, payload}`. For each new action create a unique `request_id` of at most 64 letters, digits, and hyphens. Use the latest returned `revision`. On conflict, read the project summary and inspect what changed. The values below are examples. Obtain identifiers and revisions from your installation's responses.
 
 Example: create a project. The Russian sample title and idea mean “Example” and “A woman walks through a garden.”
 
