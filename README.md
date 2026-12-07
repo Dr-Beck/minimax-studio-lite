@@ -4,9 +4,15 @@
 
 <img src="docs/images/studio-cover.jpg" width="100%" alt="MiniMax Studio Lite. Создавайте фильмы на своей видеокарте без графов, субграфов, нод и сложных воркфлоу.">
 
-[Примеры](#editor) · [Возможности](#features) · **[Скачать и установить](#installation)** · [English](README.en.md)
+Превратите фотографию в фильм на своей видеокарте NVIDIA. Опишите идею, разбейте историю на сцены со встроенным сценаристом и создайте видео со звуком. Сохраняйте внешность героя от сцены к сцене или меняйте отдельные секунды уже снятого ролика.
 
-Опишите сцену своими словами, оживите фотографию или продолжите уже снятое видео. Studio поможет написать сценарий, создать сцены со звуком и собрать их в фильм. Разбираться в узлах ComfyUI не придётся.
+[![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%B4%D0%BB%D1%8F%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
+
+[Примеры](#examples) · [Видеоредактор](#editor) · [Возможности](#features) · [Установка](#installation) · [English](README.en.md)
+
+[![Release](https://img.shields.io/github/v/release/Dr-Beck/minimax-studio-lite?display_name=release)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest) [![AGPL-3.0](https://img.shields.io/github/license/Dr-Beck/minimax-studio-lite)](LICENSE) [![Stars](https://img.shields.io/github/stars/Dr-Beck/minimax-studio-lite?style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/stargazers) [![EXE downloads](https://img.shields.io/github/downloads/Dr-Beck/minimax-studio-lite/v1.164/MiniMax-Studio-Setup.exe?label=Setup&style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest)
+
+<a name="examples"></a>
 
 ## Сохраняйте черты персонажа даже на дальнем плане
 
@@ -116,6 +122,8 @@
 
 [↑ К началу](#start)
 
+⭐ Если Studio помогла вам снять ролик, поставьте звезду на GitHub. Так о проекте узнают другие авторы.
+
 <a name="first-video"></a>
 
 ## Первый ролик
@@ -212,7 +220,7 @@ Windows x64 · NVIDIA RTX · Около 110 ГБ свободного места
 
 </details>
 
-1. Скачайте **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** из официального выпуска и запустите его.
+1. Скачайте **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)** из официального выпуска и запустите его.
 
    **Появилось «Система Windows защитила ваш компьютер»?** Установщик пока без цифровой подписи. Если SmartScreen сообщает только о неизвестном приложении, нажмите **«Подробнее»**. Проверьте имя файла и [контрольную сумму](docs/GUIDE.md#windows-smartscreen). Если доверяете этому выпуску, выберите **«Выполнить в любом случае»**. При несовпадении суммы, сообщении об угрозе или карантине остановитесь. Отключать защиту не нужно.
 
@@ -250,7 +258,7 @@ Studio сама устанавливает движки для видео и с�
 
 | Если вы… | Что сделать |
 | --- | --- |
-| Первая установка | [Скачать установщик](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
+| Первая установка | [Скачать установщик](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe) |
 | Следующие обновления | Патчи будут появляться отдельно в [выпусках Studio](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Уже скачивали модели для ComfyUI | **«Выбрать папку ComfyUI»**. Укажите папку ComfyUI или `models`. Studio подключит подходящие файлы на месте и скачает только недостающие. |
 

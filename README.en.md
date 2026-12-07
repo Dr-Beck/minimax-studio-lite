@@ -4,9 +4,15 @@
 
 <img src="docs/images/studio-cover-en.jpg" width="100%" alt="MiniMax Studio Lite. Make films on your GPU without graphs, subgraphs, nodes or complex workflows.">
 
-[Examples](#editor) · [Features](#features) · **[Download and install](#installation)** · [Русский](README.md)
+Turn a photo into a film on your own NVIDIA GPU. Describe the story, plan scenes with the built-in writer and generate video with sound. Keep the same character across shots or change just a few seconds of existing footage.
 
-Describe a scene, bring a photo to life, or continue a video you’ve already shot. Studio helps you write the script, generate scenes with sound, and cut them into a film. You don’t need to build a ComfyUI workflow.
+[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
+
+[Examples](#examples) · [Video editor](#editor) · [Features](#features) · [Installation](#installation) · [Русский](README.md)
+
+[![Release](https://img.shields.io/github/v/release/Dr-Beck/minimax-studio-lite?display_name=release)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest) [![AGPL-3.0](https://img.shields.io/github/license/Dr-Beck/minimax-studio-lite)](LICENSE) [![Stars](https://img.shields.io/github/stars/Dr-Beck/minimax-studio-lite?style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/stargazers) [![EXE downloads](https://img.shields.io/github/downloads/Dr-Beck/minimax-studio-lite/v1.164/MiniMax-Studio-Setup.exe?label=Setup&style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest)
+
+<a name="examples"></a>
 
 ## Keep your character recognisable in wide shots
 
@@ -116,6 +122,8 @@ On **«Аудио»** (Audio), enter a phrase or describe an effect, such as foo
 
 [↑ Back to top](#start)
 
+⭐ If Studio helped you make a video, give the project a star on GitHub so more creators can find it.
+
 <a name="first-video"></a>
 
 ## Your first video
@@ -212,7 +220,7 @@ Setup asks you to read and accept the terms. If running from source or without t
 
 </details>
 
-1. Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe)** from the official release and run it.
+1. Download **[MiniMax-Studio-Setup.exe](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)** from the official release and run it.
 
    **Seeing “Windows protected your PC”?** The installer is currently unsigned. If SmartScreen only reports an unrecognized app, select **More info**. Check the filename and [verify the checksum](docs/GUIDE.en.md#windows-smartscreen). If you trust this release, choose **Run anyway**. Stop if the checksum differs, security software detects a threat, or the file is quarantined. Keep Windows protection enabled.
 
@@ -250,7 +258,7 @@ Use INT8 for everyday work. INT4 suits only very simple clips. You can enable Re
 
 | If you are… | What to do |
 | --- | --- |
-| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/download/v1.164/MiniMax-Studio-Setup.exe) |
+| First installation | [Download the installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe) |
 | Future updates | Patches will be published separately in [Studio releases](https://github.com/Dr-Beck/minimax-studio-lite/releases). |
 | Already using models with ComfyUI | **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing. |
 
