@@ -189,6 +189,24 @@ class SetupTests(unittest.TestCase):
         self.setup.prepare_on_open()
         self.assertIsNone(self.setup.thread)
 
+    def test_mtp_recommendations_and_old_transfer(self):
+        from studio.writer_setup import bundle, writer_options
+        from studio.writer_catalog import PRESETS
+        from studio.storage import atomic_json
+        setup=self.guided()
+        root=self.service.store.root
+        self.assertTrue(all('MTP' in p['name'] for p in PRESETS))
+        options=writer_options(root)
+        self.assertEqual(options[0]['repo'],'bartowski/Qwen_Qwen3.5-9B-GGUF')
+        self.assertEqual(options[0]['remaining_bytes'],7091046880)
+        self.assertTrue(all('MTP' in o['label'] for o in options))
+        atomic_json(setup.choices_path,dict(writer='running',writer_model='9b',video='paused'))
+        reopened=self.guided()
+        self.assertNotIn('writer',reopened.choices)
+        self.assertEqual(reopened.choices['video'],'paused')
+        reopened.choose('writer',dict(action='start',model='9b'))
+        self.assertEqual(self.guided().choices['writer_repo'],bundle('9b')['repo'])
+
     def test_writer_choice_queues_only_until_runtime_is_available(self):
         setup=self.guided()
         self.writer.runtime_plan=lambda:dict(download_bytes=3)
@@ -206,7 +224,7 @@ class SetupTests(unittest.TestCase):
         queued = setup.choose('writer', dict(action='start', model='27b'))['writer']
         self.assertEqual((queued['status'], queued['model']), ('queued', '27b'))
         self.assertEqual(queued['files'][0], 'Qwen3.8-27B-UD-IQ3_S.gguf')
-        self.assertEqual([o['remaining_bytes'] for o in queued['options']], [6602227488, 12972029536])
+        self.assertEqual([o['remaining_bytes'] for o in queued['options']], [7091046880, 12972029536])
         self.assertEqual(setup.choose('writer', dict(action='start', model='9b'))['writer']['model'], '27b')
         setup.choose('writer', dict(action='pause'))
         reopened = self.guided()

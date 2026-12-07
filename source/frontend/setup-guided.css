@@ -84,3 +84,6 @@
 #guide-more-writers { margin-top:8px }
 #local-writer-dialog #lw-device-main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:10px; align-items:start }
 #lw-device-main :is(label,select,#lw-device-controls) { min-width:0; max-width:100% }
+
+#connections-dialog #guide-existing-list:has(select) {display:flex}
+#connections-dialog #guide-existing-list small:not([hidden]) {flex:1 0 100%}

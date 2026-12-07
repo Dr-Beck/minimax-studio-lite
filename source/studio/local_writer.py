@@ -329,7 +329,7 @@ class LocalWriter:
         if getattr(self, 'external_only', False) and not (current.get() or writer_authorized.get()):
             raise StudioError('В агентском режиме встроенные LLM не запускаются. Готовый текст передаёт внешний агент.',409,code='external_author_required')
         if settings.get('builtin_runtime', 'auto') != 'auto':
-            self.update(runtime_fallback_reason=None)
+            self.update(runtime_fallback_reason=None,runtime_route='manual')
             return self._ensure_profile(settings, model, vision, cancelled)
         # Resolve an automatic GPU exactly once: both engines receive the same device.
         from .gpu_telemetry import snapshot
@@ -364,7 +364,7 @@ class LocalWriter:
             try:
                 self._ensure_profile(trial,model,vision,cancelled)
                 self.signature=signature
-                self.update(runtime_fallback_reason=failures[0] if failures else None,auto_selected=settings['builtin_devices']=='auto')
+                self.update(runtime_route='cu128' if compatible and selected!='cpu' and variant=='standard' else 'auto',runtime_fallback_reason=failures[0] if failures else None,auto_selected=settings['builtin_devices']=='auto')
                 return
             except (WriterStartError, ContextMemoryError, OSError, subprocess.SubprocessError) as exc:
                 if self.closed.is_set() or (cancelled and cancelled()):raise StudioError('Задание отменено.',409) from exc

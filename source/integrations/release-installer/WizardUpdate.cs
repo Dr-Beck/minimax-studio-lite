@@ -26,7 +26,7 @@ internal static partial class Installer {
         using (var input = SafeCacheFile(path, FileAccess.Read, FileMode.Open)) return HashChecked(input);
     }
 
-    static readonly Version RepairVersion = new Version(1,172);
+    static readonly Version RepairVersion = new Version(1,173);
 
     static string RegisteredLite() {
         if(!HasWizard() || Environment.GetEnvironmentVariable("MINIMAX_QA_WORK")!=null) return null;

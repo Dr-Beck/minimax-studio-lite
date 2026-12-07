@@ -242,3 +242,24 @@ body>.engine-notice { margin:10px auto; width:min(1050px,calc(100% - 24px)); }
 :root[data-theme] body #studio-progress.progress-slim {padding:3px 12px!important;min-height:0!important}
 :root[data-theme] body #studio-progress:not(.is-idle):not(.progress-slim) {padding:8px 14px!important}
 :root body #studio-progress #progress-fold:not([hidden]) {display:inline-flex;align-items:center;justify-content:center;padding:0!important}
+
+/* Let ordinary running jobs share rows. Errors and recovery retain the full layout. */
+:root[data-theme] body #studio-progress.progress-running:not(.progress-slim) {padding:5px 12px!important;min-height:0!important}
+#studio-progress.progress-running:not(.progress-slim) .studio-progress-copy {
+ display:flex; flex-flow:row wrap; align-items:center; gap:3px 12px; min-width:0;
+}
+#studio-progress.progress-running:not(.progress-slim) .studio-progress-copy > :is(p,strong,details,progress,#studio-progress-features) {
+ margin:0!important; min-width:0; max-width:100%; width:auto; line-height:1.3; overflow-wrap:anywhere;
+}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-title {
+ max-width:min(100%,48ch); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-message {font-weight:600;color:var(--ink)}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-features {gap:4px}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-features .job-feature {padding:2px 6px;min-height:0}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-detail {font-size:13px}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-bar {order:8;flex:1 1 180px;height:6px}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-technical {order:9}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-technical[open] {flex-basis:100%}
+#studio-progress.progress-running:not(.progress-slim) #studio-progress-downloads:not(:empty) {flex-basis:100%}
+#studio-progress.progress-running:not(.progress-slim) .studio-progress-copy > :empty:not(progress) {display:none}

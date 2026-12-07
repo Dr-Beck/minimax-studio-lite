@@ -8,7 +8,7 @@ from .storage import StudioError, atomic_json, read_json
 from .build_metadata import metadata
 from .h3_terms import accepted
 from . import rtx_download
-from .writer_setup import WRITER_LABELS, writer_options
+from .writer_setup import WRITER_LABELS, writer_options, bundle
 from .gguf_catalog import model_id
 from .model_downloads import standard_catalog
 from .download_ranges import meter
@@ -363,6 +363,13 @@ class AutomaticSetup(_PackageInstaller):
         self.writer_model = self.choices.get('writer_model', '9b')
         if self.writer_model not in WRITER_LABELS:
             self.writer_model = '9b'
+        # Before 1.173, '9b' meant a different repository. Never redirect
+        # an unfinished transfer to different weights without a new choice.
+        if (self.writer_model == '9b' and self.choices.get('writer') in ('running','paused')
+                and self.choices.get('writer_repo') != bundle('9b')['repo']):
+            for field in ('writer', 'writer_model', 'writer_repo', 'replace_writer'):
+                self.choices.pop(field, None)
+            atomic_json(self.choices_path, self.choices)
         # A pause in the old 127 GB queue was a pause of that obsolete queue.
         # Never turn it into consent for either independent model download.
         if self.preparation.get('profile') != 'parallel':
@@ -601,6 +608,7 @@ class AutomaticSetup(_PackageInstaller):
                     self.choices.pop('writer_manual', None)
                     self.writer_model = choice
                     self.choices['writer_model'] = choice
+                    self.choices['writer_repo'] = bundle(choice)['repo']
                 self._begin(key)
             else:
                 raise StudioError('Неизвестное действие.')

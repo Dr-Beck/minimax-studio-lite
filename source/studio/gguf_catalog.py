@@ -125,8 +125,8 @@ def repo_projector(model, projectors, portable_root):
     if isinstance(pairs,dict) and model.name in pairs:
         chosen=pairs[model.name]
         return True, next((p for p in projectors if p.name==chosen and not p.is_symlink()),None)
-    from .writer_catalog import PRESETS
-    exact=[p['projector'] for p in PRESETS if p['repo'].casefold()==repo.casefold() and p['file']==model.name]
+    from .writer_catalog import PRESETS, LEGACY_PAIRS
+    exact=[p['projector'] for p in PRESETS + LEGACY_PAIRS if p['repo'].casefold()==repo.casefold() and p['file']==model.name]
     if len(exact)==1:
         return True, next((p for p in projectors if p.name==exact[0] and not p.is_symlink()),None)
     # Legacy downloads: only a single recorded vision GGUF in this repo folder.

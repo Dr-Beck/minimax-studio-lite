@@ -12,13 +12,13 @@ from .gguf_catalog import model_id
 # Keep the size preview and reconnection available offline. The regular
 # download manager verifies each file against the same pinned revision.
 WRITER_BUNDLE = {
-    'repo': 'unsloth/Qwen3.5-9B-GGUF',
-    'revision': '3885219b6810b007914f3a7950a8d1b469d598a5',
+    'repo': 'bartowski/Qwen_Qwen3.5-9B-GGUF',
+    'revision': '182be2fd6c7bc44887d88a91cb03ff009cc9f549',
     'files': [
-        {'name': 'Qwen3.5-9B-Q4_K_M.gguf', 'bytes': 5680522464,
-         'sha256': '03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8'},
-        {'name': 'mmproj-BF16.gguf', 'bytes': 921705024,
-         'sha256': '853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383'},
+        {'name': 'Qwen_Qwen3.5-9B-Q4_K_M.gguf', 'bytes': 6169341984,
+         'sha256': 'd784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43'},
+        {'name': 'mmproj-Qwen_Qwen3.5-9B-bf16.gguf', 'bytes': 921704896,
+         'sha256': 'd89c4bc142d02ed64aeed5c0a358bdead9109f21f4ada03a6b2df17a1aa94d9e'},
     ],
 }
 
@@ -33,7 +33,7 @@ WRITER_27B = {
          'sha256': '83ee4f4f205fa514161778c41df1ea14144faa0f713510893b63c2395f5c2d53'},
     ],
 }
-WRITER_LABELS = {'9b': 'Qwen 3.5 9B', '27b': 'Qwen 3.8 27B · UD-IQ3_S'}
+WRITER_LABELS = {'9b': 'Qwen 3.5 9B · Bartowski · MTP', '27b': 'Qwen 3.8 27B · Unsloth · MTP · UD-IQ3_S'}
 
 
 def bundle(choice):

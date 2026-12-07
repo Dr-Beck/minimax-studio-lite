@@ -171,7 +171,7 @@
     if(changingWriter)writerSelect.focus();
   };
   function writerOption(w) {
-    const options=w.options?.length?w.options:[{id:'9b',label:'Qwen 9B',remaining_bytes:w.remaining_bytes}];
+    const options=w.options?.length?w.options:[{id:'9b',label:'Qwen 9B · Bartowski · MTP',remaining_bytes:w.remaining_bytes}];
     const canChoose=waiting(w)||paused(w)||failed(w)||changingWriter;
     const selected=options.find(o=>o.id===(canChoose&&writerChoice||w.model))||options[0];
     const key=JSON.stringify(options.map(o=>[o.id,o.label]));
@@ -234,13 +234,13 @@
     };
     Promise.all([
       collect('/api/local-writer/models',data=>(data.models||[]).map(m=>({
-        name:m.name,detail:m.path,source:'GGUF',vision:m.vision,url:'/api/local-writer/select',body:{model:m.id}
+        name:m.name,detail:m.path,source:'GGUF',mtp:!!m.mtp,vision:m.vision,url:'/api/local-writer/select',body:{model:m.id}
       }))),
       collect('/api/setup/servers',data=>(data.servers||[]).flatMap(server=>(server.models||[]).map(m=>({
         name:m.name||m.id,detail:server.base_url,source:server.name||server.base_url,vision:m.vision,
         url:'/api/setup/connect',body:{base_url:server.base_url,model:m.id}
       }))))
-    ]).then(()=>{if(id===searchId){searching=false;render();}});
+    ]).then(()=>{if(id===searchId){found.sort((a,b)=>Number(b.mtp===true)-Number(a.mtp===true));searching=false;render();}});
   }
   function existingWriters(offer){
     $('guide-existing').hidden=!offer;
@@ -255,8 +255,11 @@
         const select=document.createElement('select');
         select.id='guide-existing-choice';
         select.setAttribute('aria-label',t('Найденные сценаристы','Existing writers'));
+        if(found[0].mtp===false){
+          select.add(new Option(t('Другие модели на компьютере','Other models on this PC'),'-1'));
+        }
         for(const [i,m] of found.entries()){
-          const o=new Option(m.name+' · '+m.source+(m.vision===true?t(' · с картинками',' · images'):m.vision===false?t(' · текст',' · text'):''),String(i));
+          const o=new Option(m.name+(m.mtp?' · MTP':'')+' · '+m.source+(m.vision===true?t(' · с картинками',' · images'):m.vision===false?t(' · текст',' · text'):''),String(i));
           o.title=m.detail;select.add(o);
         }
         const connect=document.createElement('button');
@@ -264,12 +267,22 @@
         connect.textContent=t('Использовать','Use this writer');
         connect.onclick=()=>act('guide-writer',async()=>{
           const m=found[Number(select.value)];
+          if(!m)return;
           await request(m.url,m.body);
           document.dispatchEvent(new Event('studio:writer-changed'));
           window.studioShell?.refreshSettings();
           return request(api);
         });
-        list.append(select,connect);
+        const hint=document.createElement('small');
+        hint.setAttribute('role','status');
+        hint.style.gridColumn='1 / -1';
+        const advise=()=>{
+          connect.hidden=select.value==='-1';
+          hint.hidden=found[Number(select.value)]?.mtp!==false;
+          hint.textContent=hint.hidden?'':t('У этой модели не найден MTP. Для более быстрой работы выбирайте модели с MTP. На некоторых системах они пишут примерно вдвое быстрее.','No MTP detected in this model. For faster writing, choose a model with MTP. On some systems it can be about twice as fast.');
+        };
+        select.onchange=advise;advise();
+        list.append(select,connect,hint);
       }
     }
     for(const el of list.children)el.disabled=pending.has('guide-writer');
@@ -277,10 +290,11 @@
       found.length?t('Уже доступны · ','Already available · ')+found.length:
       searchFailed?t('Поиск завершён не полностью. Другие папки можно открыть в настройках сценариста.','Search was incomplete. Check other folders in writer settings.'):
       t('Готовых сценаристов в известных папках и на серверах нет.','No writers found in known folders or on local servers.'));
-    more.hidden=!found.length&&!searching;
+    const preferLocal=found.some(m=>m.mtp!==false);
+    more.hidden=!preferLocal||searching;
     more.textContent=showDownloads?t('Скрыть загрузки','Hide downloads'):t('Скачать другую модель','Download another model');
     more.setAttribute('aria-expanded',String(showDownloads));
-    return (searching||found.length>0)&&!showDownloads;
+    return (searching||preferLocal)&&!showDownloads;
   }
   $('guide-more-writers').onclick=()=>{showDownloads=!showDownloads;render();};
   document.addEventListener('studio:writer-changed',()=>{searched=false;poll();});

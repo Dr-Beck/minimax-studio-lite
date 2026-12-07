@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.172.0.0")]
-[assembly: AssemblyFileVersion("1.172.0.0")]
+[assembly: AssemblyVersion("1.173.0.0")]
+[assembly: AssemblyFileVersion("1.173.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {
@@ -565,8 +565,8 @@ internal static partial class Installer {
                         }
                         catch (Exception ex) { window.ShowError(ex.Message); return; }
                         if (update != null && action==ExistingAction.Update && MessageBox.Show(window, LabelFor(
-                            "Обновить Studio до 1.172? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
-                            "Update Studio to 1.172? Close Studio first. Models, projects and settings will be kept.")
+                            "Обновить Studio до 1.173? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
+                            "Update Studio to 1.173? Close Studio first. Models, projects and settings will be kept.")
                             + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
                         if (update != null) window.SetDestination(update);

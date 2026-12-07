@@ -35,7 +35,9 @@ function describe(job,now=Date.now()){
     details.push(job.writer_progress?writerDetails(job.writer_progress):elapsed>=300?(globalThis.studioEnglish?"The writer is taking longer than usual. You can stop waiting and change the request.":'Сценарист отвечает дольше обычного. Можно остановить ожидание и изменить запрос.'):(globalThis.studioEnglish?"Waiting for the writer response. You can stop waiting.":'Ждём готовый ответ сценариста. Можно остановить ожидание.'));
     if(job.writer_timeout_seconds)details.push(`${globalThis.studioEnglish?"Single request limit: ":"Лимит одного запроса: "}${Math.round(job.writer_timeout_seconds/60)}${globalThis.studioEnglish?" min":" мин"}`);
   }
-  if(job.stage&&job.stage!=='download_vae')details.push(wrProgressSystem(job.stage));
+  const stage=job.stage&&job.stage!=='download_vae'?wrProgressSystem(job.stage):'';
+  const normalize=x=>String(x||'').trim().replace(/[. …]+$/u,'').toLowerCase();
+  if(stage&&normalize(stage)!==normalize(wrProgressSystem(job.message||'')))details.push(stage);
   details.push(...(job.warnings||[]).map(wrProgressSystem));
   const lastEvent=Date.parse(job.progress_updated_at||job.submit_started_at||job.created_at);
   const quietSeconds=Number.isFinite(lastEvent)?Math.max(0,Math.floor((now-lastEvent)/1000)):0;
@@ -236,6 +238,8 @@ function draw(){
   saveButton.hidden=!!override||!view?.retryOutput||jobs.length>0;
   rawButton.hidden=!!override||!view?.recover||!current?.has_engine_prompt||jobs.length>0;
   forceButton.hidden=!!pending||!view?.forceStop;
+  $('studio-progress-title').title=$('studio-progress-title').textContent;
+  host.classList.toggle('progress-running',!!view?.active&&!override&&!view.forceStop&&!current.warnings?.length);
   compactView(!!view?.active&&!override&&!view.forceStop&&!current.warnings?.length);
   if(!brief.hidden){
     const job=child&&active(child)?child:current,writer=job.writer_progress;

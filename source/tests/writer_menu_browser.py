@@ -29,7 +29,7 @@ def run(b,url,A,Q,lang,width,height,theme):
                     checks=[],profiles=dict(standard=profile,keyframes=profile))
     installations=[installation('Other',False),installation('Studio',True)]
     welcome=[True]
-    existing=[dict(id='local-test',name='Local Qwen',path='D:/Models/Qwen.gguf',vision=True)]
+    existing=[dict(id='plain',name='Plain',path='plain.gguf',vision=True,mtp=False),dict(mtp=True,id='local-test',name='Local Qwen',path='D:/Models/Qwen.gguf',vision=True)]
     connected=[]
     base=p.request.get(url+'/api/status?view=1',timeout=18000).json()
     configured=p.request.get(url+'/api/local-writer/status').json()
@@ -88,11 +88,24 @@ def run(b,url,A,Q,lang,width,height,theme):
     expect(el('connections-dialog')).to_be_visible()
     expect(el('guide-use-existing')).to_be_visible()
     expect(el('guide-writer-models')).not_to_be_visible()
+    picker=el('guide-existing-choice')
+    expect(picker.locator('option:checked')).to_contain_text('MTP')
+    picker.select_option('1')
+    expect(el('guide-existing-list').locator('small')).to_contain_text('MTP')
+    picker.select_option('0')
+    expect(el('guide-existing-list').locator('small')).to_be_hidden()
     shot('existing')
     el('guide-use-existing').click()
     expect(el('guide-existing')).not_to_be_visible()
     assert connected==[dict(model='local-test')] and not actions
     s['writer']['configured']=False
+    existing.pop()
+    welcome[0]=True;load()
+    expect(el('guide-writer-models')).to_be_visible()
+    expect(el('guide-use-existing')).to_be_hidden()
+    el('guide-existing-choice').select_option('0')
+    expect(el('guide-existing-list').locator('small')).to_contain_text('MTP')
+    expect(el('guide-use-existing')).to_be_visible()
     existing.clear()
     welcome[0]=True;load()
     expect(p.locator('#guide-writer-models button')).to_have_count(2)
@@ -191,7 +204,20 @@ def run(b,url,A,Q,lang,width,height,theme):
     with p.expect_response('**/api/ui/progress') as response:el('progress-fold').click()
     assert response.value.ok
     expect(el('studio-progress-title')).to_be_visible()
+    stage='Face refinement' if en else 'Рефайн лица'
+    job.update(project_title='Bowling' if en else 'Боулинг. Разбиваясь',message=stage,stage=stage,
+               features=[dict(key=k,label=v,state='active',detail=v) for k,v in [('face','FACE'),('lora','LoRA'),('color','C-CORRECT')]],
+               generation_mode=dict(text='Text → video' if en else 'Текст → видео'))
+    show()
+    expect(el('studio-progress-message')).to_have_text(stage)
+    expect(el('studio-progress-detail')).not_to_contain_text(stage)
+    assert hit(el('studio-progress-cancel'))[0]
     shot('expanded')
+    job.update(project_title='Long title '*24)
+    show()
+    assert el('studio-progress').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    assert hit(el('studio-progress-cancel'))[0]
+    job.update(project_title='Glass Ball Impact')
     load();show()
     expect(el('progress-brief')).not_to_be_visible()
     el('progress-fold').click()
