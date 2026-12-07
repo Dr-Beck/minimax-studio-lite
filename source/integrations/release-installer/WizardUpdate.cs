@@ -16,7 +16,10 @@ internal static partial class Installer {
         if (!HasWizard()) return null;
         string root = Path.GetFullPath(selected);
         foreach (string path in new [] { root, Path.Combine(root, "MiniMax Studio") })
-            if (File.Exists(Path.Combine(path, "BUILD.json")) && File.Exists(Path.Combine(path, "MiniMax Studio.exe")))
+            if (File.Exists(Path.Combine(path, "BUILD.json")) &&
+                (File.Exists(Path.Combine(path, "MiniMax Studio.exe")) ||
+                 (File.Exists(Path.Combine(path, "VERSION")) && File.Exists(Path.Combine(path, "bundle-manifest.json")) &&
+                  File.Exists(Path.Combine(path, @"runtime\python\python.exe")))))
                 return path;
         return null;
     }
@@ -44,7 +47,7 @@ internal static partial class Installer {
         if(!match.Success) return null;
         string exe=Path.GetFullPath(match.Groups[1].Value);
         string root=Path.GetDirectoryName(exe);
-        if(!File.Exists(exe) || !File.Exists(Path.Combine(root,"bundle-manifest.json")) ||
+        if(!File.Exists(Path.Combine(root,"bundle-manifest.json")) ||
            !File.Exists(Path.Combine(root,@"runtime\python\python.exe"))) return null;
         CheckInstalled(root);
         return root;
@@ -62,8 +65,16 @@ internal static partial class Installer {
             !Version.TryParse(File.ReadAllText(Path.Combine(root,"VERSION")).Trim(),out fileVersion))
             throw new IOException(LabelFor("Выберите папку установленной MiniMax Studio Lite.",
                 "Choose the folder containing your installed MiniMax Studio Lite."));
-        if (current >= new Version(1,164) && current < RepairVersion && fileVersion <= RepairVersion)
+        bool missingLauncher = !File.Exists(Path.Combine(root, "MiniMax Studio.exe"));
+        if (missingLauncher && (current >= RepairVersion || fileVersion >= RepairVersion))
+            throw new IOException(LabelFor("Запускатель Studio отсутствует. Проверьте журнал защиты. Этот установщик не восстанавливает тот же или более новый выпуск.",
+                "The Studio launcher is missing. Check your protection history. This installer cannot restore the same or a newer release."));
+        if (current >= new Version(1,164) && current < RepairVersion && fileVersion <= RepairVersion &&
+            (!missingLauncher || fileVersion < RepairVersion))
             return ExistingAction.Update;
+        if (missingLauncher)
+            throw new IOException(LabelFor("Запускатель Studio отсутствует. Проверьте журнал защиты. Эта установка не подходит для обновления этим мастером.",
+                "The Studio launcher is missing. Check your protection history. This installation cannot be updated by this setup."));
         if (current == RepairVersion && fileVersion == current) return ExistingAction.Shortcuts;
         return ExistingAction.Open;
     }
@@ -215,11 +226,13 @@ internal static partial class Installer {
         string id = ".wizard-" + Guid.NewGuid().ToString("N");
         System.Threading.Mutex mutex=null;
         string pending=null;
+        bool missingLauncher=false;
         try {
             if(existing) {
                 mutex=HoldUpdater(root);
                 RequireClosed(root);
                 if(CheckInstalled(root)!=ExistingAction.Update) throw new IOException("Studio version changed.");
+                missingLauncher=!File.Exists(Path.Combine(root,"MiniMax Studio.exe"));
                 pending=CheckPending(root,dirs);
             }
             foreach (string name in new [] { "", "studio", "frontend", "integrations", @"integrations\openclaw", @"integrations\openclaw\minimax-studio" }) {
@@ -247,8 +260,12 @@ internal static partial class Installer {
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);
+                    if(existing && row[0]=="MiniMax Studio.exe" && (before=="-")!=missingLauncher)
+                        throw new IOException("Studio launcher changed during update.");
                     if (before == row[2]) continue;
-                    if (Array.IndexOf(row[1].Split(','), before) < 0 || Directory.Exists(target)) {
+                    bool missingKnownLauncher=existing && missingLauncher && row[0]=="MiniMax Studio.exe" && before=="-" && !Directory.Exists(target);
+                    if (missingKnownLauncher) compareInventory=true;
+                    if ((!missingKnownLauncher && Array.IndexOf(row[1].Split(','), before) < 0) || Directory.Exists(target)) {
                         if(existing && (row[0]=="BUILD.json" || row[0]=="bundle-manifest.json")) compareInventory=true;
                         else throw new IOException(LabelFor("Файл отличается от известных версий Studio. Сохраните свои изменения. Файл ",
                             "File differs from known Studio releases. Keep a copy of your changes. File ") + row[0]);
@@ -256,6 +273,8 @@ internal static partial class Installer {
                     row[1] = before;
                     needed.Add(row);
                 }
+                if(existing && missingLauncher && !replaced.Contains("MiniMax Studio.exe"))
+                    throw new InvalidDataException("The update does not contain the Studio launcher.");
                 if(compareInventory) VerifyInventory(root,zip,replaced);
                 if (existing) {
                     string python = Path.Combine(root, @"runtime\python");
@@ -264,7 +283,8 @@ internal static partial class Installer {
                     try {
                         // Keep Python closed throughout the transaction, but release the
                         // executable probe before replacing the launcher itself.
-                        using(SafeCacheFile(Path.Combine(root,"MiniMax Studio.exe"),FileAccess.ReadWrite,FileMode.Open)) {}
+                        if(!missingLauncher)
+                            using(SafeCacheFile(Path.Combine(root,"MiniMax Studio.exe"),FileAccess.ReadWrite,FileMode.Open)) {}
                         foreach (string file in new [] { @"runtime\python\python.exe", @"runtime\python\pythonw.exe" })
                             guards.Add(SafeCacheFile(Path.Combine(root, file), FileAccess.ReadWrite, FileMode.Open));
                     } catch (Exception e) {

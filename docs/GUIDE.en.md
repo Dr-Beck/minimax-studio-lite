@@ -291,6 +291,8 @@ For your own motion generation, Studio offers to download and install Kimodo and
 
 ## Updates
 
+**If MiniMax Studio.exe is missing from an older installation**, check your security history. Malwarebytes quarantined the 1.172 and 1.173 launchers on one test machine. The cause is undetermined. Keep protection enabled and leave the file in quarantine. To upgrade an older version, download the [latest installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe), close Studio, select the original folder containing `BUILD.json` and confirm the update. Setup checks the installation and installs the new release launcher. If your security product flags the new file, stop and [report the detection](https://github.com/Dr-Beck/minimax-studio-lite/issues/new) with the Studio version and detection name. Omit personal paths and project data.
+
 Automatic updates are on by default. Studio checks for the latest version on launch, installs all missed fixes together and opens your workspace. During a session, you can install a prepared update from the header. See **Settings → Version and update**.
 
 **If an older version stays on “downloaded”**, close Studio and run the latest installer above. Choose **Update Studio** for your existing folder. If needed, select the folder containing MiniMax Studio.exe. This keeps the installed runtime and models.

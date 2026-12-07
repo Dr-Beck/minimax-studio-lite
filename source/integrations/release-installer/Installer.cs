@@ -567,6 +567,9 @@ internal static partial class Installer {
                         if (update != null && action==ExistingAction.Update && MessageBox.Show(window, LabelFor(
                             "Обновить Studio до 1.174? Сначала закройте Studio. Модели, проекты и настройки сохранятся.",
                             "Update Studio to 1.174? Close Studio first. Models, projects and settings will be kept.")
+                            + (!File.Exists(Path.Combine(update,"MiniMax Studio.exe")) ? LabelFor(
+                                "\nЗапускатель отсутствует. Проверьте журнал защиты. Мастер установит запускатель нового выпуска после проверки установки.",
+                                "\nThe launcher is missing. Check your protection history. Setup will install the new release launcher after verifying the installation.") : "")
                             + "\n\n" + update, "MiniMax Studio Lite", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                         bool fresh=window.FreshStart;
                         if (update != null) window.SetDestination(update);
