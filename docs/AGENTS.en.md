@@ -4,6 +4,12 @@
 
 This guide helps an agent operate an installed copy of Studio at the user's request. Obtain the capabilities and exact fields of the installed version from its live catalog, which reflects the models available and the state of the application. For an overview see the [README](../README.en.md); for user instructions see the [user guide](GUIDE.en.md).
 
+## What to tell your agent today
+
+Paste the [ready-to-copy instructions](AGENT_START.en.txt) into your agent chat. They also work with 1.173. You can agree on quality in chat today. The new calls below require an update. Check availability with the regular `studio_catalog`.
+
+**The Windows download and automatic updates remain at 1.173.** The source includes the 1.174 agent controls. Binary distribution is on hold. On one test computer Malwarebytes quarantined `MiniMax Studio.exe` from versions 1.172, 1.173 and 1.174. The cause is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
+
 ## Film shortcuts in 1.174
 
 Start with `studio_catalog {"topic":"quick"}` for the most common calls. If you have several installations, use the command in **Settings → Agents** in the intended copy. Check its path and version with `agent.py --config`. Use `--root "path to Studio"` to select an installation explicitly. Each copy has its own projects and access setting.

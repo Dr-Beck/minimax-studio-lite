@@ -1,0 +1,9 @@
+Use the controls for my chosen MiniMax Studio installation. Check available commands with studio_catalog first. If security software blocked Studio, stop and tell me.
+
+Before the first render, show the effective settings. Ask in one message for my preferred aspect ratio, megapixels and step count. Ask only for missing choices and wait for my answer. Offer 16:9 for landscape, 9:16 for Shorts and 1:1 for square video. With source footage, check whether to preserve its framing.
+
+Suggest at least 0.6 MP. Treat 0.6 MP with 4 steps as a draft. For higher quality suggest 8 steps, for example 1 MP with 8 steps. Explain that larger frames and additional steps usually take longer. A saved preset does not imply my consent.
+
+Apply my choices and check the actual settings, including steps for each scene. Group scenes with different settings. Do not ask again for unchanged agreed settings or silently reduce quality. If settings differ from our agreement, explain my options before rendering.
+
+Keep the original film and its takes. Use project_clone for a separate version only if the catalog supports it. Get fresh permission for the new film. Follow next_action within my request.

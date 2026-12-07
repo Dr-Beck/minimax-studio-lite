@@ -8,10 +8,12 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 
 <a id="requirements"></a>
 
+**The Windows download and automatic updates remain at 1.173.** The source includes the 1.174 agent controls. Binary distribution is on hold. On one test computer Malwarebytes quarantined `MiniMax Studio.exe` from versions 1.172, 1.173 and 1.174. The cause is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
+
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.174.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.173.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -207,6 +209,8 @@ By default, **Extender** passes the last 22 frames as a guide. At 24 fps that is
 
 ### Make another version
 
+The copy feature below is in the 1.174 source. With 1.173 you can already give your agent the [render settings instructions](AGENT_START.en.txt).
+
 Open a video project and select **Create copy**. Name it and change any settings you want. For example, choose 9:16, 1 MP and 8 steps for a vertical clip. Blank settings keep their original values. Studio opens a separate project with the scenes, prompts, materials and assigned characters. Existing takes and assembled films stay in the first project. Check framing and prompts after changing the aspect ratio.
 
 You can also use the [agent console](AGENTS.en.md). For example, ask the following.
@@ -291,7 +295,7 @@ For your own motion generation, Studio offers to download and install Kimodo and
 
 ## Updates
 
-**If MiniMax Studio.exe is missing from an older installation**, check your security history. Malwarebytes quarantined the 1.172 and 1.173 launchers on one test machine. The cause is undetermined. Keep protection enabled and leave the file in quarantine. To upgrade an older version, download the [latest installer](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe), close Studio, select the original folder containing `BUILD.json` and confirm the update. Setup checks the installation and installs the new release launcher. If your security product flags the new file, stop and [report the detection](https://github.com/Dr-Beck/minimax-studio-lite/issues/new) with the Studio version and detection name. Omit personal paths and project data.
+**The Windows download and automatic updates remain at 1.173.** The source includes the 1.174 agent controls. Binary distribution is on hold. On one test computer Malwarebytes quarantined `MiniMax Studio.exe` from versions 1.172, 1.173 and 1.174. The cause is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
 
 Automatic updates are on by default. Studio checks for the latest version on launch, installs all missed fixes together and opens your workspace. During a session, you can install a prepared update from the header. See **Settings → Version and update**.
 
