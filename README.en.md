@@ -32,6 +32,10 @@ Independent project · Powered by [MiniMax H3](MiniMax-H3-Community-LICENSE.txt)
 
 Select the moment, describe the change, and compare takes. Studio puts your chosen take back into the full video. You can keep the original dialogue and sound.
 
+<img src="docs/images/coat-en.gif" width="736" alt="Change the runner’s coat from teal to red in MiniMax Studio">
+
+*We asked the editor to turn the runner’s coat red. The original is on the left and the MiniMax H3 edit is on the right. We kept the original audio.*
+
 Suppose you want to change what the hiker is wearing. Attach a photo of the jacket and describe the change.
 
 > Replace the yellow jacket with the blue windbreaker in the photo. When the person raises their arms, the sleeves should move with them. Preserve the face, gestures, mountains in the background and camera movement. Keep the original audio.
