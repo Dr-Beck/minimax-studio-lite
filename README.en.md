@@ -8,6 +8,16 @@
 
 Describe a scene, bring a photo to life, or continue a video you’ve already shot. Studio helps you write the script, generate scenes with sound, and cut them into a film. You don’t need to build a ComfyUI workflow.
 
+## Keep your character recognisable in wide shots
+
+In the opening frames, her face is just 29 pixels tall. Watch her eyes and smile as she runs closer. The built-in Face Refiner uses your reference photo to refine the face in an existing take.
+
+<img src="docs/images/face-refiner-en.gif" width="912" alt="Full frame, original face and refined face at the same magnification">
+
+*One MiniMax H3 take. Original frame on the left, original face in the middle, Face Refiner on the right.*
+
+## Direct movement with Kimodo
+
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
 
 *Left — motion in Kimodo. The video on the right was generated with MiniMax H3. Open this example in Studio.*
