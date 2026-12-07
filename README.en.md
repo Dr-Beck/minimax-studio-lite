@@ -6,7 +6,7 @@
 
 Turn a photo into a film on your own NVIDIA GPU. Describe the story, plan scenes with the built-in writer and generate video with sound. Keep the same character across shots or change just a few seconds of existing footage.
 
-**The Windows download and automatic updates remain at 1.173.** The source includes the 1.174 agent controls. Binary distribution is on hold. On one test computer Malwarebytes quarantined `MiniMax Studio.exe` from versions 1.172, 1.173 and 1.174. The cause is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
+**Security notice.** On one test computer Malwarebytes quarantined the `MiniMax Studio.exe` launcher in versions 1.172, 1.173 and 1.174. A separate Microsoft Defender scan of the 1.174 launcher, installer and update package found no threats. The reason for the different results is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
 
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
 
@@ -178,9 +178,9 @@ Setup first looks for GGUF models in common folders and checks for available ser
 
 ## OpenClaw and the built-in MCP server
 
-The [ready-to-copy instructions](docs/AGENT_START.en.txt) also work with 1.173. They ask the agent to confirm framing, resolution and steps before rendering.
+Copy the [short agent instructions](docs/AGENT_START.en.txt). They also work with 1.173. Available commands depend on the installed Studio version.
 
-**The 1.174 source adds one-command film copies.** Ask your agent for a separate project with the same scenes, prompts and characters. The supplied instructions tell the agent to agree on framing, resolution and steps before rendering. The console shows scene settings, waits for a job and suggests the next command through final assembly. [OpenClaw, MCP and command-line examples](docs/AGENTS.en.md).
+**Prepare another cut with one command.** Ask your agent for a separate project with the same scenes, prompts and characters. The supplied instructions tell the agent to agree on framing, resolution and steps before rendering. The console shows scene settings, waits for a job and suggests the next command through final assembly. [OpenClaw, MCP and command-line examples](docs/AGENTS.en.md).
 
 **Studio includes a control interface for an AI agent.** An agent can open a project, supply materials, start work, monitor progress and retrieve the result. You can open the same project in the regular interface at any time.
 
@@ -214,7 +214,7 @@ The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring 
 
 ## Download and install MiniMax Studio for Windows
 
-Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.173](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.174](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt). The H3 license has regional restrictions.
 
