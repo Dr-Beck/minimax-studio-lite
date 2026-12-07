@@ -2,13 +2,11 @@
 
 <a name="start"></a>
 
-# MiniMax Studio Lite
-
-**Make films on your own GPU, from the first idea to the final take.**
-
-Describe a scene, bring a photo to life, or continue a video you’ve already shot. Studio helps you write the script, generate scenes with sound, and cut them into a film. You don’t need to build a ComfyUI workflow.
+<img src="docs/images/studio-cover-en.jpg" width="100%" alt="MiniMax Studio Lite. Make films on your GPU without graphs, subgraphs, nodes or complex workflows.">
 
 [Examples](#editor) · [Features](#features) · **[Download and install](#installation)** · [Русский](README.md)
+
+Describe a scene, bring a photo to life, or continue a video you’ve already shot. Studio helps you write the script, generate scenes with sound, and cut them into a film. You don’t need to build a ComfyUI workflow.
 
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
 
@@ -130,12 +128,12 @@ New installations use INT8 by default. You can change the model before generatin
 | First and last frame, video beginning and end | [H3 FL2VA Pruned INT8](https://huggingface.co/Comfy-Org/MiniMax-H3) | Same |
 | Text encoder for both H3 models | **Qwen3-VL 32B NVFP4 AWQ**, 14.61 GiB | Selected by default and downloaded with FL and REF if missing |
 | Acceleration and video/audio encoding | Two standard Turbo LoRAs, INT8 video VAE and audio VAE | Setup wizard |
-| Local writer for complex scenes | [Unsloth Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) with a vision encoder | Available in setup and the writer catalog |
-| Lighter writer for simple scenes | [Unsloth Qwen3.5 9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF) or [Heretic build](https://huggingface.co/llmfan46/Qwen3.5-9B-Ultra-Uncensored-Heretic-GGUF) | Get Unsloth in the wizard or choose another build from the catalog |
+| Local writer for complex scenes | [Unsloth Qwen3.8 27B · MTP](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) with a vision encoder | Available in setup and the writer catalog |
+| Lighter writer for simple scenes | [Bartowski Qwen3.5 9B · Q4_K_M · MTP](https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF) | Available in setup, 7.1 GB including the vision encoder |
 
 The recommended set uses a four-bit **encoder** with eight-bit **video models**. If you select H3 INT4 video models to save memory, start with a short description and one simple action.
 
-[Exact filenames, sizes, vision encoders, Heretic variants and test results](docs/GUIDE.en.md#models)
+[Exact filenames, sizes, vision encoders, and test results](docs/GUIDE.en.md#models)
 
 [↑ Back to top](#start)
 
@@ -143,7 +141,7 @@ The recommended set uses a four-bit **encoder** with eight-bit **video models**.
 
 ## Writer and memory
 
-Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Qwen 9B or 27B, or write your own prompts.
+Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Bartowski 9B or Unsloth 27B with MTP, or write your own prompts.
 
 - **Built-in GGUF model.** In **«Авто»** (Auto) mode, Studio first tries CUDA with MTP patches and falls back to official llama.cpp if startup fails. Supported Bonsai weights use PrismML. If a recognized model lacks its vision encoder, Studio offers to download it.
 - **Your own server.** Start LM Studio, vLLM or a compatible server with an image-capable model and click **«Поиск серверов»** (Find servers).
@@ -188,7 +186,7 @@ The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring 
 
 ## Download and install MiniMax Studio for Windows
 
-Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.172](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.173](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt). The H3 license has regional restrictions.
 
@@ -209,7 +207,7 @@ Setup asks you to read and accept the terms. If running from source or without t
 4. While the components install, choose where to get the video models. Studio skips this step if it already has all the files.
    - **Choose ComfyUI folder**. Select your ComfyUI or `models` folder. Studio uses matching files in place and downloads only what is missing.
    - **Download FL and REF**. The button shows the download size. The full set totals 63.62 GB and includes FL and REF INT8, a text encoder, video and audio VAEs and two Turbo LoRAs.
-5. Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Qwen 9B or 27B, or write your own prompts. A green check by the engine means Studio found the FL and REF files.
+5. Setup first looks for GGUF models in common folders and checks for available servers. Pick a writer it finds, add your own folder, download Bartowski 9B or Unsloth 27B with MTP, or write your own prompts. A green check by the engine means Studio found the FL and REF files.
 6. Once the engine and video models are ready, select **Open Studio**.
 
 **[Make your first video](#first-video)** · [Choose models](#models) · [Full guide](docs/GUIDE.en.md)
