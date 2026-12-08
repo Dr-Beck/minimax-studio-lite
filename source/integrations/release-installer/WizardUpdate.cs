@@ -223,6 +223,9 @@ internal static partial class Installer {
         var guards = new List<FileStream>();
         var staged = new List<string[]>();
         var changed = new Stack<string[]>();
+        var createdDirectories = new List<CreatedDirectory>();
+        var heldTargetParents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool succeeded = false;
         string id = ".wizard-" + Guid.NewGuid().ToString("N");
         System.Threading.Mutex mutex=null;
         string pending=null;
@@ -259,6 +262,8 @@ internal static partial class Installer {
                     if (!replaced.Add(row[0]) || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|MiniMax Studio\.exe|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_][a-z_0-9]*\.py|studio/motion/(?:[a-z_][a-z_0-9]*\.py|README\.md|three_vendor/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*)|app\.py|agent\.py|engine_bootstrap\.py|frontend/[a-z0-9-]+\.(js|css)|frontend/(?:index|motion)\.html|frontend/API_CONTRACT\.md|frontend/setup-cat\.png|integrations/openclaw/minimax-studio/(SKILL|RUNTIME_GUIDE)\.md|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
+                    string parent = Path.GetDirectoryName(target);
+                    if (heldTargetParents.Add(parent)) HoldDirectories(parent, dirs, createdDirectories);
                     string before = CurrentHash(target);
                     if(existing && row[0]=="MiniMax Studio.exe" && (before=="-")!=missingLauncher)
                         throw new IOException("Studio launcher changed during update.");
@@ -327,10 +332,12 @@ internal static partial class Installer {
                 if (existing) lock (stateLock) committing = false;
             }
             foreach (var row in changed) try { File.Delete(row[4]); } catch (IOException) {}
+            succeeded = true;
         } finally {
             foreach (var row in staged) try { File.Delete(row[1]); } catch (IOException) {}
             foreach (var f in guards) f.Dispose();
             foreach (var d in dirs) d.Dispose();
+            if (!succeeded) RemoveCreatedDirectories(createdDirectories);
             if(mutex!=null) { mutex.ReleaseMutex(); mutex.Dispose(); }
         }
     }

@@ -13,7 +13,7 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-- **Installer 1.174.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
+- **Installer 1.175.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 
 You do not need to install system Python, Git or ComfyUI nodes manually for the bundled engine. MiniMax H3 terms and component information are on the [home page](../README.en.md) and in the release license materials.
@@ -303,7 +303,7 @@ For your own motion generation, Studio offers to download and install Kimodo and
 
 ## Updates
 
-If the launcher is missing from an older installation, check your security history first. Setup 1.174 can identify a verified older installation by the folder containing `BUILD.json` and install the new launcher. Stop if your security software flags the new file.
+If the launcher is missing from an older installation, check your security history first. Setup can identify a verified older installation by the folder containing `BUILD.json` and install the new launcher. Stop if your security software flags the new file.
 
 Automatic updates are on by default. Studio checks for the latest version on launch, installs all missed fixes together and opens your workspace. During a session, you can install a prepared update from the header. See **Settings → Version and update**.
 

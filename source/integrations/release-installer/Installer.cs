@@ -189,7 +189,11 @@ internal static partial class Installer {
         }
         return handle;
     }
-    static void HoldDirectories(string path, List<SafeFileHandle> handles) {
+    sealed class CreatedDirectory {
+        public string Path;
+        public uint Volume, IndexHigh, IndexLow;
+    }
+    static void HoldDirectories(string path, List<SafeFileHandle> handles, List<CreatedDirectory> created = null) {
         var missing = new Stack<string>();
         string current = Path.GetFullPath(path);
         while (!Directory.Exists(current)) {
@@ -209,9 +213,37 @@ internal static partial class Installer {
         while (parents.Count != 0) handles.Add(OpenSafe(parents.Pop(), 0, 3, 3, true));
         while (missing.Count != 0) {
             string dir = missing.Pop();
-            if (!CreateDirectory(dir, IntPtr.Zero) && Marshal.GetLastWin32Error() != 183)
+            bool made = CreateDirectory(dir, IntPtr.Zero);
+            if (!made && Marshal.GetLastWin32Error() != 183)
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-            handles.Add(OpenSafe(dir, 0, 3, 3, true));
+            var handle = OpenSafe(dir, 0, 3, 3, true);
+            handles.Add(handle);
+            if (made && created != null) {
+                FileInfoNative info;
+                if (!GetFileInformationByHandle(handle, out info)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                created.Add(new CreatedDirectory { Path = dir, Volume = info.volume, IndexHigh = info.indexHigh, IndexLow = info.indexLow });
+            }
+        }
+    }
+    // Roll back only empty directories created by this transaction. Open the
+    // exact original directory by identity while its parents are held; never
+    // follow a replacement junction or recursively remove user data.
+    static void RemoveCreatedDirectories(List<CreatedDirectory> created) {
+        for (int i = created.Count - 1; i >= 0; --i) {
+            var row = created[i]; var parents = new List<SafeFileHandle>();
+            try {
+                string parent = Path.GetDirectoryName(row.Path);
+                if (!Directory.Exists(parent)) continue;
+                HoldDirectories(parent, parents);
+                using (var handle = OpenSafe(row.Path, DeleteAccess, 3, 3, true)) {
+                    FileInfoNative info;
+                    if (!GetFileInformationByHandle(handle, out info)) continue;
+                    if (info.volume != row.Volume || info.indexHigh != row.IndexHigh || info.indexLow != row.IndexLow) continue;
+                    byte disposition = 1;
+                    SetFileInformationByHandle(handle, 4, ref disposition, 1); // non-empty folders are retained
+                }
+            } catch (IOException) {} catch (UnauthorizedAccessException) {} catch (System.ComponentModel.Win32Exception) {}
+            finally { foreach (var handle in parents) handle.Dispose(); }
         }
     }
     static FileStream SafeCacheFile(string path, FileAccess access, FileMode mode) {

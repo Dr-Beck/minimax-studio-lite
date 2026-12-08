@@ -32,6 +32,8 @@ Drop a motion file into Kimodo, choose your character and camera angle, and let 
 
 *Left — [the imported samba](https://github.com/mrdoob/three.js/blob/dev/examples/models/fbx/Samba%20Dancing.fbx) in Kimodo. Right — video generated with MiniMax H3. Individual steps and turns can vary between takes.*
 
+[How to import a motion file](docs/GUIDE.en.md#kimodo)
+
 Import FBX, BVH or Kimodo NPZ motion, pick a section, and adjust the pose before filming. Support for third-party rigs is experimental.
 
 ## Direct movement with Kimodo
