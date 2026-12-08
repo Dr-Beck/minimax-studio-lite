@@ -16,8 +16,8 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MiniMax Studio Lite Setup")]
 [assembly: AssemblyDescription("Windows installer for the independent MiniMax Studio Lite project")]
 [assembly: AssemblyProduct("MiniMax Studio Lite")]
-[assembly: AssemblyVersion("1.174.0.0")]
-[assembly: AssemblyFileVersion("1.174.0.0")]
+[assembly: AssemblyVersion("1.175.0.0")]
+[assembly: AssemblyFileVersion("1.175.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 internal static partial class Installer {

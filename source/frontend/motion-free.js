@@ -31,6 +31,7 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
   const chair = numbers('chair-coordinates','',.05);
   const rotation = numbers('joint-rotation',(globalThis.studioEnglish?"Angle ":"Угол "),5);
   el('movie-result').addEventListener('play',()=>comparison.stop());
+  const durationHint=document.createElement('p');durationHint.className='hint';durationHint.hidden=true;el('movie-duration').closest('label').after(durationHint);
   const video = el('main-video');
   video.addEventListener('loadedmetadata',()=>{
     if(Number.isFinite(video.duration))el('movie-duration').placeholder=String(+video.duration.toFixed(2));
@@ -82,7 +83,7 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
   const cameraTools=document.createElement('div');
   cameraTools.className='actions';
   const orbit=document.createElement('button'), keep=document.createElement('button');
-  orbit.textContent=(globalThis.studioEnglish?"Rotate view":"Повернуть ракурс");keep.textContent=(globalThis.studioEnglish?"Place camera here":"Поставить камеру здесь");keep.hidden=true;
+  orbit.id='motion-camera-orbit';orbit.textContent=(globalThis.studioEnglish?"Rotate view":"Повернуть ракурс");keep.textContent=(globalThis.studioEnglish?"Place camera here":"Поставить камеру здесь");keep.hidden=true;
   cameraTools.append(orbit,keep);stage.after(cameraTools);cameraTools.hidden=true;
   let orbiting=false, rig=null, drag=null, editing=false, poseDrag=null, livePose=null, liveFrame=-1, renderedEdits=[], renderedToken=null, poseTrusted=false, fitCamera=null;
   const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
@@ -492,6 +493,10 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
     paintEdits(draft);
   }
   function controls(data,dirty,busy) {
+    const imported=!!data?.import; const fullDuration=Number(data?.import?.duration_seconds);
+    durationHint.hidden=!imported;
+    if(imported){durationHint.textContent=fullDuration>15?(globalThis.studioEnglish?'Leave blank to film the entire motion using the long-video workflow. Enter 2–15 s for a shorter take.':'Оставьте поле пустым, чтобы снять всё движение в режиме длинного видео. Для короткого дубля укажите 2–15 с.'):(globalThis.studioEnglish?'Leave blank to use the full motion duration.':'Оставьте поле пустым, чтобы использовать всю длительность движения.');}
+
     if(!poseRenderStatus.hidden&&['completed','failed','error','cancelled','interrupted'].includes(data?.render?.status)){
       if(data.render.status==='completed')poseRenderStatus.hidden=true;
       else poseRenderStatus.textContent=(globalThis.studioEnglish?"Could not update preview. Edit the pose and recalculate.":"Не удалось обновить макет. Измените позу и повторите расчёт.");
@@ -502,10 +507,10 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
     const hasPreview=data?.render?.status==='completed'||data?.previous_render?.status==='completed';
     el('pose-options').hidden=!free||!hasPreview;
     el('camera-options').hidden=free&&!hasPreview;
-    el('motion-direct-options').hidden=!hasPreview||(free&&!!data?.story);
+    el('motion-direct-options').hidden=!hasPreview||(free&&!!data?.story)||!!data?.import;
     document.querySelector('.motion-save').hidden=free&&!hasPreview;
     document.querySelector('.motion-preview').hidden=free&&!hasPreview;
-    el('motion-generate-panel').hidden=!el('movie-result').getAttribute('src')&&!el('story-result').getAttribute('src')&&(!hasPreview||(free&&!!data?.story));
+    el('motion-generate-panel').hidden=!el('movie-result').getAttribute('src')&&!el('story-result').getAttribute('src')&&(!hasPreview||(free&&!!data?.story&&!data?.import));
     el('render-phone').hidden=free||hasPreview;el('render-phone').disabled=el('render').disabled||generating;
     document.querySelector('.grid').classList.toggle('motion-first-step',!!free&&!hasPreview);
 
@@ -577,15 +582,16 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
     try{
       const key='motion-video-request-'+project+'-'+index;
       const description=el('movie-description').value, prompt=el('movie-prompt').value;
-      const duration=el('movie-duration').value==='' ? +video.duration.toFixed(2) : el('movie-duration').valueAsNumber;
-      if(!Number.isFinite(duration)||duration<2||duration>15)throw new Error((globalThis.studioEnglish?"Choose a video duration between 2 and 15 seconds.":"Выберите длительность видео от 2 до 15 секунд."));
+      const useFullImport=!!s.data?.import && el('movie-duration').value==='';
+      const duration=useFullImport ? undefined : el('movie-duration').value==='' ? +video.duration.toFixed(2) : el('movie-duration').valueAsNumber;
+      if(!useFullImport && (!Number.isFinite(duration)||duration<2||duration>15))throw new Error((globalThis.studioEnglish?"Choose a video duration between 2 and 15 seconds.":"Выберите длительность видео от 2 до 15 секунд."));
       const signature=JSON.stringify([s.data.render.token,description,prompt,duration]);
       let pending;
       try {pending=JSON.parse(sessionStorage.getItem(key));}catch{}
       if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
       sessionStorage.setItem(key,JSON.stringify(pending));
       const result=await request('/api/motion/action',{action:'video',project_id:project,scene_index:index,
-        revision:s.data.revision,description,...(prompt.trim()?{prompt}:{}),duration,request_id:pending.id});
+        revision:s.data.revision,description,...(prompt.trim()?{prompt}:{}),...(duration===undefined?{}:{duration}),request_id:pending.id});
       sessionStorage.removeItem(key);
       movieJob=result.job_id; await movieStatus();
     }catch(error){el('movie-status').textContent=error.message;}

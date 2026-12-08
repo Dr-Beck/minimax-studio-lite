@@ -73,6 +73,9 @@
     if (!transition || typeof transition.waitUntil !== 'function') return;
     pending = true;
     transition.waitUntil(ready);
+    // Navigating again before the visual transition starts legitimately aborts it.
+    // Preserve all other errors rather than treating them as successful transitions.
+    transition.ready.catch(error => { if (error?.name !== 'AbortError' || !String(error.message).includes('Navigation aborted')) throw error; });
     transition.finished.finally(() => { pending = false; }).catch(() => {});
   });
   // The old frame is a visual snapshot, not an interactive document. Permit

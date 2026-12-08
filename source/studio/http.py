@@ -393,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(service.store.root / 'frontend' / 'demo' / path.rsplit('/', 1)[-1], media=True)
             if path in ('/input-library.js', '/input-library.css', '/lora-sweep.js', '/lora-sweep.css',
                         '/clip-editor-compact.css', '/clip-editor-layout.css', '/clip-editor-layout.js', '/screen-editor.js',
-                        '/motion.html', '/motion.js', '/motion-library.js', '/motion-ik.js', '/motion-free.js', '/motion-story.js', '/motion-story-timeline.js', '/motion-compare.js', '/motion-demo.js', '/motion.css', '/motion-entry.js'):
+                        '/motion.html', '/motion.js', '/motion-library.js', '/motion-ik.js', '/motion-free.js', '/motion-import.js', '/motion-story.js', '/motion-story-timeline.js', '/motion-compare.js', '/motion-demo.js', '/motion.css', '/motion-entry.js'):
                 return self.file(service.store.root / 'frontend' / path[1:])
             reference_pick = re.fullmatch(r'/api/reference-picks/([a-f0-9]{24})', path)
             if reference_pick:

@@ -62,7 +62,7 @@ def card(project,scene,motion):
     elif mode=='phone':title='Заставка с телефоном'
     elif has_material:title='Движение без описания'
     else:title='Пустой черновик'
-    duration=story.get('duration') if story else draft.get('duration')
+    duration=(motion.get('import') or {}).get('duration_seconds') or (story.get('duration') if story else draft.get('duration'))
     if type(duration) not in (int,float) or not math.isfinite(duration) or duration<=0:
         parts=current.get('segments',[])
         lengths=[x.get('duration') for x in parts if isinstance(x,dict)] if isinstance(parts,list) else []
@@ -205,7 +205,7 @@ def _source_snapshot(service,pid,data):
     mode=_mode(scene)
     preview_allowed=(mode!='free' or not motion.get('story') or
                      view(service,pid,data.get('scene_index',0)).get('story_status',{}).get('status')=='completed')
-    keys=('render','motion_path','motion_segments')
+    keys=('render','motion_path','motion_segments','import')
     saved={key:copy.deepcopy(motion[key]) for key in keys if key in motion}
     if mode=='free':
         for key in ('story','story_draft'):
@@ -281,6 +281,35 @@ def duplicate(service,pid,data):
                     copy_state['motion_segments']=copy.deepcopy(scene.get('segments',[]))
                 if 'story' in copy_state:
                     copy_state['story_status']={'status':'generating','generation_token':preview['token']}
+            imported = motion.get('import')
+            if isinstance(imported, dict):
+                # Preserve both source and normalized movement even when preview is stale.
+                source_dir = service.store.project_dir(pid).resolve()
+                imported_files = []
+                for key in ('source_path',):
+                    value = imported.get(key)
+                    if not isinstance(value, str): continue
+                    path = contained(source_dir, value)
+                    if path.is_file() and not path.is_symlink(): imported_files.append((key, path))
+                value = motion.get('motion_path')
+                if isinstance(value, str):
+                    path = contained(source_dir, value)
+                    if path.is_file() and not path.is_symlink(): imported_files.append(('motion_path', path))
+                if len(imported_files) != 2:
+                    raise StudioError('Исходник или нормализованное движение не найдены; копия не создана.', 409)
+                token = uid()
+                folder = contained(stage, Path('motion') / identifier(target_scene['id']) / token)
+                folder.mkdir(parents=True, exist_ok=False)
+                copied_import = copy.deepcopy(imported)
+                for key, path in imported_files:
+                    dest = folder / path.name
+                    shutil.copyfile(path, dest)
+                    relative = str(dest.relative_to(stage))
+                    if key == 'motion_path': copy_state['motion_path'] = relative
+                    else: copied_import[key] = relative
+                copy_state['import'] = copied_import
+                copy_state['motion_segments'] = copy.deepcopy(scene.get('segments', []))
+                atomic_json(folder / '.studio-motion-owned.json', {'project_id': target['id'], 'scene_id': target_scene['id'], 'token': token, 'files': [p.name for p in folder.iterdir()]})
             target_scene['motion']=copy_state
             result={'project_id':target['id'],'scene_index':0,'revision':target['revision']+1,
                     'preview_copied':bool(preview),'skeleton_copied':skeleton,'notice':notice,'mode':_mode(scene)}

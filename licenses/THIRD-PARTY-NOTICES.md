@@ -19,6 +19,10 @@
 
 В `integrations/release` лежат тексты лицензий, инвентаризация зависимостей, список моделей и проверка соответствия ComfyUI исходникам. В `integrations/release/lite-runtime-packages.json` находятся прямые URL, размеры, хеши и пути для докачиваемых компонентов. Стандартные тексты лицензий пакетов Python остаются в `.dist-info`.
 
+## Импорт движения
+
+Для локального чтения FBX Studio включает Node.js 24.21.0 для Windows x64 и части three.js 0.180.0. Сведения об авторах и условиях распространения находятся рядом с компонентами в `studio/motion/three_vendor`. См. [уведомления Node.js](../source/studio/motion/three_vendor/NODE-LICENSE) и [лицензию three.js](../source/studio/motion/three_vendor/node_modules/three/LICENSE). Для подготовки макета Studio может загрузить [Kimodo](https://github.com/nv-tlabs/kimodo) и библиотеки обработки движения. Исходная анимация из демонстрации самбы в установку не входит.
+
 ## Код и модели H3
 
 Шесть модулей локального H3 и API-адаптер MiniMax совпадают с исходниками ComfyUI `99073836d45f66053c45ba8564984e6def9cebba` после приведения переводов строк. Исходники этой ревизии и её GPL входят в `ComfyUI-0.36.0-Lite-sources.zip`. Штатный запуск ComfyUI в Studio отключает API-узлы флагом `--disable-api-nodes`. [Добавление локальной поддержки H3 в ComfyUI](https://github.com/Comfy-Org/ComfyUI/pull/15224).

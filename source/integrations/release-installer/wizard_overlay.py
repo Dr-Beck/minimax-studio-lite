@@ -22,6 +22,28 @@ FILES = ['studio/' + name + '.py' for name in (
         'integrations/openclaw/minimax-studio/SKILL.md', 'integrations/openclaw/minimax-studio/RUNTIME_GUIDE.md', 'frontend/API_CONTRACT.md', 'frontend/index.html', 'frontend/app.js', 'frontend/workspace-controls.css']
 
 
+# First-party motion import runtime, including the scoped FBX reader and its licenses.
+FILES += [
+    'studio/motion_config.py', 'studio/motion_free_workspace.py', 'studio/motion_install.py',
+    'studio/motion_workspace.py', 'studio/motion_import.py',
+    'studio/motion/README.md', 'studio/motion/generic_pose_worker.py', 'studio/motion/library.py',
+    'studio/motion/video_take.py', 'studio/motion/mocap_convert.py',
+    'studio/motion/mocap_kimodo_bootstrap.py', 'studio/motion/mocap_retarget.py', 'studio/motion/mocap_timing.py',
+    'frontend/motion.html', 'frontend/motion.js', 'frontend/motion-free.js', 'frontend/motion-story.js',
+    'frontend/motion-import.js',
+    'studio/motion/three_vendor/fbx_extract.mjs', 'studio/motion/three_vendor/NODE-LICENSE',
+    'studio/motion/three_vendor/NOTICE.md', 'studio/motion/three_vendor/node.exe',
+    'studio/motion/three_vendor/node_modules/three/LICENSE',
+    'studio/motion/three_vendor/node_modules/three/package.json',
+    'studio/motion/three_vendor/node_modules/three/build/three.core.js',
+    'studio/motion/three_vendor/node_modules/three/build/three.module.js',
+    'studio/motion/three_vendor/node_modules/three/examples/jsm/curves/NURBSCurve.js',
+    'studio/motion/three_vendor/node_modules/three/examples/jsm/curves/NURBSUtils.js',
+    'studio/motion/three_vendor/node_modules/three/examples/jsm/libs/fflate.module.js',
+    'studio/motion/three_vendor/node_modules/three/examples/jsm/loaders/FBXLoader.js',
+]
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -55,11 +77,11 @@ def build(base, output, source_commit=None):
     info['setup_profile'] = 'parallel-standard'
     info['required_runtime_packages'] = info.pop('optional_runtime_packages', [])
     info.update(files_in_manifest=len(rows), files_verified=len(rows),
-                bytes=sum(r['bytes'] for r in rows.values()), version='1.174', distribution_version='1.174', wizard_update='1.174.0', guided_setup=True,
+                bytes=sum(r['bytes'] for r in rows.values()), version='1.175', distribution_version='1.175', wizard_update='1.175.0', guided_setup=True,
                 updated=list(dict.fromkeys(info['updated'] + FILES)))
     payload['bundle-manifest.json'] = encode(manifest)
     payload['BUILD.json'] = encode(info)
-    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167', '1.168', '1.169', '1.170', '1.171', '1.172', '1.173'):
+    for version in ('1.164.3', '1.164.4', '1.164.5', '1.166', '1.167', '1.168', '1.169', '1.170', '1.171', '1.172', '1.173', '1.174'):
         prior = json.loads(Path(__file__).with_name('wizard-' + version + '.json').read_bytes())
         for name, digest in prior.items():
             if name in original:

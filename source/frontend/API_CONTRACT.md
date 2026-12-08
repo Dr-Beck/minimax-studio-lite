@@ -21,7 +21,7 @@ The library and scene editor share the same local installation settings. `GET /a
 
 The folder button calls `POST /api/setup/browse` with `{"purpose":"kimodo"}`. Cancelling the dialog keeps the current connection. Selecting a folder calls `POST /api/motion/config` with `{"root":"<selected folder>"}`. A ready installation connects immediately. Studio can prepare a compatible module from a recognized upstream source folder.
 
-`POST /api/motion/install` with `{}` starts the background installer. Poll the configuration for progress and completion. The corresponding agent actions are `motion_configure` and `motion_install`, with status available through `studio_read(kind="motion_config")`.
+`POST /api/motion/install` with `{}` starts the full background installer. `{"mode":"import"}` prepares a separate CPU environment for motion import and preview without downloading model weights; `root` optionally selects its parent directory. Poll configuration for `installation.status`, `import_ready` and `import_missing`. An already ready environment may return immediately. The agent action `motion_install` accepts the same `root` and `mode` fields; use `studio_read(kind="motion_config")` for status. Availability on a clean installation must be established by a real installation check.
 
 ## Motion frame format
 
@@ -33,7 +33,7 @@ The folder button calls `POST /api/setup/browse` with `{"purpose":"kimodo"}`. Ca
 
 ## Kimodo story and feedback — 1.123
 
-For a free motion scene, `motion_patch` accepts `camera_follow`: `true` translates the staged main camera and its target with horizontal hip movement, preserving camera keys and orbit; `false` keeps keyed positions fixed in world space, or fixes the default camera at the first frame if keys are empty. Existing scenes without the field retain legacy behavior. A patch replacing `camera_points` defaults to absolute (`false`) unless it also specifies `camera_follow`. `motion_render` reuses the saved skeleton only while `motion_segments` matches `scene.segments`; otherwise it starts new motion generation.
+For a free motion scene, `motion_patch` accepts `camera_follow`: `true` translates the staged main camera and its target with horizontal hip movement, preserving camera keys and orbit; `false` keeps keyed positions fixed in world space, or fixes the default camera at the first frame if keys are empty. Existing scenes without the field retain legacy behavior. A patch replacing `camera_points` defaults to absolute (`false`) unless it also specifies `camera_follow`. `motion_render` always reuses the saved skeleton for imported motion and never generates a new text-conditioned movement. For text-generated motion, it reuses the saved skeleton when `motion_segments` matches `scene.segments`; otherwise it starts new motion generation.
 
 In a free scene, `motion_patch` and `motion_save` accept the ordered `pose_edits` list. Each edit has `joint`, `time`, `duration`, `rotation_degrees: [x,y,z]`, and optional `translation: [x,y,z]`. Translation is in world-space metres (Y up); rotation is world-space XYZ in degrees around the joint, followed by translation of that joint and its descendants. The effect peaks at `time` and fades to zero at `time ± duration/2`. Manual hip dragging uses leg reach and foot targets; an arbitrary saved translation does not solve or guarantee foot contact. Inspect the rendered views. `studio_catalog(topic="motion")` supplies the same guidance in Russian.
 

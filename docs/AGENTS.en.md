@@ -6,7 +6,13 @@ This guide helps an agent operate an installed copy of Studio at the user's requ
 
 Copy the [short agent instructions](AGENT_START.en.txt). They also work with 1.173. Available commands depend on the installed Studio version.
 
-## Film shortcuts in 1.174
+## Motion import in 1.175
+
+Read `motion_config`. If setup is needed and `import_ready` is false, use `motion_install` with `mode="import"` and wait for readiness. In a separate scene call `motion_import` with the revision, scene index and an absolute `local_path` on the Studio host. Preserve existing work before replacing motion.
+
+Read `motion`. For `needs_selection`, choose a take with `motion_import_select`. Use `motion_import_range` to select a different interval from the saved source. Check the preview and character before calling `motion_video`. Use `motion_render` to rebuild the preview. [Interface guide](GUIDE.en.md#kimodo).
+
+## Film shortcuts in 1.175
 
 Start with `studio_catalog {"topic":"quick"}` for the most common calls. If you have several installations, use the command in **Settings → Agents** in the intended copy. Check its path and version with `agent.py --config`. Use `--root "path to Studio"` to select an installation explicitly. Each copy has its own projects and access setting.
 

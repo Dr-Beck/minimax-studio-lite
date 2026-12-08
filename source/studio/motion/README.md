@@ -13,7 +13,7 @@ recalculate the previews. **Сгенерировать видео** uses the pri
 Ref2VA video reference and displays the resulting scene take on the same page.
 The external console uses the same saved scene with `studio_read(kind="motion")`
 and `studio_do` actions `motion_generate`, `motion_patch`, `motion_render` and
-`motion_video`. Pass the scene index and current project revision with each edit.
+`motion_video`. Pass the scene index and current project revision with each edit. `motion_install` accepts `mode: "import"` for the separate CPU import and preview environment, or `mode: "full"` (the default) for full Kimodo. Read `motion_config` for readiness. When rendering an imported motion, `motion_render` always uses its saved skeleton and does not generate a new text-conditioned movement.
 
 For a new description, the explicit `plan` action uses the configured Studio
 writer when the offline chair recognizer does not match. Only the submitted text

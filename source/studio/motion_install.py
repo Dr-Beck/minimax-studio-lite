@@ -129,7 +129,7 @@ def _download_snapshots(python, root, log, env):
     _run([python, '-c', script, root / 'models', *REPOS], root, log, env)
 
 
-def _install(root, progress, source_root=None):
+def _install(root, progress, source_root=None, *, import_only=False):
     root.mkdir(parents=True, exist_ok=True)
     marker = root / '.studio-kimodo-install'
     if any(root.iterdir()) and not marker.is_file():
@@ -175,9 +175,10 @@ def _install(root, progress, source_root=None):
     elif source_root and not (root / 'source').exists():
         progress('Выбранная версия отличается; подготавливаем совместимую версию Kimodo')
     _archive('https://github.com/nv-tlabs/kimodo/archive/' + SOURCE_REV + '.zip', root / 'source', root / 'source.zip')
-    _archive('https://github.com/jon-jc/kimodo-mcp/archive/' + MCP_REV + '.zip', root / 'agent-mcp', root / 'mcp.zip')
-    _patch_encoder(root / 'source/kimodo/model/llm2vec/llm2vec.py')
-    if source_root:
+    if not import_only:
+        _archive('https://github.com/jon-jc/kimodo-mcp/archive/' + MCP_REV + '.zip', root / 'agent-mcp', root / 'mcp.zip')
+        _patch_encoder(root / 'source/kimodo/model/llm2vec/llm2vec.py')
+    if source_root and not import_only:
         import shutil
         source_cache = source_root.parent / 'models' if source_root.name == 'source' else source_root / 'models'
         candidates = [source_cache]
@@ -198,37 +199,56 @@ def _install(root, progress, source_root=None):
     progress('Устанавливаем движок и библиотеки')
     python = root / 'env/Scripts/python.exe'
     renderer = root / 'mcp-env/Scripts/python.exe'
-    _run([uv, 'pip', 'install', '--python', python, 'torch==2.11.0', '--index', 'https://download.pytorch.org/whl/cu128'], root, log, env)
-    _run([uv, 'pip', 'install', '--python', python, 'hf-xet'], root, log, env)
-    _run([uv, 'pip', 'install', '--python', python, root / 'source', root / 'agent-mcp', 'bitsandbytes==0.50.2', 'cholespy==2.2.0', 'py-soma-x @ https://github.com/NVlabs/SOMA-X/archive/01ab5b5c0876058bd27d34b1607d74b2e55e0cf4.zip', 'viser @ https://github.com/nv-tlabs/kimodo-viser/archive/7c82ad8f8640bad9dff8ded5c5eee908eeb08f11.zip', 'peft==0.22.0'], root, log, env)
+    if import_only:
+        _run([uv, 'pip', 'install', '--python', python, 'torch==2.11.0', '--index', 'https://download.pytorch.org/whl/cpu'], root, log, env)
+        _run([uv, 'pip', 'install', '--python', python, 'numpy==2.5.5', 'scipy==1.18.1', 'einops>=0.7'], root, log, env)
+    else:
+        _run([uv, 'pip', 'install', '--python', python, 'torch==2.11.0', '--index', 'https://download.pytorch.org/whl/cu128'], root, log, env)
+        _run([uv, 'pip', 'install', '--python', python, 'hf-xet'], root, log, env)
+        _run([uv, 'pip', 'install', '--python', python, root / 'source', root / 'agent-mcp', 'bitsandbytes==0.50.2', 'cholespy==2.2.0', 'py-soma-x @ https://github.com/NVlabs/SOMA-X/archive/01ab5b5c0876058bd27d34b1607d74b2e55e0cf4.zip', 'viser @ https://github.com/nv-tlabs/kimodo-viser/archive/7c82ad8f8640bad9dff8ded5c5eee908eeb08f11.zip', 'peft==0.22.0'], root, log, env)
     _run([uv, 'pip', 'install', '--python', renderer, 'av==19.0.2', 'numpy==2.5.5', 'moderngl==5.13.0', 'trimesh==5.2.2', 'pillow==13.0.0', 'opencv-python-headless==5.1.0.95', 'scipy==1.18.1'], root, log, env)
     import shutil
-    package = root / 'env/Lib/site-packages/motion_correction'
-    package.mkdir(parents=True, exist_ok=True)
-    for name in ('__init__.py', 'motion_postprocess.py', '_motion_correction.cp312-win_amd64.pyd', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
-        shutil.copy2(COMPONENT / name, package / name)
+    if not import_only:
+        package = root / 'env/Lib/site-packages/motion_correction'
+        package.mkdir(parents=True, exist_ok=True)
+        for name in ('__init__.py', 'motion_postprocess.py', '_motion_correction.cp312-win_amd64.pyd', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'):
+            shutil.copy2(COMPONENT / name, package / name)
     progress('Проверяем библиотеки')
-    _run([python, '-c', 'import torch, kimodo, bitsandbytes, kimodo_mcp.worker; from kimodo.skeleton import SOMASkeleton77; from kimodo.viz.soma_skin import SOMASkin'], root, log, env)
+    if import_only:
+        smoke = ('import sys,types,pathlib; p=pathlib.Path(sys.argv[1])/"source"/"kimodo"; '
+                 'k=types.ModuleType("kimodo"); k.__path__=[str(p)]; sys.modules["kimodo"]=k; '
+                 'v=types.ModuleType("kimodo.viz"); v.__path__=[str(p/"viz")]; sys.modules["kimodo.viz"]=v; '
+                 'from kimodo.skeleton import SOMASkeleton77; from kimodo.viz.soma_skin import SOMASkin; '
+                 's=SOMASkin(SOMASkeleton77()); assert len(s.bind_vertices)>0')
+        _run([python, '-B', '-c', smoke, root], root, log, env)
+    else:
+        _run([python, '-c', 'import torch, kimodo, bitsandbytes, kimodo_mcp.worker; from kimodo.skeleton import SOMASkeleton77; from kimodo.viz.soma_skin import SOMASkin'], root, log, env)
     _run([renderer, '-c', 'import av, cv2, moderngl, numpy, trimesh, PIL; from scipy.spatial.transform import Rotation'], root, log, env)
-    _run([python, '-B', COMPONENT / 'run_test.py'], root, log, dict(env, CUDA_VISIBLE_DEVICES='-1'))
-    progress('Скачиваем модели Kimodo и текстовый энкодер: до 16 файлов одновременно')
-    _download_snapshots(python, root, log, env)
+    if not import_only:
+        _run([python, '-B', COMPONENT / 'run_test.py'], root, log, dict(env, CUDA_VISIBLE_DEVICES='-1'))
+    if not import_only:
+        progress('Скачиваем модели Kimodo и текстовый энкодер: до 16 файлов одновременно')
+        _download_snapshots(python, root, log, env)
 
 
 def start(service, data, *, source_root=None):
     from .motion_config import get, set_root, free_missing, _path
-    if not isinstance(data, dict) or set(data) - {'root'}:
+    if not isinstance(data, dict) or set(data) - {'root', 'mode'}:
         raise StudioError('Некорректные параметры установки Kimodo.')
+    mode = data.get('mode', 'full')
+    if mode not in ('full', 'import'): raise StudioError('Неизвестный режим установки.')
+    import_only = mode == 'import'
+    if import_only and get(service).get('import_ready'): return get(service)
     raw = data.get('root')
     if source_root is not None:
         original = source_root.parent if source_root.name == 'source' else source_root
         root = original.parent / (original.name + '-Studio')
     elif raw is None:
-        root = Path(service.store.root).resolve().parent / 'Kimodo-Studio'
+        root = Path(service.store.root).resolve().parent / ('Kimodo-Import' if import_only else 'Kimodo-Studio')
     elif not isinstance(raw, str) or not raw or '\x00' in raw or not Path(raw).is_absolute() or not Path(raw).is_dir():
         raise StudioError('Выберите существующую абсолютную папку для установки.')
     else:
-        root = Path(raw).resolve() / 'Kimodo-Studio'
+        root = Path(raw).resolve() / ('Kimodo-Import' if import_only else 'Kimodo-Studio')
     with service.store.lock:
         if getattr(service, '_motion_install_state', {}).get('status') == 'running':
             raise StudioError('Установка Kimodo уже выполняется.', 409)
@@ -239,17 +259,27 @@ def start(service, data, *, source_root=None):
         service._motion_install_state = {'status': 'running', 'message': message}
     def work():
         try:
-            if source_root is None:
+            if import_only:
+                _install(root, progress, source_root=source_root, import_only=True)
+            elif source_root is None:
                 _install(root, progress)
             else:
                 _install(root, progress, source_root=source_root)
-            missing = free_missing(root)
+            from .motion_config import import_missing
+            missing = import_missing(root) if import_only else free_missing(root)
             if missing:
                 raise RuntimeError('Установка не прошла проверку: ' + ', '.join(missing))
             with service.store.lock:
                 if read_json(_path(service), {}) == original_setting:
-                    set_root(service, {'root': str(root)})
-                    message = 'Kimodo установлен и подключён.'
+                    if import_only:
+                        from .storage import atomic_json
+                        saved = dict(original_setting) if isinstance(original_setting, dict) else {}
+                        saved['import_root'] = str(root)
+                        atomic_json(_path(service), saved)
+                        message = 'Среда импорта подготовлена и подключена.'
+                    else:
+                        set_root(service, {'root': str(root)})
+                        message = 'Kimodo установлен и подключён.'
                 else:
                     message = 'Kimodo установлен в ' + str(root) + '; выбранное за время установки подключение сохранено.'
                 service._motion_install_state = {'status': 'completed', 'message': message}

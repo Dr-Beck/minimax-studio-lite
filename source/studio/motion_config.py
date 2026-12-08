@@ -76,6 +76,17 @@ def _path(service):
     return service.store.data / 'private' / 'motion-local.json'
 
 
+
+def import_missing(root):
+    root = Path(root)
+    missing = [name for name in ('env/Scripts/python.exe', 'mcp-env/Scripts/python.exe', 'source/kimodo') if not (root / name).exists()]
+    for name in ('source/kimodo/assets/skeletons/somaskel77/joints.p', 'source/kimodo/assets/skeletons/somaskel77/skin_standard.npz', 'source/kimodo/assets/skeletons/somaskel30/joints.p'):
+        if not (root / name).is_file(): missing.append(name)
+    for env, modules in (('env', ('torch', 'numpy', 'scipy', 'einops')), ('mcp-env', ('av', 'cv2', 'moderngl', 'numpy', 'scipy', 'trimesh', 'PIL'))):
+        for name in modules:
+            if not (root / env / 'Lib/site-packages' / name).exists(): missing.append(env + ': ' + name)
+    return missing
+
 def get(service):
     with service.store.lock:
         saved = read_json(_path(service), {})
@@ -90,12 +101,14 @@ def get(service):
         raw = os.environ.get('STUDIO_MOTION_KIMODO_ROOT', '') or os.environ.get('KIMODO_ROOT', '')
         source = 'environment' if raw else 'discovered'
         raw = raw or _discover(service)
+    saved_import = saved.get('import_root', '') if isinstance(saved, dict) else ''
+    import_root = Path(saved_import) if isinstance(saved_import, str) and saved_import and Path(saved_import).is_absolute() else None
     installation = dict(getattr(service, '_motion_install_state', {'status': 'idle', 'message': ''}))
     if not isinstance(raw, str) or not raw:
-        return {'root': '', 'configured': False, 'ready': False, 'missing': [], 'free_ready': False, 'free_missing': [], 'source': 'none', 'installation': installation}
+        return {'root': '', 'configured': False, 'ready': False, 'missing': [], 'free_ready': False, 'free_missing': [], 'import_root': str(import_root) if import_root else '', 'import_ready': bool(import_root and not import_missing(import_root)), 'import_missing': import_missing(import_root) if import_root else [], 'source': 'none', 'installation': installation}
     path = Path(raw).expanduser()
     if not path.is_absolute():
-        return {'root': raw, 'configured': True, 'ready': False, 'missing': ['Абсолютный путь к Kimodo'], 'free_ready': False, 'free_missing': ['Абсолютный путь к Kimodo'], 'source': source, 'installation': installation}
+        return {'root': raw, 'configured': True, 'ready': False, 'missing': ['Абсолютный путь к Kimodo'], 'free_ready': False, 'free_missing': ['Абсолютный путь к Kimodo'], 'import_ready': False, 'import_missing': ['Абсолютный путь к Kimodo'], 'source': source, 'installation': installation}
     root = path.resolve()
     missing = [name for name in REQUIRED if not (root / name).is_file()]
     if not root.is_dir():
@@ -107,8 +120,10 @@ def get(service):
             if not (root / env / 'Lib/site-packages' / name).exists():
                 missing.append(env + ': ' + name)
     unavailable = free_missing(root)
+    selected_import = root if not import_missing(root) else import_root
+    missing_import = import_missing(selected_import) if selected_import else import_missing(root)
     return {'root': str(root), 'configured': True, 'ready': not missing, 'missing': missing,
-            'free_ready': not unavailable, 'free_missing': unavailable, 'source': source, 'installation': installation}
+            'free_ready': not unavailable, 'free_missing': unavailable, 'import_root': str(selected_import) if selected_import else '', 'import_ready': not missing_import, 'import_missing': missing_import, 'source': source, 'installation': installation}
 
 
 def set_root(service, data):

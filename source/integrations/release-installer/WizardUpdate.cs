@@ -29,7 +29,7 @@ internal static partial class Installer {
         using (var input = SafeCacheFile(path, FileAccess.Read, FileMode.Open)) return HashChecked(input);
     }
 
-    static readonly Version RepairVersion = new Version(1,174);
+    static readonly Version RepairVersion = new Version(1,175);
 
     static string RegisteredLite() {
         if(!HasWizard() || Environment.GetEnvironmentVariable("MINIMAX_QA_WORK")!=null) return null;
@@ -256,7 +256,7 @@ internal static partial class Installer {
                     int nameEnd = boundary > 0 ? lines[i].LastIndexOf(' ', boundary - 1) : -1;
                     if (nameEnd < 1) throw new InvalidDataException();
                     string[] row = {lines[i].Substring(0,nameEnd), lines[i].Substring(nameEnd+1,boundary-nameEnd-1), lines[i].Substring(boundary+1)};
-                    if (!replaced.Add(row[0]) || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|MiniMax Studio\.exe|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_][a-z_0-9]*\.py|app\.py|agent\.py|engine_bootstrap\.py|frontend/[a-z0-9-]+\.(js|css)|frontend/index\.html|frontend/API_CONTRACT\.md|frontend/setup-cat\.png|integrations/openclaw/minimax-studio/(SKILL|RUNTIME_GUIDE)\.md|BUILD\.json|bundle-manifest\.json)$"))
+                    if (!replaced.Add(row[0]) || !Regex.IsMatch(row[0], @"^(VERSION|DISTRIBUTION_VERSION|MiniMax Studio\.exe|ПЕРВЫЙ ЗАПУСК\.txt|studio/[a-z_][a-z_0-9]*\.py|studio/motion/(?:[a-z_][a-z_0-9]*\.py|README\.md|three_vendor/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*)|app\.py|agent\.py|engine_bootstrap\.py|frontend/[a-z0-9-]+\.(js|css)|frontend/(?:index|motion)\.html|frontend/API_CONTRACT\.md|frontend/setup-cat\.png|integrations/openclaw/minimax-studio/(SKILL|RUNTIME_GUIDE)\.md|BUILD\.json|bundle-manifest\.json)$"))
                         throw new InvalidDataException();
                     string target = Path.Combine(root, row[0].Replace('/', '\\'));
                     string before = CurrentHash(target);

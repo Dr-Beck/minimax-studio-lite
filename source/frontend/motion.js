@@ -52,13 +52,14 @@
   for(const id of ['main-video','side-video']){
     for(const event of ['loadedmetadata','durationchange','progress','canplay'])$(id).addEventListener(event,restorePoseTime);
   }
+  const motionImport = installMotionImport({linked, project, index, request, get:()=>({data,draft,dirty,busy}), action, refresh, say, showTextSetup});
   const freeMotion = installFreeMotion({get:()=>({data,draft,dirty,busy}),mark,action,request,project,index,say,refresh,setCameraKey,beginPoseRestore});
   const storyMotion = installMotionStory({get:()=>({data,draft,dirty,busy}),action,request,project,index,refresh,say});
   const controls = () => {
     for (const id of ['save','undo','render','apply','add-point','clear-points','direct']) $(id).disabled = busy || !data;
     document.querySelectorAll('#event-time,#orbit-side,#palm-roll,#gaze,#contact,#points input,#points select,#points button').forEach(control=>{control.disabled=busy && workingAction!=='direct';});
     $('save').disabled ||= !dirty; $('undo').disabled ||= dirty || !data?.can_undo; $('direct').disabled ||= dirty; $('render').disabled ||= dirty || data?.render?.status === 'running'; $('apply').disabled ||= dirty || data?.render?.status !== 'completed';
-    freeMotion.controls(data,dirty,busy);const primary=document.querySelector('.story-final-action'),hasPreview=data?.render?.status==='completed'||data?.previous_render?.status==='completed';const primaryHost=hasPreview?document.querySelector('.motion-feedback'):draft?.mode==='free'?$('story-controls'):document.querySelector('.motion-controls');if(primary.parentElement!==primaryHost){if(primaryHost===$('story-controls'))primaryHost.insertBefore(primary,$('story-plan'));else primaryHost.append(primary);}$('motion-format').disabled=busy||dirty||!data||data?.generation?.status==='running'||['planning','planning_edit','generating'].includes(data?.story_status?.status);storyMotion.sync();
+    motionImport.sync(data,dirty,busy);freeMotion.controls(data,dirty,busy);const primary=document.querySelector('.story-final-action'),hasPreview=data?.render?.status==='completed'||data?.previous_render?.status==='completed';const primaryHost=hasPreview?document.querySelector('.motion-feedback'):draft?.mode==='free'?$('story-controls'):document.querySelector('.motion-controls');if(primary.parentElement!==primaryHost){if(primaryHost===$('story-controls'))primaryHost.insertBefore(primary,$('story-plan'));else primaryHost.append(primary);}$('motion-format').disabled=busy||dirty||!data||data?.generation?.status==='running'||['planning','planning_edit','generating'].includes(data?.story_status?.status);storyMotion.sync();
   };
   $('motion-format').onchange=async()=>{const ratio=$('motion-format').value;const saved=await action('format',{aspect_ratio:ratio});if(!saved&&data)$('motion-format').value=data.aspect_ratio||'16:9';};
   function mark() { if (!dirty) editRevision = data.revision; dirty = true; say((globalThis.studioEnglish?"You have unsaved changes. Save the timeline before calculating.":"Есть несохранённые изменения. Сохраните дорожку перед расчётом.")); controls(); }
@@ -75,19 +76,29 @@
     drawPoints(); drawMaps(); controls();
   }
   let setupState, setupTimer, setupBusy = false, setupEpoch = 0, setupError = '';
+  let setupUserChoice=null, setupAutoOpened=false, forceTextSetup=false;
+  $('setup-summary').addEventListener('click',()=>{setupUserChoice=!$('setup').open;setupAutoOpened=false;});
+  function showTextSetup(){
+    if(setupState?.free_ready)return false;
+    forceTextSetup=true;setupUserChoice=true;
+    if(setupState)showSetup(setupState);
+    $('setup').open=true;$('setup').scrollIntoView({block:'start',behavior:'smooth'});
+    return true;
+  }
   function showSetup(value) {
     setupState = value;
     // The library creates ordinary free-motion scenes by default.
     const useFree = !draft || draft.mode === 'free';
-    const ready = useFree ? (value.free_ready ?? value.ready) : (value.ready || value.free_ready);
-    const missing = useFree ? (value.free_missing ?? value.missing) : value.missing;
+    const useImport = !forceTextSetup && (!!data?.import || data?.generation?.operation === 'import' || (!linked && value.import_ready && !value.free_ready));
+    const ready = useImport ? (value.import_ready ?? value.free_ready ?? value.ready) : useFree ? (value.free_ready ?? value.ready) : (value.ready || value.free_ready);
+    const missing = useImport ? (value.import_missing ?? value.free_missing ?? value.missing) : useFree ? (value.free_missing ?? value.missing) : value.missing;
     const installation = value.installation || {};
     const running = installation.status === 'running';
-    $('setup-summary').textContent = ready && !running ? (globalThis.studioEnglish?"Kimodo ready":"Kimodo готова") : (globalThis.studioEnglish?"Set up Kimodo":"Настройка Kimodo");
+    $('setup-summary').textContent = ready && !running ? (useImport && !value.free_ready ? (globalThis.studioEnglish?"Motion import ready":"Импорт движения готов") : (globalThis.studioEnglish?"Kimodo ready":"Kimodo готова")) : (globalThis.studioEnglish?"Set up Kimodo":"Настройка Kimodo");
     $('setup-status').textContent = running ? (globalThis.studioEnglish?"Studio is installing Kimodo. You can continue using other sections.":"Studio устанавливает Kimodo. Можно продолжать пользоваться другими разделами.")
-      : ready ? (globalThis.studioEnglish?"Kimodo is connected. Create a motion or open a saved one.":"Kimodo подключена. Создайте движение или откройте сохранённое.")
+      : ready ? (useImport && !value.free_ready ? (globalThis.studioEnglish?"Motion import is ready. Open a file. Text generation needs additional components.":"Импорт движения готов. Откройте файл. Для генерации по тексту нужны дополнительные компоненты.") : (globalThis.studioEnglish?"Kimodo is connected. Create a motion or open a saved one.":"Kimodo подключена. Создайте движение или откройте сохранённое."))
       : value.configured ? (globalThis.studioEnglish?"Kimodo is not ready yet. Studio can install the necessary components.":"Kimodo пока не готова. Studio может установить необходимые компоненты.")
-      : (globalThis.studioEnglish?"To create a preview, Studio will download and install Kimodo and the required models.":"Для создания макета Studio скачает и установит Kimodo и необходимые модели.");
+      : useImport ? (globalThis.studioEnglish?"The preview needs Kimodo components. Connect an existing installation or install them.":"Для макета нужны компоненты Kimodo. Подключите установленную версию или установите их.") : (globalThis.studioEnglish?"To create a preview, Studio will download and install Kimodo and the required models.":"Для создания макета Studio скачает и установит Kimodo и необходимые модели.");
     $('setup-missing').hidden = ready || !value.configured || !(missing || []).length;
     $('setup-missing-list').textContent = (missing || []).join(', ');
     $('setup-path').textContent = value.root ? (globalThis.studioEnglish?"Folder: ":"Папка: ") + value.root : '';
@@ -97,7 +108,10 @@
     $('setup-install').disabled = setupBusy || running;
     $('setup-install').hidden = !!ready && !running;
     $('setup-install').textContent = running ? (globalThis.studioEnglish?"Installing…":"Установка…") : installation.status === 'failed' || setupError ? (globalThis.studioEnglish?"Retry installation":"Повторить установку") : (globalThis.studioEnglish?"Download and install Kimodo":"Скачать и установить Kimodo");
-    if (!ready || running || installation.status === 'failed' || setupError) $('setup').open = true;
+    if(setupUserChoice===null){
+      if(!ready || running || installation.status==='failed' || setupError){$('setup').open=true;setupAutoOpened=true;}
+      else if(setupAutoOpened){$('setup').open=false;setupAutoOpened=false;}
+    }
   }
   function setupControls() {
     if (setupState) showSetup(setupState);
@@ -200,7 +214,8 @@
     $('preview-version').hidden=!old;$('preview-version').textContent=old?(globalThis.studioEnglish?"Previous version: calculate new views after editing.":"Предыдущая версия: после правки рассчитайте новые ракурсы."):'';
     for(const key of ['main','side']){const video=$(key+'-video'),url=render[key+'_url'];setVideo(key+'-video',url?url+'&v='+encodeURIComponent(render.token||data.revision):'');const poster=render[key+'_still_url'];video.poster=poster?poster+'&v='+encodeURIComponent(render.token||data.revision):'';}
     restorePoseTime();freeMotion.loadJoints(render);storyMotion.status(data);
-    if(data.generation?.status==='running'){
+    if(['running','cancelling'].includes(data.generation?.status)){
+      if(data.generation.operation==='import') { if(['Загрузка сцены…','Loading scene…'].includes($('status').textContent))say(''); motionImport.sync(data,dirty,busy); clearTimeout(pollTimer);pollTimer=setTimeout(refresh,1500);return; }
       say(data.generation.phase==='rendering'?(globalThis.studioEnglish?"Preparing two views…":"Готовим два ракурса…"):(globalThis.studioEnglish?"Kimodo is generating motion…":"Kimodo генерирует движение…"));
       clearTimeout(pollTimer);pollTimer=setTimeout(refresh,1500);return;
     }

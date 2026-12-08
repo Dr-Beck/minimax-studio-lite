@@ -24,6 +24,16 @@ In the opening frames, her face is just 29 pixels tall. Watch her eyes and smile
 
 *One MiniMax H3 take. Original frame on the left, original face in the middle, Face Refiner on the right.*
 
+## Give your character your own choreography
+
+Drop a motion file into Kimodo, choose your character and camera angle, and let MiniMax H3 film the scene. You can direct a whole dance without describing every step in a prompt.
+
+<img src="docs/images/motion-import-en.gif" width="768" alt="The Kimodo mannequin on the left performs an imported FBX dance. The woman in the MiniMax H3 video on the right follows the turn and arm movements.">
+
+*Left — [the imported samba](https://github.com/mrdoob/three.js/blob/dev/examples/models/fbx/Samba%20Dancing.fbx) in Kimodo. Right — video generated with MiniMax H3. Individual steps and turns can vary between takes.*
+
+Import FBX, BVH or Kimodo NPZ motion, pick a section, and adjust the pose before filming. Support for third-party rigs is experimental.
+
 ## Direct movement with Kimodo
 
 <img src="docs/images/kimodo.gif" width="896" alt="A Kimodo motion preview on the left and a hiker by a mountain lake performing that motion in MiniMax H3 on the right.">
@@ -214,7 +224,7 @@ The [agent guide](docs/AGENTS.en.md) has examples of requests, event monitoring 
 
 ## Download and install MiniMax Studio for Windows
 
-Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.174](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
+Windows x64 · NVIDIA RTX · Allow about 110 GB of free space including models · [Studio 1.175](https://github.com/Dr-Beck/minimax-studio-lite/releases/tag/v1.164)
 
 First setup requires internet access. Before installing, check the [requirements](docs/GUIDE.en.md#requirements) and the [MiniMax H3 terms](MiniMax-H3-Community-LICENSE.txt). The H3 license has regional restrictions.
 

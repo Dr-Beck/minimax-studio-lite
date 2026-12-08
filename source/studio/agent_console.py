@@ -99,16 +99,19 @@ ACTION_FIELDS = {
     'motion_story_video': ('revision scene_index request_id approved resume', 'Generate the final multi-part H3 film after explicit approval of the current preview.'),
     'motion_story_video_cancel': ('scene_index', 'Cancel the owned story film job.'),
     'motion_plan': ('scene_index segments', 'Read-only proposal of an editable multi-segment motion plan; preserves explicit segments.'),
+    'motion_import_range': ('revision scene_index start end', 'Select a time range from the complete saved source motion, retaining the original take.'),
+    'motion_import_select': ('revision scene_index take start end', 'Choose an FBX take and optional source time range after import reports needs_selection.'),
+    'motion_import': ('revision scene_index local_path take start end', 'Import a local NPZ, BVH or FBX file. Copies the source into the project and starts background conversion and preview; read motion for progress and use motion_cancel to stop.'),
     'motion_generate': ('revision scene_index segments prop gpu_index source_text', 'Generate new motion from the supplied segments and automatically render a preview. Read motion for progress.'),
     'motion_cancel': ('revision scene_index', 'Cancel this scene’s own motion generation or preview.'),
     'motion_mode': ('revision scene_index mode', 'Switch between free and phone mode, preserving both scenes.'),
     'motion_video': ('revision scene_index description prompt duration request_id', 'Use the saved motion preview and run the scene video through Studio.'),
     'motion_configure': ('root confirm', 'Connect a user-selected local Kimodo installation. Its Python executables will run. Empty root disconnects it.'),
-    'motion_install': ('root', 'Install an independent Kimodo module in the selected directory, or in the default location if root is omitted. Read motion_config for progress.'),
+    'motion_install': ('root mode', 'Install an independent Kimodo module. mode=import prepares the CPU import and preview environment without model weights; mode=full or omitted installs full Kimodo. Optional root selects the parent directory. Read motion_config for progress and import_ready.'),
     'motion_save': ('revision scene_index scene', 'Save the complete editable Studio Motion scene; read motion first.'),
     'motion_patch': ('revision scene_index patch', 'Apply a partial scene patch to the same state used by the interface. Preserve unrelated fields.'),
     'motion_undo': ('revision scene_index', 'Restore the previous editable motion scene.'),
-    'motion_render': ('revision scene_index', 'Render the saved motion scene in the background; read motion for progress.'),
+    'motion_render': ('revision scene_index', 'Render the saved motion scene in the background; imported motion always reuses its saved skeleton without generating a new text-conditioned movement. Read motion for progress.'),
     'motion_apply': ('revision scene_index', 'Import the finished neutral motion video as a reference for this scene.'),
     'seam_smooth': ('revision take_id frames', 'Explicit CPU RIFE derivative of a completed intro/outro. Changes the selected number of generated boundary frames; source part and audio packets are verified unchanged. May distort motion. Original take remains available; read the job for seam_result.'),
     'seam_finalize': ('job_id', 'Verify and publish an already saved seam candidate after a late failure, without repeating RIFE.'),
@@ -377,7 +380,7 @@ class AgentConsole:
             from .motion.pose_contract import POSE_EDIT_RULES
             return {'pose_edits': POSE_EDIT_RULES, 'model': 'Kimodo SOMA-RP v1.2', 'rules': RULES, 'source': SOURCE,
                     'flow': 'motion_plan proposes editable segments; motion_generate accepts them and source_text. Review preview and save edits. Direct generation does not call the writer.',
-                    'camera': 'Free scene motion_patch camera_follow=true follows horizontal hip movement while retaining camera_points framing and orbit. False uses absolute keys; with no keys it fixes the default camera at the first frame. Unspecified legacy scenes keep their old camera behavior. Replacing camera_points by patch defaults to false unless camera_follow is included. motion_render reuses saved motion only if motion_segments equal scene.segments; otherwise it generates motion.',
+                    'camera': 'Free scene motion_patch camera_follow=true follows horizontal hip movement while retaining camera_points framing and orbit. False uses absolute keys; with no keys it fixes the default camera at the first frame. Unspecified legacy scenes keep their old camera behavior. Replacing camera_points by patch defaults to false unless camera_follow is included. For imported motion, motion_render always reuses the saved skeleton and never generates a new text-conditioned movement. For text-generated motion, it reuses the skeleton when motion_segments match scene.segments; otherwise it generates motion.',
                     'limitations': 'Props and camera are separate; prompt conditioning does not guarantee exact contacts, steps or object interaction.'}
         if topic == 'program':
             root = self.store.root
@@ -846,7 +849,17 @@ class AgentConsole:
         if action == 'motion_configure':
             from .motion_config import set_root
             return set_root(s, d)
-        if action in ('motion_format', 'motion_save', 'motion_patch', 'motion_undo', 'motion_render', 'motion_apply', 'motion_generate', 'motion_cancel', 'motion_mode', 'motion_video', 'motion_plan', 'motion_story_preview', 'motion_story_edit', 'motion_story_video', 'motion_story_video_cancel', 'motion_library_trash', 'motion_library_restore', 'motion_library_duplicate'):
+        if action == 'motion_import':
+            from .motion_import import start
+            raw = d.get('local_path')
+            if not isinstance(raw, str) or not raw or not Path(raw).is_absolute():
+                raise StudioError('Укажите абсолютный путь к локальному файлу движения.')
+            path = Path(raw)
+            if path.is_symlink() or not path.is_file():
+                raise StudioError('Локальный файл движения не найден.', 404)
+            with path.open('rb') as stream:
+                return start(s, pid, {**d, 'filename':path.name}, stream, path.stat().st_size)
+        if action in ('motion_import_range', 'motion_import_select', 'motion_format', 'motion_save', 'motion_patch', 'motion_undo', 'motion_render', 'motion_apply', 'motion_generate', 'motion_cancel', 'motion_mode', 'motion_video', 'motion_plan', 'motion_story_preview', 'motion_story_edit', 'motion_story_video', 'motion_story_video_cancel', 'motion_library_trash', 'motion_library_restore', 'motion_library_duplicate'):
             from .motion_workspace import action as motion_action
             return motion_action(s, pid, d, action.removeprefix('motion_'))
         if action in ('screen_composite_save', 'screen_composite_start'):

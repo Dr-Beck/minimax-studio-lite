@@ -18,11 +18,11 @@ def mode(service, pid, data):
         old_mode = ws._mode(old)
         if old_mode != selected:
             variants = state.setdefault('variants', {})
-            variants[old_mode] = {key: copy.deepcopy(state[key]) for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality') if key in state}
+            variants[old_mode] = {key: copy.deepcopy(state[key]) for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality', 'import') if key in state}
             history = state.setdefault('undo', [])
             history.append(old)
             del history[:-30]
-            for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality'):
+            for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality', 'import'):
                 state.pop(key, None)
             state.update(copy.deepcopy(variants.get(selected, {})))
             state.setdefault('scene', copy.deepcopy(ws.FREE_DEFAULT if selected == 'free' else ws.DEFAULT))
@@ -39,6 +39,16 @@ def _config(service):
     return Path(config['root'])
 
 
+
+def _render_config(service):
+    from .motion_config import get
+    config = get(service)
+    root = Path(config.get('import_root') or config.get('root') or '.')
+    missing = config.get('import_missing', [])
+    if not config.get('import_ready'):
+        raise StudioError('Для просмотра подключите Kimodo: ' + ', '.join(missing), 409, code='motion_kimodo_unavailable', motion_config=config)
+    return root
+
 def _events(service):
     if not hasattr(service, '_motion_cancel'):
         service._motion_cancel = {}
@@ -50,6 +60,19 @@ def cancel(service, pid, data):
     with service.store.lock:
         project, target = ws._checked(service.store, pid, data)
         running = target.get('motion', {}).get('generation', {})
+        if running.get('status') == 'needs_selection' and running.get('operation') == 'import':
+            from .storage import contained
+            token = running.get('token', '')
+            source = contained(service.store.project_dir(pid), running.get('pending_path', ''))
+            expected = service.store.project_dir(pid) / 'motion' / identifier(target['id']) / token
+            if len(token) == 24 and all(c in '0123456789abcdef' for c in token) and source.parent == expected and source.name == 'source.fbx' and not source.is_symlink():
+                source.unlink(missing_ok=True)
+                try: expected.rmdir()
+                except OSError: pass
+            running.update(status='cancelled', phase='cancelled')
+            running.pop('pending_path', None)
+            service.store.save(project, 'motion_import_cancelled')
+            return ws.view(service, pid, index)
         event = _events(service).get(running.get('token'))
         if event is None:
             raise StudioError('Нет выполняющейся генерации движения.', 409)
@@ -60,7 +83,7 @@ def cancel(service, pid, data):
 
 
 def _start(service, pid, data, generating):
-    root = _config(service)
+    root = _config(service) if generating else _render_config(service)
     index = data.get('scene_index', 0)
     with service.store.lock:
         project, target = ws._checked(service.store, pid, data)
@@ -86,7 +109,7 @@ def _start(service, pid, data, generating):
         if gpu_index is not None and (type(gpu_index) is not int or gpu_index < 0):
             raise StudioError('Выберите номер GPU или автоматический выбор.')
         source = state.get('motion_path')
-        if not generating and state.get('motion_segments') is not None and state['motion_segments'] != scene['segments']:
+        if not generating and not state.get('import') and state.get('motion_segments') is not None and state['motion_segments'] != scene['segments']:
             return _start(service, pid, data, True)
         if not generating and not source:
             raise StudioError('Сначала создайте движение по описанию.', 409)
@@ -209,6 +232,7 @@ def _start(service, pid, data, generating):
                                 if source_relative:
                                     state['motion_path'] = source_relative
                                     if generating:
+                                        state.pop('import', None)
                                         state['motion_segments'] = copy.deepcopy(scene['segments'])
                                         state['motion_quality'] = copy.deepcopy(quality)
                                         gen.update(copy.deepcopy(quality))

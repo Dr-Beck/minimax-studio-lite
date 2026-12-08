@@ -139,7 +139,7 @@ def view(service, pid, index=0):
             if generation.get('error'): status['error']=generation['error']
         result = {'project_id': pid, 'scene_index': index, 'revision': project['revision'],
                 'aspect_ratio': project.get('aspect_ratio', '16:9'), 'frame_size': list(project_dimensions(project)), 'scene': data, 'generation': generation, 'render': render, 'previous_render': previous, 'can_undo': bool(motion.get('undo')),
-                'story': copy.deepcopy(motion.get('story')), 'story_draft': copy.deepcopy(motion.get('story_draft')),
+                'import': copy.deepcopy(motion.get('import')), 'story': copy.deepcopy(motion.get('story')), 'story_draft': copy.deepcopy(motion.get('story_draft')),
                 'story_edit_draft': copy.deepcopy(motion.get('story_edit_draft')), 'story_status': status}
         if motion.get('story_film'):
             from .motion.film import view as film_view
@@ -158,6 +158,14 @@ def change(service, pid, data, action):
             if not history:
                 raise StudioError('Нет предыдущей версии движения.', 409)
             value = history.pop()
+            if isinstance(value, dict) and '_motion_snapshot' in value:
+                snapshot = value['_motion_snapshot']
+                for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality', 'import', 'generation'):
+                    motion.pop(key, None)
+                    if key in snapshot: motion[key] = copy.deepcopy(snapshot[key])
+                store.save(project, 'motion_import_undo')
+                _cleanup(service, project, target)
+                return view(service, pid, data.get('scene_index', 0))
         else:
             if action == 'patch' and not isinstance(data.get('patch'), dict):
                 raise StudioError('Правка движения должна быть объектом.')
@@ -171,10 +179,10 @@ def change(service, pid, data, action):
             del history[:-30]
         if _mode(current) != _mode(value):
             variants = motion.setdefault('variants', {})
-            variants[_mode(current)] = {key: copy.deepcopy(motion[key]) for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality') if key in motion}
+            variants[_mode(current)] = {key: copy.deepcopy(motion[key]) for key in ('scene', 'render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality', 'import') if key in motion}
             variants[_mode(current)]['scene'] = copy.deepcopy(current)
             restored = copy.deepcopy(variants.get(_mode(value), {}))
-            for key in ('render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality'):
+            for key in ('render', 'previous_render', 'motion_path', 'motion_segments', 'motion_quality', 'import'):
                 motion.pop(key, None)
                 if key in restored:
                     motion[key] = restored[key]
@@ -221,6 +229,13 @@ def _cleanup(service, project, scene):
         path = variant.get('motion_path')
         if isinstance(path, str):
             keep.add(Path(path).parent.name)
+    for undo in state.get('undo', []):
+        snapshot = undo.get('_motion_snapshot', {}) if isinstance(undo, dict) else {}
+        for entry in (snapshot.get('render', {}), snapshot.get('previous_render', {}), snapshot.get('generation', {})):
+            if isinstance(entry, dict):
+                keep.add(entry.get('token'))
+                if isinstance(entry.get('motion_path'), str): keep.add(Path(entry['motion_path']).parent.name)
+        if isinstance(snapshot.get('motion_path'), str): keep.add(Path(snapshot['motion_path']).parent.name)
     for entry in state.get('generation_conflicts', []):
         if isinstance(entry, dict):
             keep.add(entry.get('token'))
@@ -238,7 +253,7 @@ def _cleanup(service, project, scene):
             if not isinstance(files, list):
                 continue
             for name in files:
-                if not isinstance(name, str) or not re.fullmatch(r'(?:scene\.json|selected\.npz|motion_00(?:_steps_adjusted_[a-f0-9]{12})?\.npz|step-quality\.json|manifest\.json|request\.json|worker\.log|(?:pose|camera)(?:-samples)?-[a-f0-9]{12}\.json|(?:main|side)(?:-still)?-[a-f0-9]{12}\.(?:mp4|png))', name):
+                if not isinstance(name, str) or not re.fullmatch(r'(?:scene\.json|selected\.npz|source\.(?:npz|bvh|fbx)|import\.json|motion_00(?:_steps_adjusted_[a-f0-9]{12})?\.npz|step-quality\.json|manifest\.json|request\.json|worker\.log|(?:pose|camera)(?:-samples)?-[a-f0-9]{12}\.json|(?:main|side)(?:-still)?-[a-f0-9]{12}\.(?:mp4|png))', name):
                     continue
                 item = folder / name
                 if not item.is_symlink() and not getattr(item, 'is_junction', lambda: False)():
@@ -377,7 +392,8 @@ def apply(service, pid, data):
         if not path.is_file():
             raise StudioError('Видео движения не найдено. Повторите рендер.', 404)
         previous = next((a for a in project['references'] if a.get('motion_scene_id') == target['id']), None)
-        upload_id = 'motion_' + identifier(result['token'])
+        selection = data.get('_long_motion_range')
+        upload_id = 'motion_' + identifier(result['token']) + ('_long' if selection else '')
         if previous and (previous.get('upload_id') == upload_id or str(previous.get('upload_id', '')).startswith(upload_id + '_restore_')):
             from .media_inputs import asset_path
             if asset_path(service.store, pid, previous).is_file():
@@ -388,7 +404,7 @@ def apply(service, pid, data):
         asset = upload_asset(service.store, pid, project['revision'], path, path.name, 'reference',
             replace_asset_id=previous['id'] if previous else None, motion_scene_id=target['id'], upload_id=upload_id,
             description='Use this video as the motion reference for the subject in this scene. Preserve character appearance and clothing.',
-            video_edit={'role': 'motion', 'include_audio': False})
+            video_edit=({'role': 'motion', 'include_audio': False, 'long_motion': True, 'start': selection['start'], 'end': selection['end']} if selection else {'role': 'motion', 'include_audio': False}))
     return view(service, pid, index)
 
 
@@ -399,6 +415,47 @@ def action(service, pid, data, name):
     if name == 'library_duplicate':
         from .motion.library import duplicate
         return duplicate(service,pid,data)
+    if name in ('import_select', 'import_range'):
+        from .motion_import import start
+        from .storage import contained
+        with service.store.lock:
+            project, target = _checked(service.store, pid, data)
+            state = target.get('motion', {})
+            if name == 'import_select':
+                pending = state.get('generation', {})
+                if pending.get('status') != 'needs_selection' or not pending.get('pending_path'):
+                    raise StudioError('Нет импорта, ожидающего выбора дубля.', 409)
+                take = data.get('take')
+                if not any(row.get('name') == take for row in pending.get('takes', []) if isinstance(row, dict)):
+                    raise StudioError('Выберите дубль из списка.')
+                path = pending['pending_path']
+                filename = pending.get('filename', '')
+            else:
+                imported = state.get('import') or {}
+                path = imported.get('source_path')
+                if not isinstance(path, str): raise StudioError('Исходник движения не найден.', 404)
+                filename = imported.get('filename', '')
+                take = imported.get('take')
+            source = contained(service.store.project_dir(pid), path)
+            if not source.is_file() or source.is_symlink(): raise StudioError('Исходник импорта недоступен.', 404)
+        with source.open('rb') as stream:
+            result = start(service, pid, {**data, 'take':take, 'filename':filename or source.name}, stream, source.stat().st_size)
+        if name == 'import_select':
+            source.unlink(missing_ok=True)
+            try: source.parent.rmdir()
+            except OSError: pass
+        return result
+    if name == 'import':
+        from .motion_import import start
+        from .storage import contained
+        resource = data.get('resource')
+        if not isinstance(resource, str) or not resource:
+            raise StudioError('Укажите путь файла внутри проекта.')
+        path = contained(service.store.project_dir(pid), resource)
+        if not path.is_file() or path.is_symlink():
+            raise StudioError('Файл движения в проекте не найден.', 404)
+        with path.open('rb') as stream:
+            return start(service, pid, {**data, 'filename': path.name}, stream, path.stat().st_size)
     if name == 'format':
         from .resolution import aspect_pair
         ratio = data.get('aspect_ratio')
@@ -541,6 +598,20 @@ def route(handler, path, method):
         except (KeyError, ValueError):
             raise StudioError('Укажите проект и сцену.')
         handler.send_json(view(handler.service, pid, index))
+        return True
+    if path == '/api/motion/import' and method == 'POST':
+        query = parse_qs(urlsplit(handler.path).query)
+        try:
+            data = {'revision': int(query['revision'][0]), 'scene_index': int(query.get('scene_index', ['0'])[0]), 'filename': query['filename'][0]}
+            if query.get('take'): data['take'] = query['take'][0]
+            for key in ('start', 'end'):
+                if query.get(key): data[key] = float(query[key][0])
+            pid = query['project_id'][0]
+        except (KeyError, ValueError):
+            raise StudioError('Укажите проект, сцену, ревизию и имя файла.')
+        from .motion_import import start
+        handler.close_connection = True
+        handler.send_json(start(handler.service, pid, data, handler.rfile, handler.body_length(None)))
         return True
     if path == '/api/motion/action' and method == 'POST':
         data = handler.json_body()

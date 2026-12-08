@@ -287,6 +287,16 @@ Each clip has a duration of 2–15 seconds. Listen to the variants, choose one a
 
 ## Kimodo
 
+### Film an imported motion
+
+1. Click **Open motion** or drop a motion file onto the Kimodo tab. The first import may need an internet connection to prepare components. Studio then opens the selected file automatically.
+2. Preview the mannequin. If the file contains several animations, choose a take. You can select a range, move the camera and edit a pose. Studio keeps a copy of the original in the project.
+3. Choose a character in the scene, return to Kimodo and click **Generate video**.
+
+Tested examples include Mixamo FBX, BVH and Kimodo SOMA NPZ with 30 or 77 joints. Third-party rig support is experimental. Select 2 to 60 seconds for filming. MiniMax H3 follows the preview and may vary individual movements.
+
+### Generate motion from text
+
 Kimodo helps define character and camera motion, preview a 3D layout and use it to create video. The tab contains a small example you can view before installing components. **«Попробовать пример»** (Try example) creates a separate draft for your changes.
 
 For your own motion generation, Studio offers to download and install Kimodo and its required components. If it is already installed, specify its folder. After creating the layout, check motion and camera before generating video. The model may reproduce the motion approximately.

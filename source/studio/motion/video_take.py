@@ -59,19 +59,60 @@ def start(service, pid, data):
         if state['render'].get('status') != 'completed':
             raise StudioError('Сначала рассчитайте актуальный предпросмотр движения.', 409)
         token = state['render']['token']
+        imported = state.get('import') or {}
+        imported_duration = imported.get('duration_seconds')
+        if data.get('duration') is None and type(imported_duration) in (int, float) and imported_duration > 15:
+            if imported_duration > 60:
+                raise StudioError('Движение длиннее 60 секунд. Выберите участок до 60 секунд перед запуском.', 409)
+            brief = data.get('description', '')
+            supplied = data.get('prompt')
+            if not isinstance(brief, str) or (supplied is not None and (not isinstance(supplied, str) or not supplied.strip())):
+                raise StudioError('Проверьте описание и промпт.')
+            receipt = {'digest': digest, 'state': 'started', 'project_id': pid, 'last_revision': project['revision']}
+            atomic_json(receipt_path, receipt)
+            context_token = request_context.set(request_id)
+            try:
+                workspace.apply(service, pid, {**effective, '_long_motion_range': {'start': 0, 'end': imported_duration}})
+                updated = service.store.get(pid)
+                target = updated['scenes'][index]
+                asset = next(a for a in updated['references'] if a.get('motion_scene_id') == target['id'])
+                receipt.update(state='dispatching', last_revision=updated['revision'])
+                atomic_json(receipt_path, receipt)
+                from ..long_motion_worker import start as start_long
+                labels = input_contract(updated, index)['labels']
+                description = brief.strip() or target.get('description') or updated.get('idea') or ''
+                prompt = supplied or _prompt(description, 'Follow the movement, timing and body poses shown in the motion reference.', labels, asset['id'])
+                options = {'prompt': prompt}
+                result = start_long(service, pid, {'revision':updated['revision'], 'scene_index':index, 'asset_id':asset['id'], **options})
+                atomic_json(receipt_path, {**receipt, 'state':'completed', 'result':result})
+                return result
+            except Exception:
+                found = next ( (j for j in service.jobs.values() if j.get('agent_request_id') == request_id and j.get('project_id') == pid), None)
+                receipt.update(state='dispatching' if found else 'failed', last_revision=service.store.get(pid)['revision'])
+                atomic_json(receipt_path, receipt)
+                raise
+            finally:
+                request_context.reset(context_token)
         brief = data.get('description', '')
         if not isinstance(brief, str):
             raise StudioError('Описание кадра должно быть текстом.')
         duration = data.get('duration')
+        imported = state.get('import') or {}
+        imported_duration = imported.get('duration_seconds')
+        if duration is None and type(imported_duration) in (int, float):
+            if 2 <= imported_duration <= 15:
+                duration = imported_duration
+            else:
+                raise StudioError('Длительность движения %.2f с. Для видео выберите подходящий фрагмент или маршрут длинного движения.' % imported_duration, 409)
         if duration is not None and (type(duration) not in (int, float) or not 2 <= duration <= 15):
             raise StudioError('Длительность видео: от 2 до 15 секунд.')
         supplied_prompt = data.get('prompt')
         if supplied_prompt is not None and (not isinstance(supplied_prompt, str) or not supplied_prompt.strip()):
             raise StudioError('Промпт должен быть непустым текстом.')
         description = brief.strip() or scene.get('description') or project.get('idea') or ''
-        movement = ' '.join(s['text'] for s in state['scene'].get('segments', []))
+        movement = ('' if state.get('import') else ' '.join(s['text'] for s in state['scene'].get('segments', [])))
         if not movement:
-            movement = 'The performer picks up the phone, looks at the display and taps Play.'
+            movement = ('Follow the movement, timing and body poses shown in the motion reference.' if state.get('import') else 'The performer picks up the phone, looks at the display and taps Play.')
         receipt = {'digest': digest, 'state': 'started', 'project_id': pid, 'last_revision': project['revision']}
         atomic_json(receipt_path, receipt)
         context_token = request_context.set(request_id)
