@@ -330,7 +330,7 @@
   document.addEventListener('studio:h3-model-changed', refreshModels);
   document.addEventListener('dragover', event => { if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length || event.defaultPrevented || currentJob) return; event.preventDefault(); const v = variants.find(v => v.box.contains(event.target)) || variants[0]; if (v) addFiles(v, Array.from(event.dataTransfer.files)); });
-  (async()=>{let draft;try{draft=JSON.parse(localStorage.getItem(draftKey)||'null');}catch(error){}try{const saved=await api('/api/lora-sweeps/presets');showPresets(saved);draft=draft||saved.draft;}catch(error){message(error.message,true);}await restoreDraft(draft);await refreshResults();})().catch(error=>message(error.message,true)).finally(()=>window.studioPageReady?.done('content'));
+  (async()=>{let draft;try{draft=JSON.parse(localStorage.getItem(draftKey)||'null');}catch(error){}try{const saved=await api('/api/lora-sweeps/presets');showPresets(saved);draft=draft||saved.draft;}catch(error){message(error.message,true);}await restoreDraft(draft);await refreshResults();})().catch(error=>message(error.message,true));
   if (window.EventSource) {
     events = new EventSource('/api/events'); let timer;
     events.addEventListener('job', event => { const job = JSON.parse(event.data); if (job.kind === 'sweep' || job.sweep_id) { clearTimeout(timer); timer = setTimeout(() => refreshResults().catch(error => message(error.message,true)),200); if (job.job_id === currentJob) message([job.stage,job.message].filter(Boolean).join(' · '),job.status === 'failed'); } });

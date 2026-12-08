@@ -317,6 +317,7 @@ class _PackageInstaller:
                     with self.lock:
                         self.state['warnings'].append('Комплект скачан; прежние или занятые настройки сохранены. Подключите комплект через поиск после завершения текущих задач.')
             if self.cancel.is_set(): raise InterruptedError()
+            getattr(self.service, 'prepare_engine_cache', lambda: None)()
             with self.lock:
                 self.state.update(status='completed_with_warnings' if self.state['warnings'] else 'completed',
                                   stage='done', bytes=done, message='Проверьте подключение движка.' if self.state['warnings'] else 'Установка завершена.')
@@ -466,6 +467,7 @@ class AutomaticSetup(_PackageInstaller):
             if self.opened or self.closing:
                 return self.status()
             self.opened = True
+            getattr(self.service, 'prepare_engine_cache', lambda: None)()
             compat = getattr(getattr(self.service, 'engine', None), 'compat', None)
             if compat and getattr(self.service, 'desktop_mode', False):
                 compat.begin()

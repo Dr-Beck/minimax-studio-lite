@@ -34,7 +34,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.service = service
         from .setup_runtime_packages import RuntimePackages
-        self.runtime_packages = RuntimePackages(service.store.root)
+        self.runtime_packages = RuntimePackages(service.store.root, on_changed=lambda: service.prepare_engine_cache(refresh=True))
         self.maxine_packages = RuntimePackages(service.store.root, optional=True)
         from .setup_automatic import AutomaticSetup
         self.automatic_setup = AutomaticSetup(service, self.runtime_packages, self.maxine_packages)
@@ -59,6 +59,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         if hasattr(self, 'automatic_setup'):
             self.automatic_setup.shutdown()
         if hasattr(self, 'service'):
+            getattr(self.service, 'stop_engine_cache', lambda: None)()
             from .motion_workspace import shutdown as shutdown_motion
             shutdown_motion(self.service)
             self.service.settings.local_writer.close()

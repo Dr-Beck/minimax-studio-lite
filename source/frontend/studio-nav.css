@@ -1,7 +1,4 @@
 /* Shared application navigation; project steps remain inside the video workspace. */
-@view-transition{navigation:auto}
-::view-transition-old(root){animation:none;opacity:1}
-::view-transition-new(root){animation:none;opacity:0}
 :root{color-scheme:dark}
 select{color-scheme:dark}
 select option,select optgroup{background-color:var(--surface);color:var(--ink)}
@@ -15,6 +12,8 @@ body > nav.studio-nav{display:flex;align-items:stretch;gap:6px;width:100%;paddin
 body > nav.studio-nav a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 20px;border-bottom:3px solid transparent;color:var(--accent);text-decoration:none;white-space:nowrap}
 body > nav.studio-nav a:hover{background:var(--panel);color:var(--accent)}
 body > nav.studio-nav a[aria-current="page"]{border-bottom-color:var(--line);color:var(--ink);background:var(--panel)}
+/* Remains visible even when a theme replaces active-tab backgrounds. */
+body > nav.studio-nav a:active,body > nav.studio-nav a[data-nav-pending]{outline:3px solid currentColor!important;outline-offset:-3px!important}
 body > nav.studio-nav a:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
 @media(max-width:650px){body > header.studio-header{padding:12px 14px;gap:10px}body > nav.studio-nav{padding:0 8px;gap:0}body > nav.studio-nav a{flex:1;padding:12px 10px}}
 

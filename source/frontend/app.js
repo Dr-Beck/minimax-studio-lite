@@ -999,7 +999,7 @@ async function poll() {
     }
     if(state.lastPollError){if($('notice').querySelector('span').textContent===state.lastPollError)$('notice').hidden=true;state.lastPollError=null;}
   }catch(error){state.online=false;controls();if(state.lastPollError!==error.message){notify(error.message);state.lastPollError=error.message;}if(!$('projects').children.length)empty($('projects'),error.message);}
-  finally{window.studioPageReady?.done('content');setTimeout(poll,2000);}
+  finally{setTimeout(poll,2000);}
 }
 // Move the same player into a modal: source, playback position and controls stay intact.
 const viewer=document.querySelector('.viewer');

@@ -158,5 +158,5 @@ function installMotionLibrary({request}) {
     try{const created=await request('/api/motion/create',{});location.href=itemURL(created);}
     catch(error){status.textContent=error.message;busy=false;syncControls();}
   };
-  load().finally(()=>window.studioPageReady?.done('content'));
+  load();
 }

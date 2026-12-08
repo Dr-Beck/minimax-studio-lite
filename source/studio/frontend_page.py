@@ -37,9 +37,12 @@ def render_page(path: Path) -> bytes:
         for name, href, title in PAGES
     )
     source = source.replace('<!--studio-chrome-->', chrome.replace('<!--studio-links-->', links))
+    # Relative and root-relative links must share the same versioned browser cache.
     def version(match):
         name = match[2].split('?', 1)[0]
+        if '..' in name.split('/'):
+            return match[0]
         asset = path.parent / name.lstrip('/')
         return match[1] + name + '?v=' + str(asset.stat().st_mtime_ns) + match[3] if asset.is_file() else match[0]
-    source = re.sub(r'((?:src|href)=")(/[^"?]+\.(?:js|css)(?:\?[^\"]*)?)(")', version, source)
+    source = re.sub(r'((?:src|href)=")(/?[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:js|css)(?:\?[^\"]*)?)(")', version, source)
     return localize_page(source, path.parent.parent).encode('utf-8')

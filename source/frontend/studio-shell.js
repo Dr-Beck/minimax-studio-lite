@@ -739,7 +739,7 @@ $('quick-effort').onchange=()=>saveInlineWriter();
   stop.disabled=true;
 })();
 (() => {
-  const gpuAnchor=$('studio-progress')?.querySelector('.studio-progress-actions');if(!gpuAnchor){window.studioPageReady?.done('gpu');return;}
+  const gpuAnchor=$('studio-progress')?.querySelector('.studio-progress-actions');if(!gpuAnchor){return;}
   const box=$('job-gpu')||document.createElement('section');box.id='job-gpu';box.className='gpu-mini-cards gpu-header';box.setAttribute('aria-label',(globalThis.studioEnglish?"Computer GPUs":'Видеокарты компьютера'));const gpuHome=document.createComment('GPU home');gpuAnchor.before(gpuHome);box.studioHomeMarker=gpuHome;const floral=['flowers','blossom','blossom-dark'].includes(document.documentElement.dataset.theme);if(!floral)gpuHome.after(box);$('writer-caption').hidden=true;
   const picker=document.createElement('label');picker.className='gpu-picker';picker.textContent=(globalThis.studioEnglish?"Generation GPU":'GPU генерации');
   const select=document.createElement('select');select.id='generation-gpu';select.disabled=true;select.setAttribute('aria-label',(globalThis.studioEnglish?"GPUs for generation":'Видеокарты для генерации'));picker.append(select);
@@ -794,14 +794,14 @@ $('quick-effort').onchange=()=>saveInlineWriter();
   async function update(){
     if(gpuPending)return;
     if(!state.checked){schedule(100);return;}
-    if(!state.online){box.hidden=false;box.textContent=(globalThis.studioEnglish?"GPU metrics unavailable":'Показатели GPU недоступны');window.studioPageReady?.done('gpu');schedule(2000);return;}
+    if(!state.online){box.hidden=false;box.textContent=(globalThis.studioEnglish?"GPU metrics unavailable":'Показатели GPU недоступны');schedule(2000);return;}
     const instance=identity();
     if(instance!==gpuInstance){
       gpuInstance=instance;
       try{
         const saved=JSON.parse(sessionStorage.getItem('minimax:gpu-telemetry')||'null');
         const age=Date.now()-(saved?.at||0);
-        if(instance&&saved?.instance===instance&&age>=0&&age<2000){box.hidden=false;paintCards(saved.data);window.studioPageReady?.done('gpu');schedule(2000-age);return;}
+        if(instance&&saved?.instance===instance&&age>=0&&age<2000){box.hidden=false;paintCards(saved.data);schedule(2000-age);return;}
       }catch{}
     }
     gpuPending=true;box.hidden=false;
@@ -809,7 +809,7 @@ $('quick-effort').onchange=()=>saveInlineWriter();
       const data=await api('/api/gpu','GET',undefined,4000);selection(data);paintCards(data);
       if(instance)try{sessionStorage.setItem('minimax:gpu-telemetry',JSON.stringify({instance,at:Date.now(),data:publicTelemetry(data)}));}catch{}
     }catch{box.textContent=(globalThis.studioEnglish?"GPU metrics unavailable":'Показатели GPU недоступны');}
-    finally{gpuPending=false;window.studioPageReady?.done('gpu');schedule(2000);}
+    finally{gpuPending=false;schedule(2000);}
   }
   window.addEventListener('studio-settings-changed',()=>{gpuInstance='';try{sessionStorage.removeItem('minimax:gpu-telemetry');}catch{}schedule(0);});
   update();
@@ -857,7 +857,7 @@ async function poll() {
   } catch(error) {
     state.online=false;state.checked=true;showRendererBadge(null,false);$('connection').textContent=(globalThis.studioEnglish?"No connection to Studio":'Нет связи со Studio');$('renderer-status').textContent=wrShellSystem(error.message);
     window.studioProgress?.error((globalThis.studioEnglish?"No connection to Studio. Checking state; generation is not resubmitted.":'Нет связи со Studio. Проверяем состояние; повторная генерация не отправляется.'));
-  } finally {controls();window.studioPageReady?.done('shell');setTimeout(poll,2000);}
+  } finally {controls();setTimeout(poll,2000);}
 }
 for(const dialog of document.querySelectorAll('#settings-dialog,#connections-dialog,#model-download-dialog'))dialog.classList.add('studio-dialog');
 // Automatic renderer readiness, shared by every generation button.

@@ -166,5 +166,5 @@
     try { const result = await api('/api/loras/download-cancel', 'POST', {}); showDownload(result.download || result); }
     catch (error) { $('lora-download-message').textContent = error.message; $('lora-download-cancel').disabled = false; }
   };
-  refresh().catch(e=>{$('lora-library-message').textContent=e.message;}).finally(()=>{window.studioPageReady?.done('library');poll(session);});
+  refresh().catch(e=>{$('lora-library-message').textContent=e.message;}).finally(()=>{poll(session);});
 })();

@@ -95,7 +95,7 @@ def _retryable_download_error(exc):
 def _copy_new(root, rel, source, cancel):
     target = _safe(root, rel, create=True)
     if target.exists():
-        return
+        return False
     # Commit a complete file without replacing a concurrently created file.
     fd, temp = tempfile.mkstemp(prefix='.studio-runtime-', suffix='.tmp', dir=target.parent)
     try:
@@ -112,7 +112,8 @@ def _copy_new(root, rel, source, cancel):
             else:
                 os.link(temp, target)
         except FileExistsError:
-            pass
+            return False
+        return True
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
@@ -138,8 +139,9 @@ def _apply_archive_patch(original, patch):
 
 
 class RuntimePackages:
-    def __init__(self, root, optional=False):
+    def __init__(self, root, optional=False, on_changed=None):
         self.optional = optional
+        self.on_changed = on_changed
         self.root = Path(root)
         self.lock = threading.RLock()
         self.cancel = threading.Event()
@@ -190,6 +192,7 @@ class RuntimePackages:
 
     def _run(self, packages):
         done = 0
+        changed = False
         try:
             temp_root = _safe(self.root, 'runtime/tmp/runtime-packages', create=True)
             temp_root.mkdir(exist_ok=True)
@@ -249,7 +252,7 @@ class RuntimePackages:
                                 entries.append((rel, info))
                             for rel, info in entries:
                                 with (io.BytesIO(patched[rel]) if rel in patched else z.open(info)) as source:
-                                    _copy_new(self.root, rel, source, self.cancel)
+                                    changed = _copy_new(self.root, rel, source, self.cancel) or changed
                     elif item['filename'].endswith('.whl'):
                         with zipfile.ZipFile(archive) as z:
                             for rel in item['files']:
@@ -258,12 +261,18 @@ class RuntimePackages:
                                 info = z.getinfo(rel[len(prefix):])
                                 if info.is_dir() or info.external_attr >> 16 & 0o170000 == 0o120000:
                                     raise StudioError('Небезопасный файл в архиве.')
-                                with z.open(info) as source: _copy_new(self.root, rel, source, self.cancel)
+                                with z.open(info) as source: changed = _copy_new(self.root, rel, source, self.cancel) or changed
                     else:
-                        with archive.open('rb') as source: _copy_new(self.root, item['files'][0], source, self.cancel)
+                        with archive.open('rb') as source: changed = _copy_new(self.root, item['files'][0], source, self.cancel) or changed
                     done += item['size']
             with self.lock: self.state.update(status='completed', message='Компоненты готовы.')
         except Exception as exc:
             with self.lock:
                 self.state.update(status='cancelled' if self.cancel.is_set() else 'error',
                                   message=str(exc) if isinstance(exc, StudioError) else 'Не удалось загрузить компоненты: ' + str(exc))
+        finally:
+            if changed and self.on_changed:
+                try:
+                    self.on_changed()
+                except Exception:
+                    pass

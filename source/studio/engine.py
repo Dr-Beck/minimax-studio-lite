@@ -19,6 +19,38 @@ from .storage import StudioError, atomic_json, legal_frames, read_json
 from .render_spec import make_render_spec
 
 
+def _windows_loopback_port_free(url):
+    """Best-effort instantaneous observation, never a reservation."""
+    if os.name != 'nt' or not hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+        return False
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1':
+            return False
+        port = parsed.port or 80
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            probe.bind(('127.0.0.1', port))
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _engine_python_flags(root, python, environment):
+    # Embedded Python may ignore PYTHONPYCACHEPREFIX from the environment.
+    # Give it an explicit, disposable local cache. External interpreters keep
+    # their existing no-write policy. CPython checks source freshness on import.
+    runtime = python.parent
+    bundled = runtime == (root / 'MiniMaxRuntime/python_embeded').resolve()
+    compatible = (runtime.parent == (root / 'runtime/compat').resolve()
+                  and runtime.name.startswith('cu128-'))
+    if python.name.lower() != 'python.exe' or not (bundled or compatible):
+        return ['-B']
+    environment.pop('PYTHONDONTWRITEBYTECODE', None)
+    cache = Path(environment['PYTHONPYCACHEPREFIX']) / 'engine'
+    return ['-X', 'pycache_prefix=' + str(cache)]
+
+
 def local_environment(root):
     root = Path(root)
     cache_root = root
@@ -63,7 +95,17 @@ class Engine:
             from .h3_terms import is_h3_graph, require
             if is_h3_graph(body):
                 require(self.store.root)
-        return request_json((base_url or self.settings.get()["comfy_url"]) + path, body, timeout=timeout)
+        url = base_url or self.settings.get()["comfy_url"]
+        if body is None and path in ("/object_info/StudioSaveTake", "/system_stats"):
+            # Windows retries a refused localhost connection for about two seconds.
+            # Only the launching thread may probe during startup. Never bind while
+            # our child is coming up. Occupied or uncertain ports still need HTTP.
+            pending = getattr(self, 'start_pending', None)
+            if (self.process is None and not self.stopping_pid
+                    and (pending is None or pending[1] is threading.current_thread())
+                    and _windows_loopback_port_free(url)):
+                raise StudioError("Локальный порт движка свободен.", 502)
+        return request_json(url + path, body, timeout=timeout)
 
     def status(self, fresh=False):
         preparation = self.compat.state
@@ -190,7 +232,7 @@ class Engine:
             previous = getattr(self, 'start_pending', None)
             if previous is not None and previous[0] == serial:
                 return {'status':'starting', 'owned':True, 'message':'Запуск движка ещё выполняется.'}
-            token = (serial, object())
+            token = (serial, threading.current_thread())
             self.start_pending = token
         self.launch_state = dict(status='starting', message='Запускается движок Studio…')
         try:
@@ -254,7 +296,7 @@ class Engine:
         extra_models.write_text(json.dumps(engine_config(root, comfy), ensure_ascii=False), encoding='utf-8')
         logs = root / "runtime" / "logs"
         logs.mkdir(parents=True, exist_ok=True)
-        arguments = [str(python), "-B", "-s", str(root / "engine_bootstrap.py"), str(comfy),
+        arguments = [str(python), "-s", str(root / "engine_bootstrap.py"), str(comfy),
                      "--windows-standalone-build", "--disable-pinned-memory", "--enable-triton-backend", "--use-sage-attention",
                      "--listen", "127.0.0.1", "--port", str(port), "--disable-auto-launch", "--disable-api-nodes",
                      "--base-directory", str(root / "engine"), "--models-directory", str(comfy / "models"),
@@ -278,6 +320,7 @@ class Engine:
         from .gpu_policy import resolve, environment as gpu_environment
         plan = resolve(settings)
         environment = gpu_environment(local_environment(root), plan)
+        arguments[1:1] = _engine_python_flags(root, python, environment)
         environment['STUDIO_ENGINE_INSTANCE'] = __import__('uuid').uuid4().hex
         environment['PYTHONUTF8'] = '1'
         environment['PYTHONIOENCODING'] = 'utf-8'

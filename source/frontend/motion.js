@@ -315,5 +315,5 @@
     installMotionLibrary({request,project,index});
     return;
   }
-  refresh().finally(()=>window.studioPageReady?.done('content'));freeMotion.movieStatus();
+  refresh();freeMotion.movieStatus();
 })();

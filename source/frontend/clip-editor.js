@@ -552,7 +552,7 @@ photoDrop.ondragleave=()=>photoDrop.classList.remove('drag-active');
 photoDrop.ondrop=event=>{if(!isFileDrag(event))return;event.preventDefault();photoDrop.classList.remove('drag-active');if(referenceUploadLocked())return;return addReferencePhotos(event.dataTransfer.files);};
 
 async function poll(){try{const status=await api('/api/status?view=1');engineReady=status.engine_online;if(!busy&&project)await refresh();drawControls();}catch(e){message((globalThis.studioEnglish?"Connection to Studio was interrupted: ":"Связь со студией прервалась: ")+e.message,true);}setTimeout(poll,3000);}
-(async()=>{try{const incoming=new URLSearchParams(location.search).get('open');if(incoming){history.replaceState(null,'',location.pathname);await openLinked('/api/clip-edits/open-path',{path:incoming});}const rows=await listing(),id=new URLSearchParams(location.search).get('project');if(rows.some(p=>p.id===id))await open(id);}catch(e){message(e.message,true);}finally{window.studioPageReady?.done('content');}poll();})();
+(async()=>{try{const incoming=new URLSearchParams(location.search).get('open');if(incoming){history.replaceState(null,'',location.pathname);await openLinked('/api/clip-edits/open-path',{path:incoming});}const rows=await listing(),id=new URLSearchParams(location.search).get('project');if(rows.some(p=>p.id===id))await open(id);}catch(e){message(e.message,true);}poll();})();
 
 $('open-results').onclick=()=>perform(()=>api('/api/results/reveal',{project_id:project.id,take_id:selectedVersion}));
 

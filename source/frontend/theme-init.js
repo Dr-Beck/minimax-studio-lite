@@ -26,12 +26,7 @@
   };
   const theme = window.studioTheme.read();
   document.documentElement.dataset.theme=theme;
-  let fontBlock;
   if (theme === 'blossom' || theme === 'blossom-dark') {
-    fontBlock = document.createElement('link');
-    fontBlock.rel = 'expect'; fontBlock.href = '#studio-fonts-ready';
-    fontBlock.setAttribute('blocking', 'render');
-    document.head.append(fontBlock);
     for (const file of ['nunito-cyrillic','nunito-latin','comfortaa-cyrillic','comfortaa-latin']) {
       const link = document.createElement('link');
       link.rel = 'preload'; link.as = 'font'; link.type = 'font/woff2';
@@ -56,64 +51,44 @@
     } finally { clearTimeout(timeout); }
   })();
 
-  // The browser keeps its previous visual frame during a same-origin page
-  // transition. No project data or screenshots are stored by Studio.
-  const done = new Set();
-  let resolveReady, transition, pending = false, completed = false;
-  const ready = new Promise(resolve => { resolveReady = resolve; });
-  function finishIfReady() {
-    if (completed || !done.has('content') || !done.has('shell') || !done.has('gpu') || !done.has('fonts') ||
-        (location.pathname === '/loras.html' && !done.has('library'))) return;
-    completed = true;
-    requestAnimationFrame(resolveReady);
-  }
-  window.studioPageReady = {done(part) { done.add(part); finishIfReady(); }};
-  window.addEventListener('pagereveal', event => {
-    transition = event.viewTransition;
-    if (!transition || typeof transition.waitUntil !== 'function') return;
-    pending = true;
-    transition.waitUntil(ready);
-    // Navigating again before the visual transition starts legitimately aborts it.
-    // Preserve all other errors rather than treating them as successful transitions.
-    transition.ready.catch(error => { if (error?.name !== 'AbortError' || !String(error.message).includes('Navigation aborted')) throw error; });
-    transition.finished.finally(() => { pending = false; }).catch(() => {});
-  });
-  // The old frame is a visual snapshot, not an interactive document. Permit
-  // navigation to another section, but never activate unseen page controls.
-  const isNavigation = target => !!target.closest?.('nav.studio-nav a, header.studio-header .brand');
-  for (const type of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','dragover','drop']) {
-    document.addEventListener(type, event => {
-      if (pending && !isNavigation(event.target)) {
-        event.preventDefault(); event.stopImmediatePropagation();
-      }
-    }, {capture:true, passive:false});
+  // Keep the actual page intact while a document navigation is in flight.
+  // Mark the requested section immediately; the browser handles history and
+  // beforeunload (including Kimodo's unsaved-edit confirmation).
+  let pendingLink = null, navigationSequence = 0;
+  const sectionPath = path => path === '/index.html' ? '/' : path;
+  function clearPending() {
+    pendingLink?.removeAttribute('data-nav-pending');
+    pendingLink = null;
   }
   document.addEventListener('click', event => {
-    const current = event.target.closest?.('nav.studio-nav a[aria-current="page"]');
+    const link = event.target.closest?.('nav.studio-nav a, header.studio-header .brand');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin) return;
+    const currentSection = sectionPath(url.pathname) === sectionPath(location.pathname);
     const motionEditor = location.pathname === '/motion.html' && new URLSearchParams(location.search).has('project_id');
-    if (current && !motionEditor && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-      event.preventDefault(); return;
+    if (currentSection && link.matches('nav.studio-nav a') && !motionEditor && url.search === '' && url.hash === '') {
+      event.preventDefault();
+      // A click back on the visible section cancels the pending document load.
+      if (pendingLink) window.stop();
+      clearPending();
+      return;
     }
-    if (pending && !isNavigation(event.target)) {
-      event.preventDefault(); event.stopImmediatePropagation();
-    }
+    clearPending();
+    navigationSequence++;
+    pendingLink = link;
+    link.setAttribute('data-nav-pending', '');
   }, true);
-  window.addEventListener('keydown', event => {
-    if (!pending) return;
-    if (event.key === 'Escape') { pending = false; transition?.skipTransition(); return; }
-    if (event.key === 'Tab') return;
-    if (event.key !== 'Enter' || !isNavigation(event.target)) {
-      event.preventDefault(); event.stopImmediatePropagation();
-    }
-  }, true);
-  document.addEventListener('DOMContentLoaded', async () => {
-    try {
-      if (fontBlock) await window.studioPrepareBlossomFonts();
-    } finally {
-      if (fontBlock) { const marker = document.createElement('meta'); marker.id = 'studio-fonts-ready'; document.head.append(marker); }
-      window.studioPageReady.done('fonts');
-    }
-  }, {once:true});
+  // Abort also fires when the browser cancels navigation, including a rejected
+  // beforeunload confirmation. Do not clear feedback for a newer request.
+  if (window.navigation) window.navigation.addEventListener('navigate', event => {
+    const link = pendingLink, sequence = navigationSequence;
+    if (link) event.signal.addEventListener('abort', () => {
+      if (pendingLink === link && navigationSequence === sequence) clearPending();
+    }, {once:true});
+  });
+  window.addEventListener('pageshow', clearPending);
+
 })();
 
 // Translate only known Studio status messages at display time. The original

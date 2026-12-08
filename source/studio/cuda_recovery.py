@@ -176,6 +176,8 @@ class Compatibility:
             if self.stop.is_set() or current != original or self.selection() != selection or not self.managed():
                 return
             self.engine.settings.update({'python_path':candidate.resolve().relative_to(self.root.resolve()).as_posix()})
+            getattr(service, 'stop_engine_cache', lambda: None)()
+            getattr(service, 'prepare_engine_cache', lambda: None)()
             hw.update(runtime="cu128", selection=self.selection())
             remember()
             # Keep the manual hardware page in sync with the verified runtime.

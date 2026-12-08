@@ -13,6 +13,10 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
+**Update 1.176.** If Studio is already installed, close it and start it again with internet access and automatic updates enabled. Your projects and models stay in place. For a new installation, use the existing 1.175 installer. Studio will fetch the signed 1.176 update at launch.
+
+Tabs open while their data loads. During setup, Studio prepares a local Python cache in the background so the engine starts faster. It took about 100 MB on our test system. Studio checks the cache after updates and replaces changed files. If you start the engine immediately, preparation may still be in progress.
+
 - **Installer 1.175.** Setup creates desktop and Start menu shortcuts. Download just the EXE. Setup selects a package for your NVIDIA driver. The standard download is 5.26 GB. For earlier drivers, setup downloads 2.69 GB and Studio adds 2.83 GB of CUDA 12.8 libraries on first launch. Both options need about 1.5 GB of shared components. Studio tests computation on the GPU and leaves the Windows driver unchanged. You can immediately point it to existing models or download FL and REF (up to 63.62 GB). Allow about 110 GB of free space for a fresh install.
 - Internet access to download the installer, missing models and additional components. Once all required files are present, local generation can work offline. A cloud writer needs a connection when called.
 

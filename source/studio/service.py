@@ -37,6 +37,7 @@ class Service:
         self.settings.local_writer.external_only = bool(agent_mode)
         self.engine = Engine(self.store, self.settings)
         self.engine.service = self
+        self.prepare_engine_cache()
         self.planner = Planner(self.settings)
         from .reference_library import ReferencePicker
         self.reference_picker = ReferencePicker(self.store)
@@ -118,6 +119,32 @@ class Service:
         threading.Thread(target=retry_trashed, args=(self,), daemon=True, name='studio-project-recovery-cleanup').start()
         from .progress import listen
         threading.Thread(target=listen, args=(self,), daemon=True, name="studio-progress").start()
+
+    def prepare_engine_cache(self, *, refresh=False):
+        # Prefer the user's selected installation; a fresh Lite may not yet be
+        # connected, in which case prepare its bundled pair during setup.
+        try:
+            from pathlib import Path
+            from .engine_cache import schedule
+            root = Path(self.store.root).resolve()
+            settings = self.settings.get()
+            python = (root / settings.get('python_path', '')).resolve()
+            comfy = (root / settings.get('comfy_path', '')).resolve()
+            if not python.is_file() or not (comfy / 'main.py').is_file():
+                python = (root / 'MiniMaxRuntime/python_embeded/python.exe').resolve()
+                comfy = (root / 'MiniMaxRuntime/ComfyUI').resolve()
+            if python.is_file() and (comfy / 'main.py').is_file():
+                schedule(root, python, comfy, refresh=refresh)
+        except Exception:
+            # Preparation is optional and must never prevent Studio opening.
+            pass
+
+    def stop_engine_cache(self):
+        try:
+            from .engine_cache import stop
+            stop(self.store.root.resolve())
+        except Exception:
+            pass
 
     def persist_job(self, job):
         job["updated_at"] = now()

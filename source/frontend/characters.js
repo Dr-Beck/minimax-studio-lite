@@ -78,6 +78,6 @@ $('character-run').onclick=()=>action(async()=>{await api(`/api/refmods/${draft.
 $('character-import').onclick=()=>action(async()=>{const file=$('character-import-file').files[0],preview=$('character-import-preview').files[0];if(!file)throw Error((globalThis.studioEnglish?"Select a completed RefMod file.":"Выберите готовый файл RefMod."));const form=new FormData();form.append('file',file);form.append('revision',draft.revision);if(preview)form.append('original_file',preview);draft=await api(`/api/refmods/${draft.id}/import`,'POST',form);message((globalThis.studioEnglish?"The completed mod was added to the library.":"Готовый мод добавлен в библиотеку."));renderDraft();await refresh();});
 $('character-cancel').onclick=()=>action(async()=>{await api('/api/jobs/'+draft.active_job_id+'/cancel','POST',{});message((globalThis.studioEnglish?"Cancellation requested; waiting for the engine.":"Отмена запрошена; ожидаем подтверждения движка."));});
 async function init(){templates=await api('/api/refmod-templates');$('character-description').value=templates.appearance;await refresh();}
-action(init).finally(()=>window.studioPageReady?.done('content'));
+action(init);
 setInterval(async()=>{if(busy||!draft?.active_job_id)return;try{draft=await api('/api/refmods/'+draft.id);renderDraft();if(!draft.active_job_id)await refresh();}catch(e){message(e.message);}},2500);
 })();
