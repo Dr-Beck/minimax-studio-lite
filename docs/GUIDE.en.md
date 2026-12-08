@@ -13,7 +13,9 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.
-**Update 1.176.** If Studio is already installed, close it and start it again with internet access and automatic updates enabled. Your projects and models stay in place. For a new installation, use the existing 1.175 installer. Studio will fetch the signed 1.176 update at launch.
+**Update 1.177.** If Studio is already installed, close it and start it again with internet access and automatic updates enabled. Your projects and models stay in place. For a new installation, use the existing 1.175 installer. Studio will fetch the signed 1.177 update at launch.
+
+**Kimodo.** Clearing project data now keeps your Kimodo folder and motion import settings. If you lost the connection after clearing data in an earlier version, select your existing Kimodo installation once in the Kimodo tab.
 
 Tabs open while their data loads. During setup, Studio prepares a local Python cache in the background so the engine starts faster. It took about 100 MB on our test system. Studio checks the cache after updates and replaces changed files. If you start the engine immediately, preparation may still be in progress.
 

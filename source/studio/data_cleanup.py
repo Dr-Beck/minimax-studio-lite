@@ -29,7 +29,7 @@ def roots(root):
                   if not p.is_dir() or read_json(p/'project.json',{}).get('workspace')!='refmod'] if (data/'projects').is_dir() else []
     private = data / 'private'
     if private.exists():
-        paths += [p for p in private.iterdir() if p.name != 'credentials.json']
+        paths += [p for p in private.iterdir() if os.path.normcase(p.name) not in ('credentials.json', 'motion-local.json')]
     paths += [root / 'engine' / name for name in ('input', 'output', 'temp', 'user')]
     paths += [root / 'runtime' / name for name in RUNTIME_DATA]
     runtime = root / 'runtime'
@@ -203,10 +203,16 @@ def run_pending(root):
         marker.unlink(missing_ok=True)
         return {'completed':False,'cancelled':True}
     files=request['files'];directories=request['directories']; entries=[]
+    protected_motion = os.path.normcase(os.path.abspath(root / 'data/private/motion-local.json'))
+    skipped_saved_settings = 0
     for row in files:
         if not isinstance(row,list) or len(row)!=2 or not isinstance(row[0],str) or not isinstance(row[1],list):
             raise StudioError('Некорректный снимок очистки; данные сохранены.',409)
         path=root / row[0]
+        # A snapshot created by an older Studio may still include this setting.
+        if os.path.normcase(os.path.abspath(path)) == protected_motion:
+            skipped_saved_settings += 1
+            continue
         checked_tree(root,path)
         entries.append((path,row[1]))
     dirs=[]
@@ -228,7 +234,7 @@ def run_pending(root):
         if set(current)!=set(expected) or any(_identity(p)!=expected[p] for p in current):
             protected.append(folder)
     progress('Удаление',0,len(entries))
-    skipped=0
+    skipped=skipped_saved_settings
     for index,(path,identity) in enumerate(entries):
         if any(path.is_relative_to(folder) for folder in protected):
             skipped+=1;continue
