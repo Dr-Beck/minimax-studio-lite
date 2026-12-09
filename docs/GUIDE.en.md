@@ -8,8 +8,6 @@ You can enter an idea in English. The writer still drafts the editable screenpla
 
 <a id="requirements"></a>
 
-**Security notice.** On one test computer Malwarebytes quarantined the `MiniMax Studio.exe` launcher in versions 1.172, 1.173 and 1.174. A separate Microsoft Defender scan of the 1.174 launcher, installer and update package found no threats. The reason for the different results is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
-
 ## Requirements
 
 - Windows x64, a compatible NVIDIA GPU and an installed driver. Available resolutions, models and generation lengths depend on VRAM and system RAM.

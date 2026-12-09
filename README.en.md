@@ -6,8 +6,6 @@
 
 Turn a photo into a film on your own NVIDIA GPU. Describe the story, plan scenes with the built-in writer and generate video with sound. Keep the same character across shots or change just a few seconds of existing footage.
 
-**Security notice.** On one test computer Malwarebytes quarantined the `MiniMax Studio.exe` launcher in versions 1.172, 1.173 and 1.174. A separate Microsoft Defender scan of the 1.174 launcher, installer and update package found no threats. The reason for the different results is undetermined. If you receive a security alert, stop, keep protection enabled and leave the file in quarantine.
-
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
 
 [Examples](#examples) · [Video editor](#editor) · [Features](#features) · [Installation](#installation) · [Русский](README.md)
