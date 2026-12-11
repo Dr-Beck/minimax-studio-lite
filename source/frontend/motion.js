@@ -3,17 +3,78 @@
   const $ = id => document.getElementById(id);
   const query = new URLSearchParams(location.search);
   const project = query.get('project_id'), index = Number(query.get('scene_index'));
+  const sceneTarget = query.get('from')==='scene';
+  if(sceneTarget){document.querySelector('#movie h2').textContent=globalThis.studioEnglish?'New take settings':'Параметры нового дубля';$('movie-duration').closest('label').firstChild.textContent=globalThis.studioEnglish?'Take duration, s':'Длительность дубля, с';$('movie-description').closest('label').firstChild.textContent=globalThis.studioEnglish?'Appearance and setting (MiniMax)':'Внешность и обстановка (MiniMax)';document.querySelector('label[for="story-duration"]').textContent=globalThis.studioEnglish?'Motion duration, s':'Длительность движения, с';document.querySelector('label[for="story-brief"]').textContent=globalThis.studioEnglish?'Character movement (Kimodo)':'Движение персонажа (Kimodo)';const imports=document.querySelector('.motion-import-actions'),details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=globalThis.studioEnglish?'Import existing motion':'Импортировать готовое движение';details.append(summary);imports.before(details);details.append(imports);}
+  const requestedScene = query.get('scene_id'), requestedTake = query.get('take_id');
   const linked = !!project && query.has('scene_index') && Number.isInteger(index) && index>=0;
   $('motion-start').hidden=linked; $('motion-editor').hidden=!linked; $('motion-home').hidden=!linked; $('back').hidden=!linked || query.get('from')==='hub';
-  const back = new URL('/', location.origin); if (project) back.searchParams.set('project', project); if(Number.isInteger(index) && index>=0)back.searchParams.set('scene',String(index)); $('back').href = back.href;
+  const back = new URL('/', location.origin); if (project) back.searchParams.set('project', project); if(Number.isInteger(index) && index>=0)back.searchParams.set('scene',String(index)); if(requestedTake)back.searchParams.set('take',requestedTake); $('back').href = back.href;
   let data, draft, dirty = false, busy = false, selected = 0, pollTimer, editRevision, pendingMerge, workingAction;
+  let boundTarget;
   const clone = value => JSON.parse(JSON.stringify(value));
   const say = (message, error = false) => { $('status').textContent = globalThis.studioMessage?.(message)??message; $('status').dataset.error = String(error); };
   async function request(path, body) {
     const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {cache:'no-store'});
-    const result = await response.json(); if (!response.ok) {const error=new Error(result.error || `${(globalThis.studioEnglish?"Server error ":"Ошибка сервера ")}${response.status}`);error.status=response.status;throw error;} return result;
+    const result = await response.json(); if (!response.ok) {const error=new Error(result.error || `${(globalThis.studioEnglish?"Server error ":"Ошибка сервера ")}${response.status}`);error.status=response.status;error.code=result.code;error.details=result;throw error;} return result;
   }
-  const base = () => ({project_id:project, scene_index:index, revision:dirty ? editRevision : data.revision});
+  const targetFields = () => boundTarget ? {scene_id:boundTarget.scene_id, take_id:boundTarget.take_id, parent_take_id:boundTarget.parent_take_id} : {};
+  const base = () => ({project_id:project, scene_index:index, revision:dirty ? editRevision : data.revision, ...targetFields()});
+  const motionUrl = () => `/api/motion?project_id=${encodeURIComponent(project)}&scene_index=${index}`+(requestedTake?'&take_id='+encodeURIComponent(requestedTake):'');
+  let updateBoundary=()=>{}, parentCameraButton, boundaryAnalyze;
+  const boundaryStatus=document.createElement('p');boundaryStatus.setAttribute('role','status');boundaryStatus.hidden=true;
+  if(linked){
+    const panel=document.createElement('section'),heading=document.createElement('h2'),details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul'),edit=document.createElement('a'),note=document.createElement('p');
+    panel.className='motion-panel';panel.id='motion-scene-context';heading.textContent=(globalThis.studioEnglish?'Selected part':'Выбранная часть');
+    summary.textContent=(globalThis.studioEnglish?'Materials and settings':'Материалы и настройки');edit.href=back.href;edit.textContent=(globalThis.studioEnglish?'Other materials in Video':'Другие материалы в «Видео»');
+    note.textContent=(globalThis.studioEnglish?'The motion preview shows a mannequin. The finished video uses the scene’s materials and settings.':'Предпросмотр показывает манекен. Для готового видео используются материалы и настройки части.');
+    details.append(summary,list,edit);panel.append(heading,note,details);$('motion-editor').prepend(panel);
+    window.installMotionMaterials?.({host:details,project,index,sceneId:requestedScene,request,refresh,get:()=>({dirty,busy})});
+    const boundary=document.createElement('section'),boundaryTitle=document.createElement('h2'),boundaryNote=document.createElement('p'),views=document.createElement('div'),buttons=document.createElement('div');
+    boundary.className='motion-panel';boundary.hidden=true;boundaryTitle.textContent=globalThis.studioEnglish?'Compare the transition':'Сравнить стык';views.className='previews';buttons.className='actions';
+    boundaryNote.textContent=globalThis.studioEnglish?'Compare the end of the previous part with the beginning of the motion preview. Adjust pose and camera if needed.':'Сравните конец предыдущей части с началом движения. При необходимости поправьте позу и камеру.';
+    const makeView=(caption,end)=>{const figure=document.createElement('figure'),label=document.createElement('figcaption'),video=document.createElement('video');label.textContent=caption;video.controls=true;video.muted=true;video.playsInline=true;video.preload='metadata';video.addEventListener('loadedmetadata',()=>{if(Number.isFinite(video.duration))video.currentTime=end?Math.max(0,video.duration-1/24):0;});figure.append(label,video);views.append(figure);return video;};
+    const parentVideo=makeView(globalThis.studioEnglish?'End of previous part':'Конец предыдущей части',true),previewVideo=makeView(globalThis.studioEnglish?'Start of motion preview':'Начало предпросмотра движения',false);
+    const parentStage=document.createElement('div'),landmarksCanvas=document.createElement('canvas'),observationNote=document.createElement('p');parentStage.className='boundary-observation-stage';landmarksCanvas.setAttribute('aria-hidden','true');observationNote.setAttribute('role','status');parentVideo.before(parentStage);parentStage.append(parentVideo,landmarksCanvas);
+    let observation;
+    function drawObservation(){const ctx=landmarksCanvas.getContext('2d'),rect=parentVideo.getBoundingClientRect();landmarksCanvas.width=Math.max(1,Math.round(rect.width));landmarksCanvas.height=Math.max(1,Math.round(rect.height));ctx.clearRect(0,0,landmarksCanvas.width,landmarksCanvas.height);const sample=observation?.status==='ok'?observation.samples?.at(-1):null;if(!sample||!parentVideo.videoWidth||Math.abs((parentVideo.currentTime||0)-sample.time)>.15)return;const scale=Math.min(rect.width/parentVideo.videoWidth,rect.height/parentVideo.videoHeight),w=parentVideo.videoWidth*scale,h=parentVideo.videoHeight*scale,x=(rect.width-w)/2,y=(rect.height-h)/2;ctx.fillStyle='#ffdd55';ctx.strokeStyle='#252525';ctx.lineWidth=2;for(const point of Object.values(sample.landmarks||{})){if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||(point.visibility??0)<.65||(point.presence??0)<.65)continue;ctx.beginPath();ctx.arc(x+point.x*w,y+point.y*h,4,0,Math.PI*2);ctx.fill();ctx.stroke();}}
+    for(const event of ['loadedmetadata','seeked','timeupdate'])parentVideo.addEventListener(event,drawObservation);window.addEventListener('resize',drawObservation);
+    for(const [id,title] of [['pose-options',globalThis.studioEnglish?'Adjust pose':'Изменить позу'],['camera-options',globalThis.studioEnglish?'Adjust camera':'Изменить камеру']]){const button=document.createElement('button');button.type='button';button.textContent=title;button.onclick=()=>{const target=$(id);target.hidden=false;target.open=true;for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;target.scrollIntoView({block:'start',behavior:'smooth'});};buttons.append(button);}
+    parentCameraButton=document.createElement('button');parentCameraButton.type='button';parentCameraButton.textContent=globalThis.studioEnglish?'Use camera from previous part':'Взять ракурс из предыдущей части';parentCameraButton.hidden=true;parentCameraButton.onclick=()=>action('use_parent_camera');buttons.append(parentCameraButton);
+    boundaryAnalyze=document.createElement('button');boundaryAnalyze.type='button';boundaryAnalyze.textContent=globalThis.studioEnglish?'Recognize pose':'Распознать позу';boundaryAnalyze.onclick=()=>action('analyze_boundary');buttons.prepend(boundaryAnalyze);
+    boundary.append(boundaryTitle,boundaryNote,views,observationNote,buttons);panel.after(boundaryStatus,boundary);
+    const safeVideo=url=>{try{const u=new URL(url,location.origin);return u.origin===location.origin&&/^\/(media|api)\//.test(u.pathname)?u.href:'';}catch{return '';}};
+    updateBoundary=state=>{const b=state?.boundary,render=state?.render?.status==='completed'?state.render:state?.previous_render?.status==='completed'?state.previous_render:null;
+      const parent=safeVideo(b?.video_url),preview=safeVideo(render?.main_url),matching=b?.parent_take_id===boundTarget?.parent_take_id;boundary.hidden=index===0;views.hidden=!parent||!preview||!matching;parentCameraButton.hidden=!b?.camera_point||!matching;boundaryAnalyze.hidden=!parent||!matching;observation=matching?b?.observation:null;const reasons={pose_runtime_or_models_missing:globalThis.studioEnglish?'Pose recognition components are unavailable.':'Компоненты распознавания позы недоступны.',no_pose_detected:globalThis.studioEnglish?'No pose was detected in the video.':'На видео не удалось обнаружить позу.',pose_worker_failed:globalThis.studioEnglish?'Pose recognition failed.':'Не удалось выполнить распознавание позы.',pose_worker_unavailable:globalThis.studioEnglish?'Pose recognition could not start or timed out.':'Распознавание позы не запустилось или превысило время ожидания.'};observationNote.textContent=[observation?.status==='unavailable'?(reasons[observation.reason]||(globalThis.studioEnglish?'Pose recognition is unavailable.':'Распознавание позы недоступно.')):'',observation?.notice||''].filter(Boolean).join(' ');drawObservation();
+      boundaryNote.textContent=views.hidden?(globalThis.studioEnglish?'Comparison is unavailable until the previous video and motion preview are ready. You can adjust the camera manually.':'Сравнение появится, когда будут доступны предыдущее видео и предпросмотр движения. Ракурс можно настроить вручную.'):(globalThis.studioEnglish?'Compare the end of the previous part with the beginning of the motion preview. Adjust pose and camera if needed.':'Сравните конец предыдущей части с началом движения. При необходимости поправьте позу и камеру.');
+      if(views.hidden)return;for(const [video,url] of [[parentVideo,parent],[previewVideo,preview]])if(video.src!==url)video.src=url;
+    };
+    let sceneProject, loraControl;
+    if(window.studioLoraControl){
+      loraControl=window.studioLoraControl.mount(details,{
+        get:()=>{const scene=sceneProject?.scenes?.[index];return scene?{key:scene.id+':'+JSON.stringify(scene.generation),generation:scene.generation}:null;},
+        locked:()=>busy||dirty,
+        set:async choice=>{
+          if(busy||dirty)throw new Error(globalThis.studioEnglish?'Save the motion timeline first.':'Сначала сохраните дорожку движения.');
+          const current=await request('/api/projects/'+encodeURIComponent(project)),scene=current.scenes?.[index];
+          if(!scene||requestedScene&&scene.id!==requestedScene)throw new Error(globalThis.studioEnglish?'The selected part changed. Return to Video.':'Выбранная часть изменилась. Вернитесь в «Видео».');
+          if(JSON.stringify(scene.generation||{})!==JSON.stringify(sceneProject?.scenes?.[index]?.generation||{}))throw new Error(globalThis.studioEnglish?'Scene settings changed. Return to Video and review them.':'Настройки части изменились. Вернитесь в «Видео» и проверьте их.');
+          const response=await fetch('/api/projects/'+encodeURIComponent(project),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:current.revision,scenes:[{index,id:scene.id,generation:{...scene.generation,...choice}}]})});
+          const result=await response.json();if(!response.ok)throw new Error(result.error||String(response.status));sceneProject=result;await refresh();
+        }
+      });
+    }
+    request('/api/projects/'+encodeURIComponent(project)).then(p=>{
+      sceneProject=p;loraControl?.update();
+      const scene=p.scenes?.[index];if(!scene||requestedScene&&scene.id!==requestedScene)return;
+      if(sceneTarget){if(!data?.story && $('story-duration').value==='30')$('story-duration').value=String(scene.duration);if(!$('movie-duration').value)$('movie-duration').value=String(scene.duration);if(!$('movie-description').value)$('movie-description').value=scene.description||'';}
+      const take=(scene.takes||[]).find(t=>t.id===requestedTake),number=take?(scene.takes.indexOf(take)+1):null;
+      heading.textContent=(globalThis.studioEnglish?'Part ':'Часть ')+(index+1)+(number?(globalThis.studioEnglish?' · take ':' · вариант ')+number:'');
+      const add=text=>{const row=document.createElement('li');row.textContent=text;list.append(row);};
+      const parent=index?p.scenes[index-1]?.accepted_take_id:null;
+      add(parent?(globalThis.studioEnglish?'Continues part ':'Продолжает часть ')+index:(globalThis.studioEnglish?'No previous part selected':'Предыдущая часть не выбрана'));
+      if(take?.config?.previous_take_id && take.config.previous_take_id!==parent)add(globalThis.studioEnglish?'The selected take continued a different version. The current preview uses the accepted take of the previous part.':'Выбранный вариант продолжал другую версию. Предпросмотр использует принятый дубль предыдущей части.');
+    }).catch(error=>{const row=document.createElement('li');row.textContent=error.message;list.append(row);});
+  }
   function setCameraKey(samples,time,pose){
     if(!draft.camera_points.length)draft.camera_points=simplifyCamera(samples);
     draft.camera_points=draft.camera_points.filter(p=>Math.abs(p.time-time)>1/48);
@@ -53,9 +114,11 @@
     for(const event of ['loadedmetadata','durationchange','progress','canplay'])$(id).addEventListener(event,restorePoseTime);
   }
   const motionImport = installMotionImport({linked, project, index, request, get:()=>({data,draft,dirty,busy}), action, refresh, say, showTextSetup});
-  const freeMotion = installFreeMotion({get:()=>({data,draft,dirty,busy}),mark,action,request,project,index,say,refresh,setCameraKey,beginPoseRestore});
-  const storyMotion = installMotionStory({get:()=>({data,draft,dirty,busy}),action,request,project,index,refresh,say});
+  const freeMotion = installFreeMotion({get:()=>({data,draft,dirty,busy}),mark,action,request,project,index,say,refresh,setCameraKey,beginPoseRestore,targetFields,sceneTarget});
+  const storyMotion = installMotionStory({get:()=>({data,draft,dirty,busy}),action,request,project,index,refresh,say,sceneTarget});
   const controls = () => {
+    if(parentCameraButton)parentCameraButton.disabled=busy||dirty||!data;
+    if(boundaryAnalyze)boundaryAnalyze.disabled=busy||dirty||!data;
     for (const id of ['save','undo','render','apply','add-point','clear-points','direct']) $(id).disabled = busy || !data;
     document.querySelectorAll('#event-time,#orbit-side,#palm-roll,#gaze,#contact,#points input,#points select,#points button').forEach(control=>{control.disabled=busy && workingAction!=='direct';});
     $('save').disabled ||= !dirty; $('undo').disabled ||= dirty || !data?.can_undo; $('direct').disabled ||= dirty; $('render').disabled ||= dirty || data?.render?.status === 'running'; $('apply').disabled ||= dirty || data?.render?.status !== 'completed';
@@ -204,6 +267,7 @@
   }
   function setVideo(id,url){const video=$(id);let valid='';try{const parsed=new URL(url,location.origin);if(parsed.origin===location.origin && /^\/(api|media)\//.test(parsed.pathname))valid=parsed.href;}catch{}if(video.dataset.url!==valid){video.dataset.url=valid;if(valid)video.src=valid;else video.removeAttribute('src');video.load();}}
   function updateRender(){
+    const boundaryInfo=data.generation?.boundary;boundaryStatus.hidden=!boundaryInfo?.notice;boundaryStatus.textContent=boundaryInfo?.notice||'';
     const current=data.render||{},previous=data.previous_render||{};
     const render=current.status==='completed'?current:previous.status==='completed'?previous:{};
     const old=render===previous;
@@ -228,7 +292,7 @@
       say([(globalThis.studioEnglish?"Both views are ready.":"Оба ракурса готовы."),...counts,rows.length?(globalThis.studioEnglish?"Check foot contact and the turn in the side view.":"Проверьте опоры и момент разворота в боковом ракурсе."):'',data.generation?.step_adjustment?.notice||''].filter(Boolean).join(' '));
     } else if(['Загрузка сцены…','Loading scene…'].includes($('status').textContent)) say('');
   }
-  async function refresh(){try{const next=await request(`/api/motion?project_id=${encodeURIComponent(project)}&scene_index=${index}`);data=next;if(!dirty){draft=clone(data.scene);paint();}updateRender();}catch(error){say(error.message,true);}controls();}
+  async function refresh(){try{const next=await request(motionUrl());if(requestedScene && next.target?.scene_id!==requestedScene)throw new Error(globalThis.studioEnglish?'The selected scene changed. Return to Video and select it again.':'Выбранная часть изменилась. Вернитесь в «Видео» и выберите её снова.');if(!boundTarget && next.target)boundTarget=clone(next.target);data=next;if(!dirty){draft=clone(data.scene);paint();}updateRender();updateBoundary(data);}catch(error){say(error.message,true);}controls();}
   async function action(name, extra={}) {
     if(busy||!data)return; busy=true;workingAction=name;controls();
     try {
@@ -237,7 +301,7 @@
         data=await request('/api/motion/action',{...base(),action:'save',scene:draft});
         dirty=false;
       }
-      const result=await request('/api/motion/action',{...base(),action:name,...extra});
+      const result=await request('/api/motion/action',{...base(),action:name,...(name==='apply'?{preview_token:data.render?.token}:{}),...extra});
       if(name==='direct') {
         if(!result.job_id)throw new Error((globalThis.studioEnglish?"The writer did not return a job number.":"Сценарист не вернул номер задания."));
         say((globalThis.studioEnglish?"The writer is editing the timeline…":"Сценарист меняет дорожку…"));
@@ -250,7 +314,7 @@
         } while(['queued','running','cancelling'].includes(job.status));
         if(job.status!=='completed')throw new Error(job.message||(globalThis.studioEnglish?"The writer could not edit the timeline.":"Сценарист не смог изменить дорожку."));
         if(dirty) {
-          const local=clone(draft), latest=await request(`/api/motion?project_id=${encodeURIComponent(project)}&scene_index=${index}`);
+          const local=clone(draft), latest=await request(motionUrl());
           const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
           function mergeLocal(base,edited,remote) {
             if(same(base,edited))return {value:remote,conflict:false};
@@ -264,8 +328,9 @@
           else{draft=merged.value;editRevision=latest.revision;paint();say((globalThis.studioEnglish?"The writer’s changes were merged with yours. Save the timeline.":"Правка сценариста объединена с вашими изменениями. Сохраните дорожку."));}
         } else {await refresh();say(job.message||(globalThis.studioEnglish?"Timeline changed according to the description.":"Дорожка изменена по описанию."));}
       } else {
-        data=result;draft=clone(data.scene);dirty=false;paint();updateRender();
+        data=result;draft=clone(data.scene);dirty=false;paint();updateRender();updateBoundary(data);
         if(['save','undo','render','apply'].includes(name))say(({save:(globalThis.studioEnglish?"Timeline saved.":"Дорожка сохранена."),undo:(globalThis.studioEnglish?"Previous saved timeline restored.":"Возвращена предыдущая сохранённая дорожка."),render:(globalThis.studioEnglish?"Calculation started.":"Расчёт запущен."),apply:(globalThis.studioEnglish?"Motion applied to the scene.":"Движение применено к сцене.")})[name]);
+        if(name==='use_parent_camera')say(globalThis.studioEnglish?'Camera copied. Recalculate the preview and compare the transition.':'Камера перенесена. Пересчитайте предпросмотр и сравните стык.');
       }
       return result;
     } catch(error){say(error.message,true);return null;} finally{busy=false;workingAction=null;controls();}

@@ -45,8 +45,8 @@ function sceneLabel(scene) {
 }
 const apiPath = () => '/api/projects/' + encodeURIComponent(state.selected);
 const sceneObject = () => state.project?.scenes?.find(s => s.index === state.scene);
-const draftKey = kind => `${state.selected || 'new'}:${kind}:${kind === 'scene' ? state.scene : ''}`;
-const draft = kind => state.drafts.get(draftKey(kind));
+const draftKey = kind => `${state.selected || 'new'}:${kind}:${kind === 'scene' ? (sceneObject()?.id || state.scene) : ''}`;
+const draft = kind => {const d=state.drafts.get(draftKey(kind));return d?.needsReview?null:d;};
 const explainError = window.studioShell.explainError;
 function errorDetails(parent, id, raw, friendly){let box=$(id);if(!box){box=document.createElement('details');box.id=id;const title=document.createElement('summary');title.textContent=(globalThis.studioEnglish?"Technical details":"Технические подробности");box.append(title,document.createElement('pre'));parent.append(box);}box.hidden=!raw||raw===friendly;box.querySelector('pre').textContent=raw||'';}
 let noticeTimer;
@@ -81,8 +81,10 @@ function editableScene(s = {}) { return {memory_source:s.memory_source||'auto',l
 function readIdea() { return {output_processing:window.studioProcessing?.values()||{rtx:false,fps:24},...(!state.project?{...window.studioSeed?.values(),reference_workspace:state.newProjectMode==='references'}:{}),steps:window.studioGeneration?.steps()??null,generation:window.studioGeneration?.values()||{},face_refine:$('face-refine').checked,generation_pipeline:['standard','references'].includes(state.newProjectMode||'standard')?(window.studioGeneration?.newPipeline()||'standard'):'standard',title:$('title').value.trim(), idea:$('idea').value.trim(), scene_count:Number($('scene-number').value), duration:Number($('duration').value), aspect_ratio:$('aspect').value,resolution_mp:Number($('resolution-mp')?.value??state.project?.resolution_mp??0.6),...window.studioDuration?.values()}; }
 function readScene() { return {...editableScene(sceneObject()), ...window.studioSceneMemory?.values(), face_refine:$('face-refine').checked, steps:window.studioGeneration?.steps()??null, generation:window.studioGeneration?.values()||sceneObject()?.generation||{}, prompt:$('prompt').value, ...window.studioSeed?.values(), seed:Number($('seed').value), attention:$('attention').value, quality:'final', continuity:$('continuity-mode').value, context_frames:Number($('context-frames').value), continuity_guide:$('continuity').value}; }
 function remember(kind, values) {
+  const key=draftKey(kind),blocked=state.drafts.get(key);
+  if(blocked?.needsReview){state.drafts.delete(key);blocked.reviewKind=kind;state.drafts.set((state.selected||'new')+':review:'+crypto.randomUUID(),blocked);}
   const existing = draft(kind);
-  state.drafts.set(draftKey(kind), {revision:existing?.revision ?? state.project?.revision, values:values ?? (kind === 'idea' ? readIdea() : kind === 'plan' ? {plan:$('plan-text').value} : readScene())});
+  state.drafts.set(draftKey(kind), {revision:existing?.revision ?? state.project?.revision, projectId:state.selected, sceneId:kind==='scene'?sceneObject()?.id:null, values:values ?? (kind === 'idea' ? readIdea() : kind === 'plan' ? {plan:$('plan-text').value} : readScene())});
   try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}
   controls();
   window.studioSave?.schedule();
@@ -508,24 +510,44 @@ function render() {
   fillForms();renderTakes();renderFilm();renderJob();controls();
   window.studioReview?.render();
 }
+function restoreSceneDrafts(project){
+  const groups=new Map();
+  for(const [key,d] of state.drafts){
+    if(!key.startsWith(project.id+':scene:'))continue;
+    const id=d.sceneId||d.values?.id;
+    const scene=id?project.scenes?.find(s=>s.id===id):(d.revision===project.revision&&Number.isInteger(d.values?.index)&&key===project.id+':scene:'+d.values.index?project.scenes?.find(s=>s.index===d.values.index):null);
+    if(!scene||d.needsReview){d.needsReview=true;d.reviewReason=globalThis.studioEnglish?'Scene cannot be identified uniquely':'Не удалось однозначно определить сцену';continue;}
+    const group=groups.get(scene.id)||[];group.push([key,d,scene]);groups.set(scene.id,group);
+  }
+  for(const group of groups.values()){
+    if(group.length>1){for(const [,d] of group){d.needsReview=true;d.reviewReason=globalThis.studioEnglish?'Multiple drafts for the same scene':'Несколько черновиков одной сцены';}continue;}
+    const [key,d,scene]=group[0],newKey=project.id+':scene:'+scene.id;
+    d.sceneId=scene.id;d.projectId=project.id;d.values={...d.values,index:scene.index,id:scene.id};
+    if(key!==newKey){state.drafts.delete(key);state.drafts.set(newKey,d);}
+  }
+  try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}
+}
 async function selectProject(id) {
   if(state.busy)return; const previous=state.selected;
   window.studioCharacters?.clearPending();
   state.epoch++;state.selected=id;state.busy=true;controls();
-  try {const p=await api(apiPath());state.project=p;state.scene=p.scenes?.find(s=>s.status!=='accepted')?.index ?? 0;state.take=null;state.tab=fullFilm(p)&&canShowFinishedFilm()?'film':p.plan_approved?'scenes':p.plan?'plan':'idea';state.restoreChecked=true;try{localStorage.setItem('minimax:last-project',p.id);}catch{}}
+  try {const p=await api(apiPath());state.project=p;restoreSceneDrafts(p);state.scene=p.scenes?.find(s=>s.status!=='accepted')?.index ?? 0;state.take=null;state.tab=fullFilm(p)&&canShowFinishedFilm()?'film':p.plan_approved?'scenes':p.plan?'plan':'idea';state.restoreChecked=true;try{localStorage.setItem('minimax:last-project',p.id);}catch{}}
   catch(error){state.selected=previous;notify(error.message);}finally{state.busy=false;render();if(state.tab==='film')showFilmInPane();}
 }
 function resetProjectDraft(){state.restoreChecked=true;try{localStorage.removeItem('minimax:last-project');}catch{}state.epoch++;state.selected=null;state.project=null;state.scene=0;state.take=null;state.tab='idea';state.newProjectMode='standard';state.newFaceRefine=true;}
+let newProjectRequestId=null;try{newProjectRequestId=localStorage.getItem('minimax:new-project-request');}catch{}
 $('new-project').onclick=()=>mutation(async()=>{
+  try { await window.studioSave?.flush(); } catch(error) { notify(error.message); }
   if(!state.selected&&(draft('idea')||window.studioNewMedia?.hasFiles())){
     const previous=await api('/api/projects','POST',readIdea());state.drafts.delete(draftKey('idea'));state.project=previous;state.selected=previous.id;
     await window.studioCharacters?.applyPending();await window.studioSceneLora?.applyPending?.();await window.studioNewMedia?.attachPending();
   }
-  const p=await api('/api/projects','POST',{scene_count:1,duration:8});
+  newProjectRequestId ||= crypto.randomUUID();try{localStorage.setItem('minimax:new-project-request',newProjectRequestId);}catch{}
+  const p=await api('/api/projects','POST',{scene_count:1,duration:8,request_id:newProjectRequestId});newProjectRequestId=null;try{localStorage.removeItem('minimax:new-project-request');}catch{}
   resetProjectDraft();window.studioCharacters?.clearPending();window.studioSceneLora?.resetPending?.();state.project=p;state.selected=p.id;window.studioDuration?.adopt(8);state.projects=(await api('/api/projects')).projects;
   try{localStorage.setItem('minimax:last-project',p.id);}catch{}
   requestAnimationFrame(()=>$('idea').focus());
-});
+},{skipSave:true});
 async function mutation(task, {skipSave=false}={}) {
   if(state.busy)return;state.epoch++;state.busy=true;controls();
   try {if(!skipSave)await window.studioSave?.flush();await task();}catch(error){notify(error.message);}finally{state.busy=false;render();}
@@ -572,14 +594,19 @@ cloneDialog.querySelector('form').onsubmit=event=>{
 };
 function isRevisionConflict(error){return error.status===409&&/^Проект изменился[.!]/.test(error.message);}
 async function save(kind) {
-  const key=draftKey(kind), d=draft(kind);
+  const key=draftKey(kind), d=draft(kind),pid=state.selected;
   if(!d)return;
   if(state.conflicts.has(key))throw new Error((globalThis.studioEnglish?"Resolve the version conflict above the workspace first.":"Сначала разрешите конфликт версий над рабочей областью."));
+  if(kind==='scene'){
+    const current=await api(apiPath()),scene=current.scenes?.find(s=>s.id===(d.sceneId||d.values?.id));
+    if(!scene||d.needsReview){d.needsReview=true;try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}throw Error(globalThis.studioEnglish?'Review the draft and select its scene.':'Разберите черновик и выберите его сцену.');}
+    d.values={...d.values,id:scene.id,index:scene.index};
+  }
   const body={revision:d.revision,...(kind==='scene'?{scenes:[d.values]}:d.values)};
   try {
-    const result=await api(apiPath(),'PUT',body);state.project=result;
+    const result=await api('/api/projects/'+encodeURIComponent(pid),'PUT',body);if(state.selected===pid)state.project=result;
     if(state.drafts.get(key)===d)state.drafts.delete(key);
-    for(const [k,edit] of state.drafts)if(k.startsWith(state.selected+':')&&edit.revision===d.revision&&!state.conflicts.has(k))edit.revision=result.revision;
+    for(const [k,edit] of state.drafts)if(k.startsWith(pid+':')&&edit.revision===d.revision&&!state.conflicts.has(k))edit.revision=result.revision;
     try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}
   }
   catch(error){if(isRevisionConflict(error)){state.conflicts.add(key);throw new Error((globalThis.studioEnglish?"The project changed on the server. Your text is saved in this tab. Compare versions and choose an action above the workspace.":"Проект изменился на сервере. Ваш текст сохранён в этой вкладке. Сравните версии и выберите действие над рабочей областью."));}throw error;}
@@ -994,7 +1021,7 @@ async function poll() {
     if(!state.busy){const id=state.selected,epoch=state.epoch;const [listing,p]=await Promise.all([api('/api/projects'),id?api('/api/projects/'+encodeURIComponent(id)):Promise.resolve(null)]);
       if(!state.busy && id===state.selected && epoch===state.epoch){state.projects=listing.projects||[];if(p){const oldTakes=sceneObject()?.takes||[],newTakes=p.scenes?.find(s=>s.index===state.scene)?.takes||[];const justCompleted=[...newTakes].reverse().find(t=>t.status==='completed'&&!oldTakes.some(old=>old.id===t.id&&old.status==='completed'));const finished=completedFilm(state.project,p);state.project=p;if(justCompleted)state.take=justCompleted.id;if(finished&&canShowFinishedFilm())openFinishedFilm(finished);}render();
         if(state.conflicts.size)$('server-version').textContent=JSON.stringify({revision:p?.revision,title:p?.title,idea:p?.idea,plan:p?.plan,notes:p?.notes,scenes:p?.scenes?.map(s=>({index:s.index,title:s.title,prompt:s.prompt,feedback:s.continuity_guide}))},null,2);
-        if(!state.restoreChecked){state.restoreChecked=true;const params=new URLSearchParams(location.search);let saved=params.has('character')?null:params.get('project');if(!saved&&!params.has('character'))try{saved=localStorage.getItem('minimax:last-project');}catch{}if(!state.selected&&state.projects.some(project=>project.id===saved)){await selectProject(saved);const requestedScene=Number(params.get('scene'));if(params.has('scene')&&Number.isInteger(requestedScene)&&state.project?.scenes?.some(s=>s.index===requestedScene)){state.scene=requestedScene;state.tab='scenes';render();}}}
+        if(!state.restoreChecked){state.restoreChecked=true;const params=new URLSearchParams(location.search);let saved=params.has('character')?null:params.get('project');if(!saved&&!params.has('character'))try{saved=localStorage.getItem('minimax:last-project');}catch{}if(!state.selected&&state.projects.some(project=>project.id===saved)){await selectProject(saved);const requestedScene=Number(params.get('scene'));if(params.has('scene')&&Number.isInteger(requestedScene)&&state.project?.scenes?.some(s=>s.index===requestedScene)){state.scene=requestedScene;state.tab='scenes';const requestedTake=params.get('take');if(requestedTake&&sceneObject()?.takes?.some(t=>t.id===requestedTake))state.take=requestedTake;render();}}}
       }
     }
     if(state.lastPollError){if($('notice').querySelector('span').textContent===state.lastPollError)$('notice').hidden=true;state.lastPollError=null;}

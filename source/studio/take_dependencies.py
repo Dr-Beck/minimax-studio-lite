@@ -15,6 +15,8 @@ def needs_previous(scene, index):
 def dependencies(take):
     config = take.get('config', {})
     result = {config['previous_take_id']} if uses_previous(config) and config.get('previous_take_id') else set()
+    if config.get('boundary_parent_take_id'):
+        result.add(config['boundary_parent_take_id'])
     memory = config.get('render_spec', {}).get('scene_memory', {})
     result.update(row['take_id'] for row in memory.get('sources', []) if row.get('take_id'))
     return result
@@ -49,4 +51,44 @@ def with_previous(project, index):
     import copy
     snapshot = copy.deepcopy(project)
     snapshot['scenes'][index-1]['accepted_take_id'] = take['id']
+    return snapshot
+
+
+def with_historical_parent(project, index, take_id):
+    """Use the selected take's actual ancestor chain for one render only."""
+    import copy
+    from .storage import StudioError
+    if not take_id:
+        return with_previous(project, index)
+    selected = next((t for t in project['scenes'][index].get('takes', []) if t.get('id') == take_id), None)
+    if not selected:
+        raise StudioError('Выбранный вариант этой части не найден.', 409)
+    config = selected.get('config') or {}
+    if 'previous_take_id' not in config:
+        return with_previous(project, index)
+    parent = config.get('boundary_parent_take_id') or config['previous_take_id']
+    snapshot = copy.deepcopy(project)
+    target = snapshot['scenes'][index]
+    if config.get('continuity') in ('none', 'guide', 'masked_av', 'extender'):
+        target['continuity'] = config['continuity']
+    elif parent is None:
+        target['continuity'] = 'none'
+    if config.get('context_frames') in (5, 22, 39, 56):
+        target['context_frames'] = config['context_frames']
+    scene_index = index - 1
+    while parent:
+        if scene_index < 0:
+            raise StudioError('Историческая цепочка дублей повреждена.', 409)
+        scene = snapshot['scenes'][scene_index]
+        take = next((t for t in scene.get('takes', []) if t.get('id') == parent and t.get('status') == 'completed'), None)
+        if not take:
+            raise StudioError('Родитель выбранного варианта недоступен. Выберите новый родительский дубль.', 409)
+        scene['accepted_take_id'] = parent
+        # Staleness denotes the current film selection; the immutable saved take
+        # remains a valid source for this separate branch if its artifacts pass preflight.
+        take['stale'] = False
+        ancestor_config = take.get('config', {})
+        parent = (ancestor_config.get('boundary_parent_take_id') or
+                  (ancestor_config.get('previous_take_id') if uses_previous(ancestor_config) else None))
+        scene_index -= 1
     return snapshot

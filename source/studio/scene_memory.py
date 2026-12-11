@@ -109,7 +109,7 @@ def selection(project, index):
         if not take:
             return dict(result, status='source_unavailable', policy='accepted-end-v1')
         hidden = set((project.get('continuous_video') or {}).get('hidden_reference_ids', []))
-        used = sum(a.get('kind') == 'image' and a.get('id') not in hidden and (not a.get('motion_scene_id') or a.get('motion_scene_id') == scene.get('id'))
+        used = sum(a.get('kind') == 'image' and a.get('id') not in hidden and (not (a.get('motion_scene_id') or a.get('reference_scene_id')) or (a.get('motion_scene_id') or a.get('reference_scene_id')) == scene.get('id'))
                    for a in project.get('references', []))
         used += sum(a.get('kind') == 'image' for a in scene.get('refmods', []))
         if used >= 9:

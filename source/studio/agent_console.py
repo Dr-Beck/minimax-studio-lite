@@ -102,17 +102,19 @@ ACTION_FIELDS = {
     'motion_import_range': ('revision scene_index start end', 'Select a time range from the complete saved source motion, retaining the original take.'),
     'motion_import_select': ('revision scene_index take start end', 'Choose an FBX take and optional source time range after import reports needs_selection.'),
     'motion_import': ('revision scene_index local_path take start end', 'Import a local NPZ, BVH or FBX file. Copies the source into the project and starts background conversion and preview; read motion for progress and use motion_cancel to stop.'),
-    'motion_generate': ('revision scene_index segments prop gpu_index source_text', 'Generate new motion from the supplied segments and automatically render a preview. Read motion for progress.'),
-    'motion_cancel': ('revision scene_index', 'Cancel this scene’s own motion generation or preview.'),
-    'motion_mode': ('revision scene_index mode', 'Switch between free and phone mode, preserving both scenes.'),
-    'motion_video': ('revision scene_index description prompt duration request_id', 'Use the saved motion preview and run the scene video through Studio.'),
+    'motion_generate': ('revision scene_index scene_id take_id parent_take_id segments prop gpu_index source_text', 'Generate new motion and a preview. Pass the target returned by studio_read(kind=motion); read motion for status and boundary notice.'),
+    'motion_cancel': ('revision scene_index scene_id take_id parent_take_id', 'Cancel this scene’s own motion generation or preview.'),
+    'motion_mode': ('revision scene_index scene_id take_id parent_take_id mode', 'Switch between free and phone mode, preserving both scenes.'),
+    'motion_video': ('revision scene_index scene_id take_id parent_take_id preview_token description prompt duration request_id boundary_frame_fallback', 'Render a new scene take with the reviewed preview. If native context exceeds the H3 frame budget, boundary_frame_fallback=true explicitly uses the actual parent last frame with Ref2VA and motion instead, without changing saved scene mode.'),
     'motion_configure': ('root confirm', 'Connect a user-selected local Kimodo installation. Its Python executables will run. Empty root disconnects it.'),
     'motion_install': ('root mode', 'Install an independent Kimodo module. mode=import prepares the CPU import and preview environment without model weights; mode=full or omitted installs full Kimodo. Optional root selects the parent directory. Read motion_config for progress and import_ready.'),
-    'motion_save': ('revision scene_index scene', 'Save the complete editable Studio Motion scene; read motion first.'),
-    'motion_patch': ('revision scene_index patch', 'Apply a partial scene patch to the same state used by the interface. Preserve unrelated fields.'),
-    'motion_undo': ('revision scene_index', 'Restore the previous editable motion scene.'),
-    'motion_render': ('revision scene_index', 'Render the saved motion scene in the background; imported motion always reuses its saved skeleton without generating a new text-conditioned movement. Read motion for progress.'),
-    'motion_apply': ('revision scene_index', 'Import the finished neutral motion video as a reference for this scene.'),
+    'motion_save': ('revision scene_index scene_id take_id parent_take_id scene', 'Save the complete editable Studio Motion scene; read motion first.'),
+    'motion_patch': ('revision scene_index scene_id take_id parent_take_id patch', 'Apply a partial scene patch to the same state used by the interface. Preserve unrelated fields.'),
+    'motion_undo': ('revision scene_index scene_id take_id parent_take_id', 'Restore the previous editable motion scene.'),
+    'motion_render': ('revision scene_index scene_id take_id parent_take_id', 'Render the saved motion scene in the background; read motion for the target, progress and preview token.'),
+    'motion_apply': ('revision scene_index scene_id take_id parent_take_id preview_token', 'Attach the reviewed neutral motion video to this scene. Pass the target and current preview token.'),
+    'motion_use_parent_camera': ('revision scene_index scene_id take_id parent_take_id', 'Copy the saved parent motion preview camera to time zero. Review it against the actual parent video and recalculate the preview.'),
+    'motion_analyze_boundary': ('revision scene_index scene_id take_id parent_take_id', 'Estimate visible 2D and approximate 3D body landmarks from the last second of the actual parent video on CPU. Read boundary.observation and compare against the video; no motion or camera is changed.'),
     'seam_smooth': ('revision take_id frames', 'Explicit CPU RIFE derivative of a completed intro/outro. Changes the selected number of generated boundary frames; source part and audio packets are verified unchanged. May distort motion. Original take remains available; read the job for seam_result.'),
     'seam_finalize': ('job_id', 'Verify and publish an already saved seam candidate after a late failure, without repeating RIFE.'),
     'trash_empty': ('confirmed projects', 'Delete confirmed trashed revisions. Deferred requests preserve files and require a fresh explicit confirmation after active work.'),
@@ -380,7 +382,8 @@ class AgentConsole:
             from .motion.pose_contract import POSE_EDIT_RULES
             return {'pose_edits': POSE_EDIT_RULES, 'model': 'Kimodo SOMA-RP v1.2', 'rules': RULES, 'source': SOURCE,
                     'flow': 'motion_plan proposes editable segments; motion_generate accepts them and source_text. Review preview and save edits. Direct generation does not call the writer.',
-                    'camera': 'Free scene motion_patch camera_follow=true follows horizontal hip movement while retaining camera_points framing and orbit. False uses absolute keys; with no keys it fixes the default camera at the first frame. Unspecified legacy scenes keep their old camera behavior. Replacing camera_points by patch defaults to false unless camera_follow is included. For imported motion, motion_render always reuses the saved skeleton and never generates a new text-conditioned movement. For text-generated motion, it reuses the skeleton when motion_segments match scene.segments; otherwise it generates motion.',
+                    'camera': 'Free scene motion_patch camera_follow=true follows horizontal hip movement while retaining camera_points framing and orbit. False uses absolute keys; with no keys it fixes the default camera at the first frame. Unspecified legacy scenes keep their old camera behavior. Replacing camera_points by patch defaults to false unless camera_follow is included. motion_use_parent_camera copies an available saved camera as an editable starting point.',
+                    'target': 'Read motion with project_id, scene_index and optional take_id. Pass target.scene_id, target.take_id and target.parent_take_id to generate/render/apply/video; pass render.token as preview_token to apply/video. boundary.video_url is the actual parent video; boundary.pose and camera_point are saved preview guides, not verified reconstructions of the H3 result. Review generation.boundary.notice and compare the videos.',
                     'limitations': 'Props and camera are separate; prompt conditioning does not guarantee exact contacts, steps or object interaction.'}
         if topic == 'program':
             root = self.store.root
@@ -481,15 +484,15 @@ class AgentConsole:
         from .job_status import view
         return view(self.service, job)
 
-    def inputs(self, pid, index=0):
+    def inputs(self, pid, index=0, *, project=None):
         from .media_inputs import input_contract
         from .h3_prompt import BASE_FIELDS, REFERENCE_FIELDS, alignment_prefix, ref_keyframe_anchors
         from .render_spec import render_timing
-        p = self.store.get(pid)
+        p = project if project is not None else self.store.get(pid)
         revision = p['revision']
         if type(index) is not int or not 0 <= index < len(p['scenes']):
             raise StudioError('Нет такой сцены.')
-        if p.get('workspace') == 'clip_edit':
+        if project is None and p.get('workspace') == 'clip_edit':
             from .clip_edit import compose_edit_snapshot
             if not p['clip_editor'].get('snapshot'):
                 raise StudioError('Сначала select_range и дождитесь подготовки.', 409)
@@ -601,7 +604,7 @@ class AgentConsole:
             return get(self.service)
         if kind == 'motion':
             from .motion_workspace import view
-            return view(self.service, project_id, scene_index)
+            return view(self.service, project_id, scene_index, take_id)
         if kind == 'trash':
             from .deferred_deletion import listing
             return {'projects':self.store.list(trashed=True, public=True), 'deferred':listing(self.service)}
@@ -734,6 +737,7 @@ class AgentConsole:
 
     def prepare(self, pid, payload):
         p = self.service.checked(pid, payload)
+        input_project = p
         index, kind = payload.get('scene_index', 0), payload.get('kind', 'scene')
         if type(index) is not int or not 0 <= index < len(p['scenes']) or kind not in ('scene', 'edit'):
             raise StudioError('Некорректная сцена или вид подготовки.')
@@ -774,6 +778,7 @@ class AgentConsole:
             width, height = window_dimensions(state['source'], options['resolution_mp'])
             snap['_take_edit'].update(width=width, height=height, audio_mode=state.get('audio_mode', 'original'))
             graph, config = self.service.engine.graph(snap, 0, 'agent-preview')
+            input_project = snap
             from .take_edit import configure_graph
             configure_graph(graph, config, snap)
             config['face_refine'] = options['face_refine']
@@ -794,14 +799,17 @@ class AgentConsole:
                           'source_start': selection['start'], 'source_end': selection['end'],
                           'duration_seconds': duration, 'fps': 24, 'parts': parts_for_duration(duration)}
             else:
-                snap = copy.deepcopy(with_previous(p,index))
+                from .take_dependencies import with_historical_parent
+                snap = copy.deepcopy(with_historical_parent(p, index, payload.get('motion_target_take_id')))
                 if duration_override is not None:
                     snap['scenes'][index]['duration'] = duration_override
                 graph, config = self.service.graph_with_alternative(snap, index, 'agent-preview')
+                input_project = snap
             config['face_refine'] = p['scenes'][index].get('face_refine', False)
         prepared_id = uid()
         row = {'project_id': pid, 'revision': p['revision'], 'scene_index': index, 'kind': kind, 'options': options,
                'settings_digest': fingerprint(self.generation_settings(p,index)), 'consumed': False,
+               **({'motion_target_take_id': payload['motion_target_take_id']} if payload.get('motion_target_take_id') else {}),
                **({'scene_duration_override': duration_override} if duration_override is not None else {})}
         atomic_json(self.private / 'prepared' / (prepared_id + '.json'), row)
         from .agent_generation_review import INSTRUCTION
@@ -811,7 +819,7 @@ class AgentConsole:
                   'aspect_ratio': p.get('aspect_ratio'), 'width': spec.get('width', config.get('width')),
                   'height': spec.get('height', config.get('height')), 'steps': profile.get('steps', options.get('steps')),
                   'profile_id': profile.get('id'), 'note': 'Prepared native configuration; compare it with the user’s agreed choices.'}
-        return {'prepared_id': prepared_id, **row, 'prompt': prompt, 'inputs': self.inputs(pid, index), 'generation_review': review,
+        return {'prepared_id': prepared_id, **row, 'prompt': prompt, 'inputs': self.inputs(pid, index, project=input_project), 'generation_review': review,
                 'effective_config': config, 'edit_options': options, 'render_started': False,
                 'note': 'No GPU render or visual inspection. run rechecks revision, settings and native preflight.'}
 
@@ -859,7 +867,7 @@ class AgentConsole:
                 raise StudioError('Локальный файл движения не найден.', 404)
             with path.open('rb') as stream:
                 return start(s, pid, {**d, 'filename':path.name}, stream, path.stat().st_size)
-        if action in ('motion_import_range', 'motion_import_select', 'motion_format', 'motion_save', 'motion_patch', 'motion_undo', 'motion_render', 'motion_apply', 'motion_generate', 'motion_cancel', 'motion_mode', 'motion_video', 'motion_plan', 'motion_story_preview', 'motion_story_edit', 'motion_story_video', 'motion_story_video_cancel', 'motion_library_trash', 'motion_library_restore', 'motion_library_duplicate'):
+        if action in ('motion_import_range', 'motion_import_select', 'motion_format', 'motion_save', 'motion_patch', 'motion_undo', 'motion_render', 'motion_apply', 'motion_use_parent_camera', 'motion_analyze_boundary', 'motion_generate', 'motion_cancel', 'motion_mode', 'motion_video', 'motion_plan', 'motion_story_preview', 'motion_story_edit', 'motion_story_video', 'motion_story_video_cancel', 'motion_library_trash', 'motion_library_restore', 'motion_library_duplicate'):
             from .motion_workspace import action as motion_action
             return motion_action(s, pid, d, action.removeprefix('motion_'))
         if action in ('screen_composite_save', 'screen_composite_start'):
@@ -1050,6 +1058,7 @@ class AgentConsole:
                     result = s.clip_editor.apply(pid, {'revision': revision, **prep['options']}, external_author=True)
                 else:
                     result = s.render(pid, prep['scene_index'], {'revision': revision,
+                        **({'motion_target_take_id': prep['motion_target_take_id']} if prep.get('motion_target_take_id') else {}),
                         **({'scene_duration_override': prep['scene_duration_override']} if 'scene_duration_override' in prep else {})})
             finally:
                 prepared_id.reset(reservation)

@@ -1,0 +1,50 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from studio.media_inputs import input_contract, upload_asset
+from studio.storage import Store, StudioError
+
+
+class MotionMaterialScopeTest(unittest.TestCase):
+    def test_scoped_materials_do_not_leak_or_replace_motion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Store(Path(folder)).create({'title': 'Scope', 'scene_count': 2, 'scene_duration': 3, 'idea': 'test'})
+            first = project['scenes'][0]['id']
+            project['references'] = [
+                {'id': 'shared', 'name': 'shared.png', 'kind': 'image', 'width': 64, 'height': 64},
+                {'id': 'local', 'name': 'local.png', 'kind': 'image', 'width': 64, 'height': 64, 'reference_scene_id': first},
+                {'id': 'motion', 'name': 'motion.mp4', 'kind': 'video', 'duration': 3, 'width': 64, 'height': 64, 'motion_scene_id': first},
+            ]
+            a, b = input_contract(project, 0), input_contract(project, 1)
+            self.assertEqual([x['id'] for x in a['pictures']], ['shared', 'local'])
+            self.assertEqual([x['id'] for x in a['videos']], ['motion'])
+            self.assertEqual([x['id'] for x in b['pictures']], ['shared'])
+            self.assertEqual(b['videos'], [])
+
+    def test_scoped_upload_validates_scene_and_keeps_scope_on_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder))
+            project = store.create({'title': 'Scope', 'scene_count': 2, 'scene_duration': 3, 'idea': 'test'})
+            scene = project['scenes'][0]['id']
+            asset_row = {'id': 'image-fixture', 'filename': 'image-fixture.png', 'name': 'image.png',
+                         'kind': 'image', 'width': 64, 'height': 64, 'duration': 0, 'size': 13, 'sha256': '0' * 64}
+            with patch('studio.media_inputs.import_asset', return_value=asset_row):
+                asset = upload_asset(store, project['id'], project['revision'], b'image fixture', 'image.png', 'reference',
+                                     reference_scene_id=scene, upload_id='test-upload')
+                project = store.get(project['id'])
+                self.assertEqual(asset['reference_scene_id'], scene)
+                self.assertNotIn('motion_scene_id', asset)
+                self.assertEqual(len(input_contract(project, 0)['pictures']), 1)
+                self.assertEqual(len(input_contract(project, 1)['pictures']), 0)
+                with self.assertRaises(StudioError):
+                    upload_asset(store, project['id'], project['revision'], b'image fixture', 'image.png', 'reference',
+                                 reference_scene_id=project['scenes'][1]['id'], upload_id='test-upload')
+                with self.assertRaises(StudioError):
+                    upload_asset(store, project['id'], project['revision'], b'image fixture', 'image.png', 'reference',
+                                 reference_scene_id='missing')
+
+
+if __name__ == '__main__':
+    unittest.main()

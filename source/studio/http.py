@@ -394,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(service.store.root / 'frontend' / 'demo' / path.rsplit('/', 1)[-1], media=True)
             if path in ('/input-library.js', '/input-library.css', '/lora-sweep.js', '/lora-sweep.css',
                         '/clip-editor-compact.css', '/clip-editor-layout.css', '/clip-editor-layout.js', '/screen-editor.js',
-                        '/motion.html', '/motion.js', '/motion-library.js', '/motion-ik.js', '/motion-free.js', '/motion-import.js', '/motion-story.js', '/motion-story-timeline.js', '/motion-compare.js', '/motion-demo.js', '/motion.css', '/motion-entry.js'):
+                        '/motion.html', '/motion.js', '/motion-materials.js', '/motion-library.js', '/motion-ik.js', '/motion-free.js', '/motion-import.js', '/motion-story.js', '/motion-story-timeline.js', '/motion-compare.js', '/motion-demo.js', '/motion.css', '/motion-entry.js'):
                 return self.file(service.store.root / 'frontend' / path[1:])
             reference_pick = re.fullmatch(r'/api/reference-picks/([a-f0-9]{24})', path)
             if reference_pick:
@@ -938,8 +938,11 @@ class Handler(BaseHTTPRequestHandler):
         if 'video_edit' in fields:
             try: extra['video_edit'] = json.loads(fields['video_edit'])
             except ValueError: raise StudioError('Некорректные параметры видео.')
+        scoped_scene_id = fields.get('reference_scene_id') or None
+        if scoped_scene_id is not None and fields.get('purpose') != 'reference':
+            raise StudioError('Область сцены доступна только для референса.')
         asset = upload_asset(self.service.store, fields.get("project_id", ""), int(fields["revision"]),
-                             file_data, filename, fields.get("purpose"), scene_index, upload_id=fields.get("upload_id"), description=fields.get("description"), **extra)
+                             file_data, filename, fields.get("purpose"), scene_index, upload_id=fields.get("upload_id"), description=fields.get("description"), reference_scene_id=scoped_scene_id, **extra)
         return asset
 
     def media(self, relative):

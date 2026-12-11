@@ -24,6 +24,8 @@
   $('scene-new-take').onclick=()=>window.studioCorrection.open('reshoot');
   const dialog=document.createElement('dialog');dialog.id='extend-film-dialog';
   dialog.innerHTML=("<form id=\"extend-film-form\"><h2>"+(globalThis.studioEnglish?"Continue video":"Продолжить видео")+"</h2><label>"+(globalThis.studioEnglish?"What happens next?":"Что произойдёт дальше?")+"<textarea id=\"extend-film-idea\" rows=\"4\" maxlength=\"20000\" placeholder=\""+(globalThis.studioEnglish?"Describe the next scene…":"Опишите следующую сцену…")+"\" required></textarea></label><label>"+(globalThis.studioEnglish?"Duration, seconds":"Длительность, секунд")+"<input id=\"extend-film-duration\" type=\"number\" value=\"8\" min=\"2\" max=\"15\" required></label><p class=\"muted\" id=\"extend-film-source\"></p><div class=\"button-row\"><button id=\"extend-film-close\" type=\"button\">"+(globalThis.studioEnglish?"Cancel":"Отмена")+"</button><button type=\"submit\" class=\"primary\">"+(globalThis.studioEnglish?"Create continuation":"Создать продолжение")+"</button></div><p id=\"extend-film-error\" role=\"alert\"></p></form>");
+  const motionChoice=document.createElement('label');motionChoice.innerHTML='<input id="extend-with-motion" type="checkbox"> '+(globalThis.studioEnglish?'Set up movement in Kimodo before creating video':'Сначала настроить движение в Kimodo');
+  dialog.querySelector('#extend-film-source').before(motionChoice);
   document.body.append(dialog);let source=null;
   $('extend-film-close').title=(globalThis.studioEnglish?"Close without creating a continuation":"Закрыть окно без создания продолжения");
   $('extend-film-form').querySelector('[type=submit]').title=(globalThis.studioEnglish?"Select this take and create a continuation from the description":"Выбрать этот дубль и создать продолжение по описанию");
@@ -37,7 +39,7 @@
     const id=fromFilm?(p.scenes.length===1?current?.source_take_id||s?.accepted_take_id:s?.accepted_take_id):state.take;
     const t=s?.takes?.find(t=>t.id===id);
     if(!t||t.stale||t.status!=='completed')return;
-    source={project:p.id,index:s.index,take:t.id};$('extend-film-error').textContent='';$('extend-film-idea').value='';
+    source={project:p.id,index:s.index,take:t.id};$('extend-film-error').textContent='';$('extend-film-idea').value='';$('extend-with-motion').checked=false;
     $('extend-film-duration').value=Math.min(14,s.duration||8);$('extend-film-source').textContent=`${(globalThis.studioEnglish?"Continue the current version: scene ":"Продолжим текущую версию: сцена ")}${s.index+1}${(globalThis.studioEnglish?", take ":", дубль ")}${s.takes.indexOf(t)+1}${(globalThis.studioEnglish?". It will be selected for the film.":". Он будет выбран для фильма.")}`;
     const guided=t.config?.generation_mode==='keyframes'||t.config?.render_spec?.generation_profile?.pipeline==='deno_7_1';
     $('extend-continuity').value=guided?'guide':'extender';$('extend-context').value='22';$('extend-context').disabled=false;continuity.open=false;
@@ -56,15 +58,20 @@
       await window.localWriter?.ensure();
       const s=state.project.scenes[source.index];
       if(state.project.scenes.length>1&&s.accepted_take_id!==source.take)await projectPost(`/scenes/${source.index}/accept`,{take_id:source.take,continue:false});
-      await projectPost('/extend',{idea:$('extend-film-idea').value.trim(),count:1,duration:Number($('extend-film-duration').value),continuity:$('extend-continuity').value,context_frames:Number($('extend-context').value),auto_render:true,...(state.project.scenes.length===1?{source_take_id:source.take}:{})});
-      state.pendingExtension={project:state.selected,index:source.index+1};dialog.close();state.tab='scenes';
+      const withMotion=$('extend-with-motion').checked;
+      const result=await projectPost('/extend',{idea:$('extend-film-idea').value,count:1,duration:Number($('extend-film-duration').value),continuity:$('extend-continuity').value,context_frames:Number($('extend-context').value),auto_render:!withMotion,...(state.project.scenes.length===1?{source_take_id:source.take}:{})});
+      state.pendingExtension={project:state.selected,index:source.index+1,jobId:result.job_id,withMotion};dialog.close();state.tab='scenes';
     }catch(error){$('extend-film-error').textContent=error.message;throw error;}
   });};
   const choose=document.createElement('button');choose.id='film-choose-missing';choose.type='button';$('film-action-hint').after(choose);
   choose.onclick=()=>{const s=state.project?.scenes.find(s=>!StudioTimeline.accepted(s));if(s){state.scene=s.index;state.take=StudioTimeline.reviewTake(s)?.id||null;changeTab('scenes');}};
   const old=window.studioUX.update;window.studioUX.update=()=>{
     old();const p=state.project,missing=p?.scenes?.find(s=>!StudioTimeline.accepted(s)),s=sceneObject(),take=s?.takes?.find(t=>t.id===state.take),busy=state.busy||!state.online||hasActiveJob();
-    if(p&&state.pendingExtension?.project===p.id&&p.scenes[state.pendingExtension.index]){state.scene=state.pendingExtension.index;state.take=null;state.pendingExtension=null;requestAnimationFrame(render);}
+    if(p&&state.pendingExtension?.project===p.id){
+      const pending=state.pendingExtension,created=p.scenes.find(s=>s.user_request?.job_id===pending.jobId);
+      if(created){state.scene=created.index;state.take=null;state.pendingExtension=null;requestAnimationFrame(()=>{render();if(pending.withMotion){const url=new URL('/motion.html',location.origin);url.searchParams.set('from','scene');url.searchParams.set('project_id',p.id);url.searchParams.set('scene_index',String(created.index));url.searchParams.set('scene_id',created.id);url.searchParams.set('project_revision',String(p.revision));location.href=url.href;}});}
+      else {const job=p.jobs?.find(j=>j.id===pending.jobId);if(job&&['failed','cancelled','interrupted'].includes(job.status)){state.pendingExtension=null;notify(job.message||(globalThis.studioEnglish?'Continuation was not created.':'Продолжение не создано.'));}}
+    }
     const singleReady=p?.scenes?.length===1 && p.exports?.some(e=>e.source_take_id && e.url===p.export_url && e.available!==false);
     button.disabled=busy||!p?.scenes?.length||!!missing&&!singleReady;
     const viewingPrevious=!!state.exportView&&state.exportView!==p?.export_url;

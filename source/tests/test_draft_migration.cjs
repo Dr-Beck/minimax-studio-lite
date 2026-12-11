@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const path=require('path');
+const source=fs.readFileSync(path.join(__dirname,'../frontend/app.js'),'utf8');
+const code=source.slice(source.indexOf('function restoreSceneDrafts('),source.indexOf('async function selectProject('));
+const saved={};const context={state:{drafts:new Map()},localStorage:{setItem:(k,v)=>saved[k]=v},globalThis:{studioEnglish:false}};vm.createContext(context);vm.runInContext(code,context);
+const p={id:'p',revision:4,scenes:[{id:'a',index:0},{id:'b',index:1}]};
+context.state.drafts.set('p:scene:1',{revision:4,values:{index:1,prompt:'preserve'}});context.restoreSceneDrafts(p);
+assert.equal(context.state.drafts.get('p:scene:b').values.prompt,'preserve');
+assert.equal(context.state.drafts.get('p:scene:b').sceneId,'b');
+context.state.drafts.clear();context.state.drafts.set('p:scene:1',{revision:3,values:{index:1,prompt:'uncertain'}});context.restoreSceneDrafts(p);
+assert.equal(context.state.drafts.get('p:scene:1').needsReview,true);
+context.state.drafts.clear();context.state.drafts.set('p:scene:1',{revision:4,values:{index:1}});context.state.drafts.set('p:scene:b',{revision:4,sceneId:'b',values:{index:1}});context.restoreSceneDrafts(p);
+assert([...context.state.drafts.values()].every(d=>d.needsReview));
+assert(JSON.parse(saved['minimax:editable-drafts']).length===2);
+console.log('Draft migration, ambiguity and persistence passed');

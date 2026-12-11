@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -314,7 +315,54 @@ class Store:
 
     def create(self, payload):
         with self.lock:
-            return self.save(self.prepare_create(payload), "create")
+            request_id = payload.get('request_id')
+            if request_id is None:
+                return self.save(self.prepare_create(payload), "create")
+            if not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,80}', request_id):
+                raise StudioError('Некорректный идентификатор запроса.')
+            digest = hashlib.sha256(request_id.encode('utf-8')).hexdigest()
+            fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                                   separators=(',', ':')).encode('utf-8')).hexdigest()
+            receipt_path = self.data / 'private' / 'create-requests' / (digest + '.json')
+            receipt = read_json(receipt_path)
+            if receipt:
+                if receipt.get('fingerprint') != fingerprint:
+                    raise StudioError('Этот запрос создания уже использован с другими параметрами.', 409)
+                project_id = receipt['project_id']
+                candidate = None
+                folder = receipt.get('folder')
+                if folder:
+                    location = contained(self.root, folder) / 'project.json'
+                    try:
+                        candidate = read_json(location)
+                    except (ValueError, OSError):
+                        candidate = None
+                    if not isinstance(candidate, dict) or candidate.get('id') != project_id:
+                        candidate = None
+                if candidate is None:
+                    try: candidate = self.get(project_id)
+                    except StudioError as exc:
+                        if exc.status != 404: raise
+                if candidate is not None:
+                    if candidate.get('trashed_at'):
+                        raise StudioError('Созданный этим запросом проект находится в корзине.', 409)
+                    if not receipt.get('complete') or not folder:
+                        receipt.update(complete=True, folder=str(self.project_dir(project_id).relative_to(self.root)))
+                        atomic_json(receipt_path, receipt)
+                    return candidate
+                if receipt.get('complete'):
+                    raise StudioError('Созданный этим запросом проект больше недоступен.', 409)
+            else:
+                project_id = digest[:24]
+                receipt = {'fingerprint': fingerprint, 'project_id': project_id, 'complete': False}
+                atomic_json(receipt_path, receipt)
+            project = self.prepare_create(payload)
+            project['id'] = project_id
+            project['_create_request_id'] = request_id
+            project = self.save(project, "create")
+            receipt.update(complete=True, folder=str(self.project_dir(project_id).relative_to(self.root)))
+            atomic_json(receipt_path, receipt)
+            return project
 
     def unique_title(self, title, project_id=None):
         """Called under Store.lock so simultaneous writer replies cannot collide."""

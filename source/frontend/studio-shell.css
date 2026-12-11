@@ -234,11 +234,19 @@ body>.engine-notice { margin:10px auto; width:min(1050px,calc(100% - 24px)); }
  min-height:30px;height:30px;padding:2px 10px;font-size:13px;line-height:1.2;max-width:18vw;
 }
 :root body #studio-progress.progress-slim #studio-progress-choice {font-size:0}
+:root body #studio-progress.progress-slim #studio-progress-choice {display:flex;align-items:center;margin:0}
+:root body #studio-progress.progress-slim :is(#studio-progress-jobs,#studio-progress-cancel) {margin:0}
 @media(max-width:660px){
  :root body #studio-progress.progress-slim .studio-progress-copy {grid-template-columns:minmax(0,1fr);gap:2px}
  :root body #studio-progress.progress-slim #studio-progress-cancel {max-width:none;padding:2px 5px}
  :root body #studio-progress.progress-slim #studio-progress-bar {height:3px}
 }
+
+/* Keep the job selector and its Stop button on the same control row. */
+:root body #studio-progress:not(.progress-slim) .studio-progress-actions:has(#studio-progress-choice:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;align-items:stretch}
+:root body #studio-progress:not(.progress-slim) #studio-progress-choice{display:grid;grid-template-rows:subgrid;grid-row:1 / span 3;grid-column:1;min-width:0;margin:0}
+:root body #studio-progress:not(.progress-slim) #studio-progress-choice select{width:100%;height:100%;min-width:0}
+:root body #studio-progress:not(.progress-slim) #studio-progress-cancel{grid-column:2;grid-row:2;align-self:stretch}
 :root[data-theme] body #studio-progress.progress-slim {padding:3px 12px!important;min-height:0!important}
 :root[data-theme] body #studio-progress:not(.is-idle):not(.progress-slim) {padding:8px 14px!important}
 :root body #studio-progress #progress-fold:not([hidden]) {display:inline-flex;align-items:center;justify-content:center;padding:0!important}

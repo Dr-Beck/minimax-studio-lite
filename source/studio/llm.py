@@ -262,7 +262,10 @@ def _protected_dialogue(project, index, feedback):
     scene = project['scenes'][index]
     history = [item.get('text', '') for item in scene.get('feedback_history', []) if isinstance(item, dict)]
     latest = feedback or instructions(scene) or (history[-1] if history else '')
-    idea = project.get('idea', '')
+    provenance = scene.get('user_request') or {}
+    # A previous part's dialogue has already happened; only the request for
+    # this continuation supplies new protected lines for the target part.
+    idea = provenance.get('text', '') if provenance.get('kind') == 'extension' else project.get('idea', '')
     original = quoted.findall(idea)
     if not latest:
         return original
@@ -978,7 +981,7 @@ class Planner:
     def plan(self, project):
         return self.screenplay(project)
 
-    def film_packet(self, project, target_index, feedback="", *, isolated=False):
+    def film_packet(self, project, target_index, feedback=None, *, isolated=False):
         from .refmods import writer_cast
         accepted_history = []
         store = getattr(self.settings, "store", None)
@@ -1033,13 +1036,20 @@ class Planner:
                 "scene_memory": target.get('scene_memory'),
                 "notes": project.get("notes", ""),
                 "target": {"scene_id": target["id"], "scene_index": target_index},
-                "user_feedback_for_target": feedback or instructions(target),
+                "user_feedback_for_target": instructions(target) if feedback is None else feedback,
                 "reviewed_take": project.get('reviewed_take'),
                 "correction_priority": ('Apply the latest explicit feedback over conflicting older idea, screenplay, '
                     'previous prompt and example. Remove conflicting old directions from every section; preserve unrelated '
                     'character movement, exact spoken words, reference identities and the rest of the requested action. '
                     'Do not turn a complaint about unwanted movement into invented positive movement; '
                     'preserve the movement the user actually requested.')}
+        provenance = target.get('user_request') or {}
+        if provenance.get('kind') == 'extension':
+            packet['continuation_request'] = provenance.get('text', '')
+            packet['continuation_scope'] = ('The accepted earlier parts are completed history. '
+                'Their actions and dialogue are not requirements to repeat in the new part. '
+                'Follow continuation_request for this part while preserving continuity; '
+                'later explicit corrections override older staging in their scope.')
         if isolated:
             from .continuous_writer import story_progress
             packet['continuous_instruction'] = True
@@ -1195,6 +1205,8 @@ class Planner:
         if request["input_contract"]["h3_mode"] == "ref2va":
             system = (REF_KEYFRAME_PROMPT_WRITER if request["input_contract"]["generation_mode"] == "keyframes"
                       else REF2VA_PROMPT_WRITER + "\n\n" + MULTIREFERENCE_WRITER_EXAMPLE)
+        if request.get('continuation_scope'):
+            system += '\n\n' + request['continuation_scope']
         if request["input_contract"].get('strict_motion_policy'):
             system += '\n\n' + request["input_contract"]['strict_motion_policy']
         from .audio_workspace import has_audio_roles, AUDIO_WRITER_RULES
@@ -1291,6 +1303,8 @@ class Planner:
                     revised['review_findings'] = result['review_findings']
                 return validate(revised)
         review_system += '\n' + STAGING_REVIEW_POLICY
+        if request.get('continuation_scope'):
+            review_system += '\n' + request['continuation_scope']
         if request['input_contract'].get('strict_motion_policy'):
             review_system += '\n\n' + request['input_contract']['strict_motion_policy']
         if project.get('_director_feedback'):
@@ -1349,11 +1363,11 @@ class Planner:
                     'Сценарист не восстановил реплику; сохранён последний исправленный промпт. Проверьте его.')
             reviewed['prompt'] = _restore_dialogue(reviewed['prompt'], quotes)
             return _review_result(reviewed, 'completed')
-        except StudioError:
+        except StudioError as exc:
             if cancelled and cancelled():
                 raise
             return _review_result(draft, 'unavailable',
-                'Смысловая сверка не выполнена. Сохранён исходный промпт; проверьте пожелания пользователя.')
+                'Смысловая сверка не выполнена: ' + str(exc) + ' Исходный промпт сохранён; проверьте пожелания пользователя.')
 
     def director_scope(self, project, index, user_story, manual_context, reference_roles, cancelled=None, assignment_context=None):
         """Map literal user requirements to scenes before an independent visual review."""

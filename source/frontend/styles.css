@@ -18,3 +18,4 @@
 :root .take-entry{display:flex;flex-direction:column;gap:6px;min-width:0}
 :root .take-entry>.take{width:100%}
 :root .take-actions{flex-wrap:wrap;gap:6px}
+:root .take-actions>button,:root #retry-scene{flex:0 0 auto;min-width:max-content;white-space:nowrap}

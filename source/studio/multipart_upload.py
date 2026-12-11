@@ -8,7 +8,7 @@ from .storage import StudioError
 CHUNK = 1024 * 1024
 FIELDS = {'file', 'original_file', 'crop', 'replace_asset_id', 'project_id', 'purpose',
           'revision', 'scene_index', 'upload_id', 'description', 'video_edit',
-          'input_id', 'original_input_id', 'frame_fit'}
+          'input_id', 'original_input_id', 'frame_fit', 'reference_scene_id'}
 
 
 class Reader:

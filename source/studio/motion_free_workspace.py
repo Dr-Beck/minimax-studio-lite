@@ -99,6 +99,8 @@ def _start(service, pid, data, generating):
         ratio = project.get('aspect_ratio', '16:9')
         from .resolution import project_dimensions
         preview_size = project_dimensions(project)
+        binding = ws._preview_binding(project, data.get('scene_index', 0), data)
+        parent_motion = ws._boundary_motion_path(service, project, index, data.get('take_id')) if generating and binding else None
         story = state.get('story')
         story_actions = story.get('actions', []) if isinstance(story, dict) else []
         independent_beats = bool(story_actions and len(story_actions) == len(scene['segments']) and
@@ -184,6 +186,27 @@ def _start(service, pid, data, generating):
                 motion_path = contained(project_dir, source_relative)
                 if not motion_path.is_file():
                     raise StudioError('Исходное движение не найдено. Создайте его снова.', 404)
+            if parent_motion is not None:
+                # The parent source is only a guide: H3 may have changed the pose.
+                # Preserve both original motions and make a separate derived file.
+                from .motion.kimodo_scene import _run
+                stitched = folder / ('boundary-' + uid()[:12] + '.npz')
+                try:
+                    _run([str(root / 'env' / 'Scripts' / 'python.exe'), '-B',
+                          str(Path(__file__).parent / 'motion' / 'boundary_stitch_worker.py'),
+                          str(parent_motion), str(motion_path), str(stitched)], root, cancelled)
+                    if not stitched.is_file():
+                        raise ValueError('Нет результата перехода.')
+                    motion_path = stitched
+                    source_relative = str(stitched.relative_to(project_dir))
+                    quality['boundary'] = {'status': 'applied', 'parent_take_id': binding['parent_take_id'],
+                        'notice': 'Начало смешано с сохранённой постановкой родителя. Сверьте его с готовым видео.'}
+                except InterruptedError:
+                    raise
+                except Exception:
+                    stitched.unlink(missing_ok=True)
+                    quality['boundary'] = {'status': 'unavailable', 'parent_take_id': binding['parent_take_id'],
+                        'notice': 'Не удалось совместить постановки. Сверьте позу с видео и поправьте вручную.'}
             marker = folder / '.studio-motion-owned.json'
             record = {'project_id': pid, 'scene_id': scene_id, 'token': token,
                       'files': [x.name for x in folder.iterdir() if x.is_file() and not x.is_symlink()]}
@@ -201,6 +224,8 @@ def _start(service, pid, data, generating):
             if cancelled():
                 raise InterruptedError('Генерация движения отменена.')
             result = {'status': 'completed', 'token': token, 'motion_path': source_relative, 'aspect_ratio': ratio, 'frame_size': list(preview_size)}
+            if binding is not None:
+                result['target'] = binding
             for k in ('main', 'side', 'main_still', 'side_still', 'camera_samples', 'pose_samples'):
                 if output.get(k):
                     path = Path(output[k]).resolve()

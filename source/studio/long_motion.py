@@ -145,7 +145,8 @@ def prepare(service, project_id, payload, *, cancelled=None):
                 index=payload.get('scene_index',0)
                 if type(index) is not int or not 0 <= index < len(source['scenes']):
                     raise StudioError('Сцена не найдена.',404)
-                if asset.get('motion_scene_id') and asset['motion_scene_id'] != source['scenes'][index]['id']:
+                scoped_id = asset.get('motion_scene_id') or asset.get('reference_scene_id')
+                if scoped_id and scoped_id != source['scenes'][index]['id']:
                     raise StudioError('Выберите движение, привязанное к этой сцене.',409)
                 options=payload.get('render_options') or {}
                 if not isinstance(options,dict):raise StudioError('Некорректные настройки генерации.')
@@ -187,7 +188,7 @@ def prepare(service, project_id, payload, *, cancelled=None):
             atomic_json(receipt_path,receipt)
         roles=reference_roles(source)
         remap={a.get('long_motion_source_asset_id'):a['id'] for a in child['references'] if a.get('long_motion_source_asset_id')}
-        active_refs=[a for a in source.get('references',[]) if not a.get('motion_scene_id') or a['motion_scene_id']==base['id']]
+        active_refs=[a for a in source.get('references',[]) if not (a.get('motion_scene_id') or a.get('reference_scene_id')) or (a.get('motion_scene_id') or a.get('reference_scene_id'))==base['id']]
         long_refs=[a for a in active_refs if a.get('kind')=='video' and (a.get('video_reference') or {}).get('long_motion')]
         for original in active_refs:
             check_cancelled()

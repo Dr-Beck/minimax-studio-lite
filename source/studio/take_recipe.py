@@ -34,7 +34,10 @@ def read(service, pid, tid):
     megapixels = context.get('resolution_mp') or config.get('width', 0) * config.get('height', 0) / 1e6 or project.get('resolution_mp', .6)
     return {'project_id': pid, 'take_id': tid, 'scene_index': scene['index'],
             'prompt': saved.get('prompt', take.get('prompt', spec.get('source_prompt', spec.get('prompt', '')))),
+            'h3_prompt': spec.get('prompt'), 'user_request': copy.deepcopy(saved.get('user_request')),
+            'edit_feedback': request.get('edit_feedback'), 'actual_parent_take_id': config.get('previous_take_id'),
             'scenario': context.get('plan', saved.get('description', '')),
+            'scene_description': saved.get('description'),
             'scenario_source': 'saved' if context.get('plan') else 'scene',
             'scene': copy.deepcopy(saved), 'project_snapshot': copy.deepcopy(context), 'edit_snapshot': request.get('edit_snapshot'),
             'profile': copy.deepcopy(profile), 'config': copy.deepcopy(config),
@@ -65,6 +68,8 @@ def render_snapshot(service, project, index, tid):
             target[key] = copy.deepcopy(saved[key])
         elif key in ('media', 'refmods'):
             target.pop(key, None)
+    if recipe['user_request'] is not None: target['user_request'] = copy.deepcopy(recipe['user_request'])
+    else: target.pop('user_request', None)
     target.update(prompt=recipe['prompt'], seed=recipe['seed'], seed_mode='fixed',
                   _replay_profile=copy.deepcopy(profile))
     extras = profile.get('extra_loras')
@@ -168,6 +173,8 @@ def restore(service, pid, tid, payload):
         for key in SCENE_FIELDS | {'media', 'refmods'}:
             if key in saved:
                 scene[key] = copy.deepcopy(saved[key])
+        if recipe['user_request'] is not None: scene['user_request'] = copy.deepcopy(recipe['user_request'])
+        else: scene.pop('user_request', None)
         scene.update(prompt=recipe['prompt'], seed=recipe['seed'], seed_mode='fixed')
         if recipe['profile']:
             scene['_replay_profile'] = copy.deepcopy(recipe['profile'])

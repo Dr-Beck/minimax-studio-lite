@@ -51,7 +51,7 @@ def validate_references(refs):
         if asset['id'] in seen:
             raise StudioError('Референс назначен дважды.')
         seen.add(asset['id'])
-        scope = asset.get('motion_scene_id')
+        scope = asset.get('motion_scene_id') or asset.get('reference_scene_id')
         group = scoped.setdefault(scope, {'image':0,'video':0,'audio':0}) if scope else counts
         group[asset['kind']] += 1
     limits = {'image':9,'video':3,'audio':3}
@@ -62,7 +62,7 @@ def validate_references(refs):
 
 def upload_asset(store, project_id, revision, content, filename, purpose, scene_index=None,
                  original_content=None, original_name=None, crop=None, replace_asset_id=None, upload_id=None, description=None,
-                 frame_fit=None, video_edit=None, video_prepared=None, video_original=None, motion_scene_id=None):
+                 frame_fit=None, video_edit=None, video_prepared=None, video_original=None, motion_scene_id=None, reference_scene_id=None):
     if purpose not in ('reference', *SLOTS):
         raise StudioError('Неизвестное назначение медиа.')
     from .input_library import InputAsset
@@ -107,10 +107,14 @@ def upload_asset(store, project_id, revision, content, filename, purpose, scene_
                 candidates.extend(a for a in scene.get('media',{}).values() if a)
             previous_upload=next((a for a in candidates if a.get('upload_id')==upload_id),None)
             if previous_upload:
-                if previous_upload.get('upload_sha256')!=upload_digest(content) or previous_upload.get('upload_purpose')!=purpose or previous_upload.get('upload_scene_index')!=scene_index:
+                if (previous_upload.get('upload_sha256')!=upload_digest(content) or previous_upload.get('upload_purpose')!=purpose or previous_upload.get('upload_scene_index')!=scene_index or
+                    previous_upload.get('motion_scene_id')!=motion_scene_id or previous_upload.get('reference_scene_id')!=reference_scene_id):
                     raise StudioError('Этот номер загрузки уже относится к другому файлу.',409)
                 return previous_upload
         project = store.media_project(project_id, revision)
+        scoped_id = motion_scene_id or reference_scene_id
+        if (motion_scene_id and reference_scene_id) or (scoped_id and (purpose != 'reference' or not any(s.get('id') == scoped_id for s in project['scenes']))):
+            raise StudioError('Сцена референса не найдена.', 409)
         geometry = None
         aspect_changed = False
         if frame_fit is not None:
@@ -163,7 +167,7 @@ def upload_asset(store, project_id, revision, content, filename, purpose, scene_
         # Replacement must also work when all reference slots are occupied.
         import_project = dict(project, references=[a for a in project['references']
             if (not previous or a['id'] != previous['id'])
-            and (not a.get('motion_scene_id') or a.get('motion_scene_id') == motion_scene_id)])
+            and (not (a.get('motion_scene_id') or a.get('reference_scene_id')) or (a.get('motion_scene_id') or a.get('reference_scene_id')) == (motion_scene_id or reference_scene_id))])
         if preparation:
             import_project['_prepared_video_reference'] = True
             if source_video:
@@ -200,6 +204,13 @@ def upload_asset(store, project_id, revision, content, filename, purpose, scene_
                 asset['motion_scene_id'] = motion_scene_id
                 if target.get('generation_mode') != 'standard':
                     target['keyframe_model'] = 'ref2va'
+            if reference_scene_id is not None:
+                target = next((s for s in project['scenes'] if s.get('id') == reference_scene_id), None)
+                if target is None:
+                    raise StudioError('Сцена референса не найдена.', 409)
+                asset['reference_scene_id'] = reference_scene_id
+                if target.get('generation_mode') != 'standard':
+                    target['keyframe_model'] = 'ref2va'
             project['reference_workspace'] = True
             if previous:
                 project['references'][project['references'].index(previous)] = asset
@@ -207,7 +218,8 @@ def upload_asset(store, project_id, revision, content, filename, purpose, scene_
                 project['notes'] = project.get('notes', '').replace('"' + previous['id'] + '"', '"' + asset['id'] + '"')
             else:
                 project['references'].append(asset)
-            target_index = next((i for i, s in enumerate(project['scenes']) if s.get('id') == motion_scene_id), None) if motion_scene_id is not None else None
+            scoped_id = motion_scene_id or reference_scene_id
+            target_index = next((i for i, s in enumerate(project['scenes']) if s.get('id') == scoped_id), None) if scoped_id is not None else None
             store.invalidate_media_prompt(project, target_index)
         else:
             project['scenes'][scene_index].setdefault('media', {})[purpose] = asset
@@ -399,6 +411,7 @@ def input_contract(project, index, require_complete=True):
         hidden = set((project.get('continuous_video') or {}).get('hidden_reference_ids', []))
         refs = [a for a in refs if a.get('id') not in hidden]
     refs = [a for a in refs if not a.get('motion_scene_id') or a['motion_scene_id'] == scene.get('id')]
+    refs = [a for a in refs if not a.get('reference_scene_id') or a['reference_scene_id'] == scene.get('id')]
     # Resolve current roles for every consumer, including the native screenplay writer.
     from .clip_edit import reference_roles
     roles = reference_roles(project)

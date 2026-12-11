@@ -671,6 +671,9 @@ class Service:
                 proposed_title = idea_title(project['idea'])
             proposed['title'] = (self.store.unique_title(proposed_title, project['id'])
                                  if project.get('auto_title', True) else project['title'])
+            # Capture the writer's actual input, independently of later edits.
+            for replacement in proposed['scenes']:
+                replacement['user_request'] = {'text': project['idea'], 'kind': 'screenplay', 'job_id': job['id']}
             # Keep unsuccessful attempts discoverable after replacing scene cards.
             for old, replacement in zip(project['scenes'], proposed['scenes']):
                 replacement['takes'] = copy.deepcopy(old['takes'])
@@ -727,10 +730,14 @@ class Service:
         if not feedback or not feedback.strip():
             return None
         review = result.get('intent_review') or {}
-        if review.get('status') == 'conflict' or result.get('feedback_assessment') in ('not_applied', 'uncertain'):
-            return 'Смысловая проверка обнаружила конфликт с замечанием.'
+        if review.get('status') == 'conflict':
+            return review.get('message') or 'Смысловая проверка обнаружила противоречие. Проверьте промпт.'
         if review.get('status') == 'unavailable':
-            return 'Смысловая проверка замечания не завершилась.'
+            return review.get('message') or 'Смысловая проверка замечания не завершилась. Проверьте промпт.'
+        if result.get('feedback_assessment') == 'not_applied':
+            return 'Проверка сообщает, что замечание не применено. Проверьте промпт.'
+        if result.get('feedback_assessment') == 'uncertain':
+            return 'Проверка не уверена, что замечание применено. Проверьте промпт.'
         normalize = lambda value: ' '.join((value or '').split())
         if previous_prompt and normalize(result.get('prompt')) == normalize(previous_prompt):
             return 'Сценарист вернул прежний промпт без изменений.'
@@ -879,7 +886,7 @@ class Service:
                 if references(project, index):
                     return start(self, project_id, dict(payload, scene_index=index))
             previous_prompt = scene["prompt"]
-            if not (fallback or fallback_parent):
+            if not (fallback or fallback_parent or payload.get('motion_boundary_asset_id')):
                 for key in ("steps", "generation", "prompt", "seed", "seed_mode", "quality", "attention", "continuity", "context_frames", "continuity_guide", "face_refine"):
                     if key in payload:
                         scene[key] = payload[key]
@@ -901,13 +908,25 @@ class Service:
                 render_project = parent_profile_snapshot(self, project, index, fallback_parent)
                 resolve(render_project['scenes'][index])
             else:
-                render_project = copy.deepcopy(with_previous(project,index))
+                from .take_dependencies import with_historical_parent
+                render_project = copy.deepcopy(with_historical_parent(project, index, payload.get('motion_target_take_id')))
             render_scene = render_project['scenes'][index]
+            if payload.get('motion_boundary_asset_id'):
+                from .seed_options import resolve
+                resolve(render_scene)
             if 'scene_duration_override' in payload:
                 if fallback or fallback_parent:
                     raise StudioError('Для сохранённого дубля используйте его исходную длительность.')
                 render_scene['duration'] = payload['scene_duration_override']
                 validate_scene(render_scene)
+            if payload.get('motion_boundary_asset_id'):
+                from .motion.boundary_reference import snapshot as boundary_snapshot
+                from .motion_workspace import _parent
+                render_project = boundary_snapshot(render_project, index, payload['motion_boundary_asset_id'], self.store,
+                                                   payload.get('motion_boundary_prompt') or render_scene.get('prompt', ''))
+                render_scene = render_project['scenes'][index]
+                if render_scene.get('motion_boundary_parent_take_id') != _parent(project, index, payload.get('motion_target_take_id')):
+                    raise StudioError('Родитель изменился после подготовки кадра. Подготовьте его заново.', 409)
             if index and render_scene.get('_replay_parent_take_id'):
                 render_project['scenes'][index - 1]['accepted_take_id'] = render_scene['_replay_parent_take_id']
             if render_scene.get('_replay_edit'):
@@ -923,6 +942,8 @@ class Service:
             render_project['_auto_download_vae'] = True
             graph, config = (self.engine.graph(render_project, index, take_id) if fallback or fallback_parent else
                              self.graph_with_alternative(render_project, index, take_id))
+            if render_scene.get('motion_boundary_parent_take_id'):
+                config['boundary_parent_take_id'] = render_scene['motion_boundary_parent_take_id']
             if fallback_parent:
                 from .take_recipe import validate_parent_profile
                 validate_parent_profile(render_project, index, config)
@@ -1626,6 +1647,9 @@ class Service:
                 raise StudioError("Можно принять только готовый актуальный дубль.")
             if index and uses_previous(take.get("config", {})) and take["config"].get("previous_take_id") != project["scenes"][index - 1]["accepted_take_id"]:
                 raise StudioError("Предыдущая сцена изменилась. Этот дубль нужно переснять.", 409)
+            boundary_parent = take.get('config', {}).get('boundary_parent_take_id')
+            if index and boundary_parent and boundary_parent != project['scenes'][index - 1].get('accepted_take_id'):
+                raise StudioError('Кадр этого дубля взят из другого родителя. Выберите его родителя или создайте новый вариант.', 409)
             if index and take.get("config", {}).get("continuity") == "extender" and not (film_revision and film_revision.get('boundary_verified')) and not continuous:
                 from .boundary_review import validate_boundary_review
                 validate_boundary_review(project, self.store.project_dir(project_id), index, take)

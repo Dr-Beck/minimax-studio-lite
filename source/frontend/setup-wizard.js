@@ -482,8 +482,11 @@
       poll();
     }
   }
-  $('guide-action').onclick=()=>{
-    if(last?.accepted===false){location.href='/h3-terms.html';return;}
+  $('guide-action').onclick=async()=>{
+    if(last?.accepted===false){
+      try { if (!window.openH3Terms || !await window.openH3Terms()) return; }
+      catch(e) { errors.guide=e.message; render(); return; }
+    }
     act('guide',()=>running(last)?request(api+'/cancel',{}):request(api,{pack:'prepare',confirmed:true}));
   };
   $('guide-video-action').onclick=()=>act('guide-video',()=>request(videoAPI,{action:running(last?.video)?'pause':'start'}));

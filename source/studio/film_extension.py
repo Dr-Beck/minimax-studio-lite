@@ -55,7 +55,7 @@ def extend(service, project_id, payload):
             service.store.save(project, 'single_film_ready_for_extension')
         return service.launch(project, 'plan', lambda job: worker(service, job), extra={
             'auto_render': payload.get('auto_render') is True,
-            'extension': {'count': count, 'duration': duration, 'idea': idea.strip(), **continuity},
+            'extension': {'count': count, 'duration': duration, 'idea': idea.strip(), 'user_input': idea, **continuity},
             'project_status_before': project['status'], 'message': 'Сценарист придумывает продолжение фильма'})
 
 
@@ -136,6 +136,12 @@ def worker(service, job):
         current['pending_extension'] = {'start':len(current['scenes']), 'plan_prefix':current['plan'].rstrip()}
         if job.get('auto_render') and (len(current['scenes'])==1 or current.get('auto_film_mode')):
             current['auto_film_chain']={'scene_index':len(current['scenes'])}
+        previous_scene = current['scenes'][-1]
+        for scene in scenes:
+            scene['user_request'] = {'text': job['extension'].get('user_input', job['extension']['idea']), 'kind': 'extension',
+                                     'job_id': job['id'], 'parent_scene_id': previous_scene['id'],
+                                     'parent_take_id': previous_scene.get('accepted_take_id')}
+            previous_scene = scene
         current['scenes'].extend(scenes)
         current['scene_count'] = len(current['scenes'])
         if current.get('duration_mode') == 'total':

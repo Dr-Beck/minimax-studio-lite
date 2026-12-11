@@ -18,6 +18,7 @@ AUTH_FILES = {'auth.json', 'config.toml'}
 
 
 def roots(root):
+    from .h3_terms import acceptance_path
     root = Path(root).resolve()
     # No user-supplied paths. Preserve connections, keys and installed runtimes.
     paths = [root / 'Output', root / 'Проекты', root / 'Референсы']
@@ -29,7 +30,8 @@ def roots(root):
                   if not p.is_dir() or read_json(p/'project.json',{}).get('workspace')!='refmod'] if (data/'projects').is_dir() else []
     private = data / 'private'
     if private.exists():
-        paths += [p for p in private.iterdir() if os.path.normcase(p.name) not in ('credentials.json', 'motion-local.json')]
+        protected = {'credentials.json', 'motion-local.json', acceptance_path(root).name}
+        paths += [p for p in private.iterdir() if os.path.normcase(p.name) not in {os.path.normcase(name) for name in protected}]
     paths += [root / 'engine' / name for name in ('input', 'output', 'temp', 'user')]
     paths += [root / 'runtime' / name for name in RUNTIME_DATA]
     runtime = root / 'runtime'
@@ -203,14 +205,16 @@ def run_pending(root):
         marker.unlink(missing_ok=True)
         return {'completed':False,'cancelled':True}
     files=request['files'];directories=request['directories']; entries=[]
-    protected_motion = os.path.normcase(os.path.abspath(root / 'data/private/motion-local.json'))
+    from .h3_terms import acceptance_path
+    protected_settings = {os.path.normcase(os.path.abspath(p)) for p in
+                          (root / 'data/private/motion-local.json', acceptance_path(root))}
     skipped_saved_settings = 0
     for row in files:
         if not isinstance(row,list) or len(row)!=2 or not isinstance(row[0],str) or not isinstance(row[1],list):
             raise StudioError('Некорректный снимок очистки; данные сохранены.',409)
         path=root / row[0]
         # A snapshot created by an older Studio may still include this setting.
-        if os.path.normcase(os.path.abspath(path)) == protected_motion:
+        if os.path.normcase(os.path.abspath(path)) in protected_settings:
             skipped_saved_settings += 1
             continue
         checked_tree(root,path)

@@ -48,12 +48,12 @@ def estimate(pose, frame, selected):
     return first, 1
 
 
-def extract(path, sample_fps):
+def extract(path, sample_fps, tail_seconds=None, assets_dir=ASSETS):
     cv2.setNumThreads(2)
-    person = MPPersonDet(str(ASSETS / 'person_detection_mediapipe_2023mar.onnx'),
+    person = MPPersonDet(str(assets_dir / 'person_detection_mediapipe_2023mar.onnx'),
                          scoreThreshold=.5, backendId=cv2.dnn.DNN_BACKEND_OPENCV,
                          targetId=cv2.dnn.DNN_TARGET_CPU)
-    pose = MPPose(str(ASSETS / 'pose_estimation_mediapipe_2023mar.onnx'),
+    pose = MPPose(str(assets_dir / 'pose_estimation_mediapipe_2023mar.onnx'),
                   confThreshold=.5, backendId=cv2.dnn.DNN_BACKEND_OPENCV,
                   targetId=cv2.dnn.DNN_TARGET_CPU)
     cap = cv2.VideoCapture(str(path))
@@ -64,7 +64,11 @@ def extract(path, sample_fps):
         raise ValueError('video_fps_unavailable')
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    samples, index, next_time = [], 0, 0.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    start = max(0, total_frames - math.ceil(tail_seconds * fps)) if tail_seconds and total_frames > 0 else 0
+    if start:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start)
+    samples, index, next_time = [], start, start / fps
     try:
         while True:
             ok, frame = cap.read()
@@ -72,7 +76,7 @@ def extract(path, sample_fps):
                 break
             time = index / fps
             index += 1
-            if time + .5 / fps < next_time:
+            if time + .5 / fps < next_time and not (tail_seconds and total_frames > 0 and index == total_frames):
                 continue
             next_time += 1 / sample_fps
             detections = person.infer(frame)
@@ -83,7 +87,7 @@ def extract(path, sample_fps):
                 if found is not None:
                     sample['roi_scale'] = roi_scale
                     sample['pose_confidence'] = round(float(found[-1]), 4)
-                    for name, point in zip(NAMES, found[1][:33]):
+                    for name, point, world in zip(NAMES, found[1][:33], found[2][:33]):
                         x, y, z, visibility, presence = (float(v) for v in point)
                         if all(math.isfinite(v) for v in (x, y, z, visibility, presence)):
                             sample['landmarks'][name] = {
@@ -91,6 +95,8 @@ def extract(path, sample_fps):
                                 'z': round(z / width, 5), 'visibility': round(visibility, 4),
                                 'presence': round(presence, 4),
                             }
+                            if all(math.isfinite(float(v)) for v in world):
+                                sample['landmarks'][name]['world'] = [round(float(v), 5) for v in world]
             samples.append(sample)
     finally:
         cap.release()
@@ -105,11 +111,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('video')
     parser.add_argument('--fps', type=float, default=2)
+    parser.add_argument('--tail-seconds', type=float)
+    parser.add_argument('--assets-dir', type=Path, default=ASSETS)
     args = parser.parse_args()
     try:
         if not 0 < args.fps <= 30:
             raise ValueError('invalid_sample_fps')
-        print(json.dumps(extract(args.video, args.fps), ensure_ascii=False, allow_nan=False))
+        if args.tail_seconds is not None and not 0 < args.tail_seconds <= 10:
+            raise ValueError('invalid_tail_seconds')
+        print(json.dumps(extract(args.video, args.fps, args.tail_seconds, args.assets_dir), ensure_ascii=False, allow_nan=False))
     except Exception as exc:
         print(str(exc), file=sys.stderr)
         print(json.dumps({'status': 'unavailable', 'reason': type(exc).__name__}))

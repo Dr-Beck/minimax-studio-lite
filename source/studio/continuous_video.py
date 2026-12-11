@@ -16,6 +16,8 @@ def _rebind_references(project, old_id, new_id):
     for asset in project.get('references', []):
         if asset.get('motion_scene_id') == old_id:
             asset['motion_scene_id'] = new_id
+        if asset.get('reference_scene_id') == old_id:
+            asset['reference_scene_id'] = new_id
 
 
 def _branch(service, source):

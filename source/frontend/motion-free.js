@@ -1,6 +1,6 @@
 'use strict';
 
-function installFreeMotion({get, mark, action, request, project, index, say, refresh, setCameraKey, beginPoseRestore}) {
+function installFreeMotion({get, mark, action, request, project, index, say, refresh, setCameraKey, beginPoseRestore, targetFields=()=>({}), sceneTarget=false}) {
   const el = id => document.getElementById(id);
   const xyz = ['X','Y','Z'];
   const primaryJoints = ['Hips','Spine1','Chest','Head','LeftArm','LeftForeArm','LeftHand',
@@ -510,7 +510,7 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
     el('motion-direct-options').hidden=!hasPreview||(free&&!!data?.story)||!!data?.import;
     document.querySelector('.motion-save').hidden=free&&!hasPreview;
     document.querySelector('.motion-preview').hidden=free&&!hasPreview;
-    el('motion-generate-panel').hidden=!el('movie-result').getAttribute('src')&&!el('story-result').getAttribute('src')&&(!hasPreview||(free&&!!data?.story&&!data?.import));
+    el('motion-generate-panel').hidden=!el('movie-result').getAttribute('src')&&!el('story-result').getAttribute('src')&&(!hasPreview||(free&&!!data?.story&&!data?.import&&!sceneTarget));
     el('render-phone').hidden=free||hasPreview;el('render-phone').disabled=el('render').disabled||generating;
     document.querySelector('.grid').classList.toggle('motion-first-step',!!free&&!hasPreview);
 
@@ -576,7 +576,8 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
       if(movieJob)timer=setTimeout(movieStatus,3000);
     } finally { const s=get();controls(s.data,s.dirty,s.busy); }
   }
-  el('generate-movie').onclick=async()=>{
+  const fallback=document.createElement('div'),fallbackText=document.createElement('p'),fallbackButton=document.createElement('button');fallback.hidden=true;fallbackText.textContent=globalThis.studioEnglish?'Use the last frame of the previous part with the motion reference. A 15-second choice produces approximately 15.08 seconds. Native video and audio continuation will not be used; scene settings remain unchanged.':'Использовать последний кадр предыдущей части вместе с движением. При выборе 15 секунд результат составит примерно 15,08 с. Непрерывное продолжение видео и звука не применяется; настройки части сохраняются.';fallbackButton.type='button';fallbackButton.textContent=globalThis.studioEnglish?'Create from the last frame':'Создать от последнего кадра';fallback.append(fallbackText,fallbackButton);el('movie-status').after(fallback);
+  async function startMovie(boundaryFrameFallback=false){
     const s=get(); if(submittingMovie||movieJob||s.dirty)return;
     submittingMovie=true;controls(s.data,s.dirty,s.busy);
     try{
@@ -585,17 +586,19 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
       const useFullImport=!!s.data?.import && el('movie-duration').value==='';
       const duration=useFullImport ? undefined : el('movie-duration').value==='' ? +video.duration.toFixed(2) : el('movie-duration').valueAsNumber;
       if(!useFullImport && (!Number.isFinite(duration)||duration<2||duration>15))throw new Error((globalThis.studioEnglish?"Choose a video duration between 2 and 15 seconds.":"Выберите длительность видео от 2 до 15 секунд."));
-      const signature=JSON.stringify([s.data.render.token,description,prompt,duration]);
+      const signature=JSON.stringify([targetFields(),s.data.render.token,description,prompt,duration,boundaryFrameFallback]);
       let pending;
       try {pending=JSON.parse(sessionStorage.getItem(key));}catch{}
       if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
       sessionStorage.setItem(key,JSON.stringify(pending));
       const result=await request('/api/motion/action',{action:'video',project_id:project,scene_index:index,
-        revision:s.data.revision,description,...(prompt.trim()?{prompt}:{}),...(duration===undefined?{}:{duration}),request_id:pending.id});
+        revision:s.data.revision,...targetFields(),preview_token:s.data.render.token,description,...(prompt.trim()?{prompt}:{}),...(duration===undefined?{}:{duration}),...(boundaryFrameFallback?{boundary_frame_fallback:true}:{}),request_id:pending.id});
       sessionStorage.removeItem(key);
+      fallback.hidden=true;
       movieJob=result.job_id; await movieStatus();
-    }catch(error){el('movie-status').textContent=error.message;}
+    }catch(error){el('movie-status').textContent=error.message;fallback.hidden=error.code!=='motion_context_budget';if(!fallback.hidden)fallbackButton.focus();}
     finally{submittingMovie=false;await refresh();}
-  };
+  }
+  el('generate-movie').onclick=()=>startMovie(false);fallbackButton.onclick=()=>startMovie(true);
   return {paint,controls,loadJoints,movieStatus,savePoseAndRender,isEditing:()=>editing};
 }

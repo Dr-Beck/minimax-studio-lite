@@ -31,7 +31,107 @@ def _checked(store, pid, data):
     project = store.get(pid)
     if type(data.get('revision')) is not int or data['revision'] != project['revision']:
         raise revision_error(project)
-    return project, _scene(project, data.get('scene_index', 0))
+    index = data.get('scene_index', 0)
+    scene = _scene(project, index)
+    if 'scene_id' in data and data['scene_id'] != scene.get('id'):
+        raise StudioError('Выбранная часть изменилась. Откройте её снова; движение сохранено.', 409, code='motion_target_changed')
+    if 'take_id' in data and data['take_id'] is not None and not any(t.get('id') == data['take_id'] for t in scene.get('takes', [])):
+        raise StudioError('Выбранный вариант этой части не найден.', 409, code='motion_target_changed')
+    if 'parent_take_id' in data and data['parent_take_id'] != _parent(project, index, data.get('take_id')):
+        raise StudioError('Родительский дубль изменился. Обновите привязку движения.', 409, code='motion_parent_changed')
+    return project, scene
+
+
+def _parent(project, index, take_id=None):
+    if not index:
+        return None
+    scene = _scene(project, index)
+    selected = next((t for t in scene.get('takes', []) if take_id and t.get('id') == take_id), None)
+    config = (selected or {}).get('config') or {}
+    if config.get('boundary_parent_take_id'):
+        return config['boundary_parent_take_id']
+    if 'previous_take_id' in config:
+        return config['previous_take_id']
+    return project['scenes'][index - 1].get('accepted_take_id')
+
+
+def _target(project, index, take_id=None):
+    scene = _scene(project, index)
+    return {'scene_id': scene.get('id'), 'scene_index': index,
+            'take_id': take_id, 'parent_take_id': _parent(project, index, take_id)}
+
+
+def _preview_binding(project, index, data):
+    if not any(k in data for k in ('scene_id', 'take_id', 'parent_take_id')):
+        return None
+    return _target(project, index, data.get('take_id'))
+
+
+def _boundary(service, project, index, take_id=None):
+    """Expose the actual parent video and, separately, its recorded motion guide."""
+    from .storage import contained, read_json
+    parent = _parent(project, index, take_id)
+    boundary = {'parent_take_id': parent, 'video_url': None, 'camera_point': None, 'pose': None}
+    if not parent:
+        return boundary
+    take = next((t for t in project['scenes'][index - 1].get('takes', [])
+                 if t.get('id') == parent and t.get('status') == 'completed'), None)
+    if not take:
+        return boundary
+    try:
+        parent = identifier(parent)
+        root = service.store.project_dir(project['id'])
+        folder = contained(root, 'takes/' + parent)
+        # Match the video presented by Studio, including the composite when available.
+        name = 'composite.mp4' if take.get('composite') else 'video.mp4'
+        if (folder / name).is_file():
+            boundary['video_url'] = f'/media/{project["id"]}/takes/{parent}/{name}'
+        request = read_json(folder / 'request.json', {})
+        render = (((request.get('scene') or {}).get('motion') or {}).get('render') or {})
+        if render.get('status') != 'completed':
+            return boundary
+        def samples(key):
+            path = render.get(key)
+            return read_json(contained(root, path), {}) if isinstance(path, str) else {}
+        camera = samples('camera_samples')
+        frames = camera.get('frames', []) if isinstance(camera, dict) else camera
+        last = frames[-1] if isinstance(frames, list) and frames else None
+        point = last.get('main', last) if isinstance(last, dict) else None
+        if isinstance(point, dict) and 'eye' in point and 'target' in point:
+            boundary['camera_point'] = {'time': 0, 'eye': point['eye'], 'target': point['target']}
+        pose = samples('pose_samples')
+        if isinstance(pose, dict) and isinstance(pose.get('joints'), list) and pose['joints']:
+            boundary['pose'] = {'names': pose.get('names', []), 'joints': pose['joints'][-1]}
+        if boundary['camera_point'] or boundary['pose']:
+            boundary['guide_source'] = 'parent_motion_preview_not_verified_against_video'
+    except (StudioError, OSError, ValueError, TypeError, KeyError):
+        pass
+    return boundary
+
+
+def _boundary_motion_path(service, project, index, take_id=None):
+    """Resolve only the unedited SOMA motion recorded in the accepted take."""
+    from .storage import contained, read_json
+    parent = _parent(project, index, take_id)
+    if not parent:
+        return None
+    try:
+        parent = identifier(parent)
+        previous = project['scenes'][index - 1]
+        if not any(t.get('id') == parent and t.get('status') == 'completed' for t in previous.get('takes', [])):
+            return None
+        root = service.store.project_dir(project['id'])
+        request = read_json(contained(root, 'takes/' + parent + '/request.json'), {})
+        motion = (request.get('scene') or {}).get('motion') or {}
+        if (motion.get('scene') or {}).get('pose_edits'):
+            return None
+        path = motion.get('motion_path')
+        if not isinstance(path, str) or not path.lower().endswith('.npz'):
+            return None
+        resolved = contained(root, path)
+        return resolved if resolved.is_file() and not resolved.is_symlink() else None
+    except (StudioError, OSError, TypeError, ValueError):
+        return None
 
 
 def _merge(base, patch):
@@ -85,7 +185,7 @@ def _validate(value):
     return copy.deepcopy(value)
 
 
-def view(service, pid, index=0):
+def view(service, pid, index=0, take_id=None):
     with service.store.lock:
         project = service.store.get(pid)
         scene = _scene(project, index)
@@ -137,7 +237,11 @@ def view(service, pid, index=0):
         if status.get('status') == 'generating' and status.get('generation_token') == generation.get('token'):
             status['status'] = {'running':'generating', 'cancelling':'generating', 'completed':'completed', 'failed':'failed', 'cancelled':'failed', 'interrupted':'interrupted', 'conflict':'conflict'}.get(generation.get('status'),'generating')
             if generation.get('error'): status['error']=generation['error']
-        result = {'project_id': pid, 'scene_index': index, 'revision': project['revision'],
+        boundary = _boundary(service, project, index, take_id)
+        observation = motion.get('boundary_observation') or {}
+        if observation.get('parent_take_id') == boundary.get('parent_take_id') and boundary.get('parent_take_id'):
+            boundary['observation'] = copy.deepcopy(observation)
+        result = {'project_id': pid, 'scene_index': index, 'revision': project['revision'], 'target': _target(project, index, take_id), 'boundary': boundary,
                 'aspect_ratio': project.get('aspect_ratio', '16:9'), 'frame_size': list(project_dimensions(project)), 'scene': data, 'generation': generation, 'render': render, 'previous_render': previous, 'can_undo': bool(motion.get('undo')),
                 'import': copy.deepcopy(motion.get('import')), 'story': copy.deepcopy(motion.get('story')), 'story_draft': copy.deepcopy(motion.get('story_draft')),
                 'story_edit_draft': copy.deepcopy(motion.get('story_edit_draft')), 'story_status': status}
@@ -171,7 +275,7 @@ def change(service, pid, data, action):
                 raise StudioError('Правка движения должна быть объектом.')
             value = data.get('scene') if action == 'save' else _merge(current, data['patch'])
             # Explicit camera keys are absolute unless their author opts into tracking.
-            if action == 'patch' and 'camera_points' in data['patch'] and 'camera_follow' not in data['patch']:
+            if action == 'patch' and _mode(value) == 'free' and 'camera_points' in data['patch'] and 'camera_follow' not in data['patch']:
                 value['camera_follow'] = False
             value = _validate(value)
             history = motion.setdefault('undo', [])
@@ -253,7 +357,7 @@ def _cleanup(service, project, scene):
             if not isinstance(files, list):
                 continue
             for name in files:
-                if not isinstance(name, str) or not re.fullmatch(r'(?:scene\.json|selected\.npz|source\.(?:npz|bvh|fbx)|import\.json|motion_00(?:_steps_adjusted_[a-f0-9]{12})?\.npz|step-quality\.json|manifest\.json|request\.json|worker\.log|(?:pose|camera)(?:-samples)?-[a-f0-9]{12}\.json|(?:main|side)(?:-still)?-[a-f0-9]{12}\.(?:mp4|png))', name):
+                if not isinstance(name, str) or not re.fullmatch(r'(?:scene\.json|selected\.npz|source\.(?:npz|bvh|fbx)|import\.json|motion_00(?:_steps_adjusted_[a-f0-9]{12})?\.npz|boundary-[a-f0-9]{12}\.npz|step-quality\.json|manifest\.json|request\.json|worker\.log|(?:pose|camera)(?:-samples)?-[a-f0-9]{12}\.json|(?:main|side)(?:-still)?-[a-f0-9]{12}\.(?:mp4|png))', name):
                     continue
                 item = folder / name
                 if not item.is_symlink() and not getattr(item, 'is_junction', lambda: False)():
@@ -304,6 +408,7 @@ def render(service, pid, data):
         if key in _scene_running(service):
             raise StudioError('Рендер этой сцены уже выполняется.', 409)
         snapshot = _validate(motion.get('scene', DEFAULT))
+        binding = _preview_binding(project, index, data)
         ratio = project.get('aspect_ratio', '16:9')
         from .resolution import project_dimensions
         preview_size = project_dimensions(project)
@@ -340,6 +445,8 @@ def render(service, pid, data):
             result = {'status': 'completed', 'token': token, 'aspect_ratio': ratio, 'frame_size': list(preview_size),
                       'main': str(Path(output['main']).relative_to(service.store.project_dir(pid))),
                       'side': str(Path(output['side']).relative_to(service.store.project_dir(pid)))}
+            if binding is not None:
+                result['target'] = binding
             for name in ('camera_samples', 'main_still', 'side_still'):
                 if output.get(name):
                     result[name] = str(Path(output[name]).relative_to(service.store.project_dir(pid)))
@@ -386,6 +493,11 @@ def apply(service, pid, data):
     with service.store.lock:
         project, target = _checked(service.store, pid, data)
         result = target.get('motion', {}).get('render', {})
+        if 'preview_token' in data and data['preview_token'] != result.get('token'):
+            raise StudioError('Предпросмотр изменился. Выберите актуальное движение.', 409, code='motion_preview_changed')
+        binding = result.get('target')
+        if binding is not None and binding != _target(project, index, data.get('take_id')):
+            raise StudioError('Привязка предпросмотра изменилась. Обновите её и рассчитайте предпросмотр.', 409, code='motion_target_changed')
         if view(service, pid, index)['render'].get('status') != 'completed':
             raise StudioError('Сначала подготовьте видео движения для выбранного формата.', 409)
         path = contained(service.store.project_dir(pid), result['main'])
@@ -409,6 +521,46 @@ def apply(service, pid, data):
 
 
 def action(service, pid, data, name):
+    if name == 'analyze_boundary':
+        from .motion_anchors import analyze
+        from .storage import contained
+        index = data.get('scene_index', 0)
+        with service.store.lock:
+            project, target = _checked(service.store, pid, data)
+            scene_id = target['id']
+            boundary = _boundary(service, project, index, data.get('take_id'))
+            parent = boundary['parent_take_id']
+            url = boundary.get('video_url')
+            prefix = f'/media/{pid}/'
+            if not url or not url.startswith(prefix):
+                raise StudioError('Видео родительского дубля недоступно. Настройте позу по доступному кадру вручную.', 409)
+            video = contained(service.store.project_dir(pid), url[len(prefix):])
+        result = analyze(video, sample_fps=4, tail_seconds=1)
+        result['parent_take_id'] = parent
+        result['notice'] = ('Положение суставов оценено по видео. Сверьте точки с кадром; 3D-координаты и ракурс приблизительны.'
+                            if result.get('status') == 'ok' else
+                            'Не удалось надёжно распознать позу. Настройте её и ракурс вручную.')
+        with service.store.lock:
+            project = service.store.get(pid)
+            target = _scene(project, index)
+            if target.get('id') != scene_id or _parent(project, index, data.get('take_id')) != parent:
+                raise StudioError('Цель изменилась во время анализа. Откройте нужную часть и повторите.', 409, code='motion_target_changed')
+            target.setdefault('motion', {})['boundary_observation'] = result
+            service.store.save(project, 'motion_boundary_observed')
+        return view(service, pid, index, data.get('take_id'))
+    if name == 'use_parent_camera':
+        with service.store.lock:
+            project, target = _checked(service.store, pid, data)
+            index = data.get('scene_index', 0)
+            point = _boundary(service, project, index, data.get('take_id')).get('camera_point')
+            if not point:
+                raise StudioError('Камера предыдущей постановки неизвестна. Настройте её по кадру вручную.', 409)
+            current = _current(target.get('motion') or {})
+            points = [point] + [p for p in current.get('camera_points', []) if p.get('time') != 0]
+            patch = {'camera_points': points}
+            if _mode(current) == 'free':
+                patch['camera_follow'] = False
+            return change(service, pid, {**data, 'patch': patch}, 'patch')
     if name in ('library_trash','library_restore'):
         from .motion.library import set_trashed
         return set_trashed(service,pid,data,name=='library_trash')
@@ -597,7 +749,7 @@ def route(handler, path, method):
             index = int(query.get('scene_index', ['0'])[0])
         except (KeyError, ValueError):
             raise StudioError('Укажите проект и сцену.')
-        handler.send_json(view(handler.service, pid, index))
+        handler.send_json(view(handler.service, pid, index, query.get('take_id', [None])[0]))
         return True
     if path == '/api/motion/import' and method == 'POST':
         query = parse_qs(urlsplit(handler.path).query)

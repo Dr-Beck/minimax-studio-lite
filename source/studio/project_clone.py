@@ -76,7 +76,7 @@ def clone(service, project_id, payload, *, console=None, request_id=None):
         def remap(value):
             if isinstance(value, dict):
                 for key, child in value.items():
-                    if key in ('motion_scene_id', 'memory_source') and isinstance(child, str) and child in mapping:
+                    if key in ('motion_scene_id', 'reference_scene_id', 'memory_source') and isinstance(child, str) and child in mapping:
                         value[key] = mapping[child]
                     else:
                         remap(child)

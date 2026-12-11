@@ -449,6 +449,7 @@
   },true);
   // Persist editable drafts, not credentials or model settings. Revisions remain untouched.
   try{const saved=JSON.parse(localStorage.getItem('minimax:editable-drafts')||'[]');if(Array.isArray(saved))for(const [k,v] of saved)if(typeof k==='string'&&v&&typeof v.values==='object'&&!state.drafts.has(k))state.drafts.set(k,v);}catch{}
+  if(state.project)restoreSceneDrafts(state.project);
   let draftSignature='';
   function update(){
     const p=state.project,s=sceneObject(),t=currentTake(),ready=s?.prompt_state==='ready',dirty=!!draft('scene');filmSource();
@@ -510,16 +511,46 @@
   const status=document.createElement('span');status.id='save-status';status.setAttribute('role','status');
   const button=document.createElement('button');button.type='button';button.id='save-all';button.textContent=(globalThis.studioEnglish?"Save now":"Сохранить сейчас");
   document.querySelector('.studio-page-actions').append(status,button);
-  let timer=null,inflight=null,failure='';
+  let timer=null,inflight=null,flushing=null,failure='';
+  const recovery=document.createElement('dialog');
+  recovery.innerHTML='<h2></h2><p></p><div></div><button type="button" data-close></button>';
+  recovery.querySelector('h2').textContent=globalThis.studioEnglish?'Draft recovery':'Восстановление черновиков';
+  recovery.querySelector('p').textContent=globalThis.studioEnglish?'These drafts need a scene choice. Review the content before applying it.':'Этим черновикам нужно выбрать сцену. Проверьте содержимое перед применением.';
+  recovery.querySelector('[data-close]').textContent=globalThis.studioEnglish?'Close':'Закрыть';
+  recovery.querySelector('[data-close]').onclick=()=>recovery.close();document.body.append(recovery);
+  const recoverButton=document.createElement('button');recoverButton.type='button';recoverButton.textContent=globalThis.studioEnglish?'Recover drafts':'Разобрать черновики';button.after(recoverButton);
+  function showRecovery(){const list=recovery.querySelector('div');list.replaceChildren();for(const [key,d] of state.drafts){if(!d.needsReview)continue;const row=document.createElement('section'),title=document.createElement('p'),content=document.createElement('textarea'),copy=document.createElement('button'),apply=document.createElement('button');title.textContent=key+' · '+(d.reviewReason||'');content.value=JSON.stringify(d.values,null,2);content.readOnly=true;copy.type=apply.type='button';copy.textContent=globalThis.studioEnglish?'Copy':'Копировать';copy.onclick=()=>{content.select();document.execCommand('copy');};apply.textContent=globalThis.studioEnglish?'Apply to selected scene':'Применить к выбранной сцене';apply.disabled=!sceneObject()||!(key.startsWith(state.selected+':scene:')||(key.startsWith(state.selected+':review:')&&d.reviewKind==='scene'));apply.onclick=()=>{const scene=sceneObject();if(!scene)return;const nextKey=draftKey('scene');if(state.drafts.has(nextKey)&&nextKey!==key){notify(globalThis.studioEnglish?'The selected scene already has a draft.':'У выбранной сцены уже есть черновик.');return;}state.drafts.delete(key);state.drafts.set(nextKey,{...d,needsReview:false,reviewReason:'',projectId:state.selected,sceneId:scene.id,revision:state.project.revision,values:{...d.values,index:scene.index,id:scene.id}});localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));recovery.close();fillForms();draw();};row.append(title,content,copy,apply);list.append(row);}recovery.showModal();}
+  recoverButton.onclick=showRecovery;
   const entries=()=>[...state.drafts].filter(([key])=>key.startsWith((state.selected||'new')+':'));
-  function draw(){const dirty=entries().length;status.textContent=inflight?(globalThis.studioEnglish?"Saving…":"Сохраняем…"):failure?(globalThis.studioEnglish?"Not saved: ":"Не сохранено: ")+failure:dirty?(state.selected?(globalThis.studioEnglish?"Unsaved changes":"Есть изменения"):(globalThis.studioEnglish?"Browser draft":"Черновик в браузере")):state.selected?(globalThis.studioEnglish?"Saved":"Сохранено"):(globalThis.studioEnglish?'New project':'Новый проект');button.hidden=!failure;button.disabled=!state.selected||!dirty||!!inflight;}
+  function draw(){recoverButton.hidden=![...state.drafts.values()].some(d=>d.needsReview);const dirty=entries().length;status.textContent=inflight?(globalThis.studioEnglish?"Saving…":"Сохраняем…"):failure?(globalThis.studioEnglish?"Not saved: ":"Не сохранено: ")+failure:dirty?(state.selected?(globalThis.studioEnglish?"Unsaved changes":"Есть изменения"):(globalThis.studioEnglish?"Browser draft":"Черновик в браузере")):state.selected?(globalThis.studioEnglish?"Saved":"Сохранено"):(globalThis.studioEnglish?'New project':'Новый проект');button.hidden=!failure;button.disabled=!state.selected||!dirty||!!inflight;}
   async function flush(snapshot=null){
+    if(flushing)await flushing;
+    const operation=flushOne(snapshot);flushing=operation;
+    try{return await operation;}finally{if(flushing===operation)flushing=null;}
+  }
+  async function flushOne(snapshot=null){
     clearTimeout(timer);
     if(inflight)await inflight;
     const pid=snapshot?snapshot.projectId:state.selected;
     const protectOriginal=!snapshot&&window.studioDuration?.continuous()&&hasFinishedVideo();
-    const selected=snapshot?[...state.drafts].filter(([key])=>key.startsWith(pid+':')&&!(key.split(':')[1]==='idea'&&snapshot.excludeIdea)):entries().filter(([key])=>!(key.split(':')[1]==='idea'&&state.project?.plan&&changedIdea())&&!(protectOriginal&&['idea','scene'].includes(key.split(':')[1])));
+    let selected=snapshot?[...state.drafts].filter(([key])=>key.startsWith(pid+':')&&!(key.split(':')[1]==='idea'&&snapshot.excludeIdea)):entries().filter(([key])=>!(key.split(':')[1]==='idea'&&state.project?.plan&&changedIdea())&&!(protectOriginal&&['idea','scene'].includes(key.split(':')[1])));
     if(!pid||!selected.length)return;
+    const current=await api('/api/projects/'+encodeURIComponent(pid));
+    const candidates=new Map();
+    for(const [key,d] of selected){
+      if(key.split(':')[1]!=='scene')continue;
+      const id=d.sceneId||d.values?.id;
+      let scene=id?current.scenes?.find(s=>s.id===id):null;
+      if(!id&&d.revision===current.revision&&Number.isInteger(d.values?.index)&&key===pid+':scene:'+d.values.index)scene=current.scenes?.find(s=>s.index===d.values.index);
+      if(d.needsReview||!scene){
+        d.needsReview=true;d.reviewReason=globalThis.studioEnglish?'Scene cannot be identified uniquely':'Не удалось однозначно определить сцену';
+      }else{d.sceneId=scene.id;d.projectId=pid;d.values={...d.values,id:scene.id,index:scene.index};const group=candidates.get(scene.id)||[];group.push([key,d]);candidates.set(scene.id,group);}
+    }
+    for(const group of candidates.values())if(group.length>1)for(const [,d] of group){d.needsReview=true;d.reviewReason=globalThis.studioEnglish?'Multiple drafts for the same scene':'Несколько черновиков одной сцены';}
+    for(const group of candidates.values())if(group.length===1){const [key,d]=group[0],newKey=pid+':scene:'+d.sceneId;if(key!==newKey&&!state.drafts.has(newKey)){state.drafts.delete(key);state.drafts.set(newKey,d);const row=selected.find(item=>item[0]===key);row[0]=newKey;}}
+    try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}
+    selected=selected.filter(([,d])=>!d.needsReview);
+    draw();if(!selected.length)return;
     if(selected.some(([key])=>state.conflicts.has(key)))throw new Error((globalThis.studioEnglish?"There is a version conflict. Compare changes before saving.":"Есть конфликт версий. Сравните изменения перед сохранением."));
     const revisions=new Set(selected.map(([,d])=>d.revision));
     if(revisions.size!==1){selected.forEach(([key])=>state.conflicts.add(key));throw new Error((globalThis.studioEnglish?"Drafts belong to different project versions. Compare changes before saving.":"Черновики относятся к разным версиям проекта. Сравните изменения перед сохранением."));}
@@ -534,14 +565,13 @@
       if(state.selected===pid)state.project=result;
       try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}
       if(snapshot)return result;
-      if(snapshot)return result;
     }catch(e){failure=explainError(e.message);if(isRevisionConflict(e))selected.forEach(([key])=>state.conflicts.add(key));throw e;}
     finally{inflight=null;draw();if(state.selected===pid){controls();window.studioEditing?.update();}}})();draw();return await inflight;
   }
   function schedule(){clearTimeout(timer);failure='';draw();timer=setTimeout(()=>{if(state.busy){schedule();return;}flush().catch(()=>draw());},2000);}
   window.studioSave={flush,schedule};button.onclick=()=>flush().catch(e=>notify(e.message));
-  $('rebase-edits').onclick=()=>mutation(async()=>{if(inflight)await inflight.catch(()=>{});state.project=await api(apiPath());for(const [key,d] of entries()){d.revision=state.project.revision;state.conflicts.delete(key);}failure='';await flush();},{skipSave:true});
-  $('reload-edits').onclick=()=>mutation(async()=>{if(inflight)await inflight.catch(()=>{});state.project=await api(apiPath());for(const [key] of entries()){state.drafts.delete(key);state.conflicts.delete(key);}failure='';try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}draw();},{skipSave:true});
+  $('rebase-edits').onclick=()=>mutation(async()=>{if(inflight)await inflight.catch(()=>{});state.project=await api(apiPath());for(const [key,d] of entries()){if(d.needsReview)continue;d.revision=state.project.revision;state.conflicts.delete(key);}failure='';await flush();},{skipSave:true});
+  $('reload-edits').onclick=()=>mutation(async()=>{if(inflight)await inflight.catch(()=>{});state.project=await api(apiPath());for(const [key,d] of entries()){if(d.needsReview)continue;state.drafts.delete(key);state.conflicts.delete(key);}failure='';try{localStorage.setItem('minimax:editable-drafts',JSON.stringify([...state.drafts]));}catch{}draw();},{skipSave:true});
 
   const old=window.studioUX.update;window.studioUX.update=()=>{old();draw();};draw();
 })();

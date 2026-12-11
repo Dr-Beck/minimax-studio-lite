@@ -310,7 +310,7 @@ def _make_child(service, original, source_index, story, part, reference, previou
         scene.update(generation_mode='keyframes', keyframe_model='ref2va')
     roles=reference_roles(original); remap={}
     for asset in original.get('references', []):
-        if asset.get('motion_scene_id'):
+        if asset.get('motion_scene_id') or asset.get('reference_scene_id') not in (None, base['id']):
             continue
         attached=_clone_reference(store,original,child,asset,remap)
         role=roles.get(asset['id'],{})

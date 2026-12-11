@@ -34,13 +34,14 @@ def capability_key():
         return 'unavailable'
 
 
-def analyze(video_path, *, sample_fps=2):
+def analyze(video_path, *, sample_fps=2, tail_seconds=None):
     if capability_key() == 'unavailable':
         return {'status': 'unavailable', 'reason': 'pose_runtime_or_models_missing'}
     try:
         result = subprocess.run(
             [str(_python()), '-B', str(Path(__file__).with_name('motion_pose_worker.py')),
-             str(video_path), '--fps', str(sample_fps)],
+             str(video_path), '--fps', str(sample_fps), '--assets-dir', str(ASSETS),
+             *(['--tail-seconds', str(tail_seconds)] if tail_seconds is not None else [])],
             capture_output=True, text=True, encoding='utf-8', timeout=180,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             env={**os.environ, 'CUDA_VISIBLE_DEVICES': ''},

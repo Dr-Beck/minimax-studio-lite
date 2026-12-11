@@ -11,7 +11,7 @@ def references(project, index):
     scene_id = project['scenes'][index].get('id')
     return [asset for asset in project.get('references', [])
             if asset.get('kind') == 'video' and (asset.get('video_reference') or {}).get('long_motion') is True
-            and asset.get('motion_scene_id') in (None, scene_id)]
+            and asset.get('motion_scene_id') in (None, scene_id) and asset.get('reference_scene_id') in (None, scene_id)]
 
 
 def start(service, pid, payload):
