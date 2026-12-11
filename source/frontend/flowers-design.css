@@ -78,9 +78,6 @@
 :root:is([data-theme=flowers],[data-theme=blossom]) #idea-form>.form-grid :is(label,select,input){min-width:0}
 :root:is([data-theme=flowers],[data-theme=blossom]) :is(#idea-form,#creation-options) label{font-size:13px}
 :root:is([data-theme=flowers],[data-theme=blossom]) .resolution-control input[type=range]{accent-color:var(--accent);background:var(--surface)}
-:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-thumb{background:var(--accent);border-color:var(--accent)}
-:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-runnable-track{background:#efd8e4;border-color:#efd8e4;height:6px;border-radius:8px}
-:root:is([data-theme=flowers],[data-theme=blossom]) input[type=range]::-webkit-slider-thumb{margin-top:-5px;width:16px;height:16px;border-radius:50%}
 :root:is([data-theme=flowers],[data-theme=blossom]) #creation-options{top:24px;background:var(--panel);border-color:var(--line);border-radius:14px;padding:18px;gap:20px;box-shadow:0 8px 25px #a8567c08}
 :root:is([data-theme=flowers],[data-theme=blossom]) #creation-options h2{font-size:16px}
 :root:is([data-theme=flowers],[data-theme=blossom]) #creation-options #scene-characters-choose{width:100%;padding:11px;font-size:13px;text-align:left}

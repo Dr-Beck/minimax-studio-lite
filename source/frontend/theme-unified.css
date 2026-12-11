@@ -227,3 +227,10 @@
   html:root[data-theme] body.idea-first .steps {gap:4px;margin-bottom:12px}
   html:root[data-theme] body.idea-first .steps button {padding-inline:8px;gap:5px}
 }
+
+/* Keep the native thumb and track aligned with the browser's hit area. */
+:root body input[type=range]{
+  box-sizing:border-box;min-height:28px;min-width:0;padding:0;
+  touch-action:pan-y;vertical-align:middle;cursor:pointer;
+}
+:root body input[type=range]:disabled{cursor:default}

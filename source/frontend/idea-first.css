@@ -35,7 +35,9 @@
 .idea-first #idea-form>.form-grid{grid-template-columns:1fr 1fr;gap:12px}
 /* The labels share a caption row and a control row, even when a caption wraps. */
 :root body.idea-first #idea-form>.form-grid:has(#duration-mode){grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-:root body.idea-first #idea-form>.form-grid:has(#duration-mode)>label{display:grid;grid-template-rows:subgrid;grid-row:span 2;min-width:0;margin:0}
+:root body.idea-first #idea-form>.form-grid:has(#duration-mode)>label{display:grid;grid-row:span 2;min-width:0;margin:0}
+:root body.idea-first #idea-form>.form-grid:has(#duration-mode)>label:not(.resolution-control){grid-template-rows:subgrid}
+:root body.idea-first #idea-form>.form-grid:has(#duration-mode)>.resolution-control{align-content:start;gap:6px}
 :root body.idea-first #idea-form>.form-grid #long-motion-duration-hint{grid-column:1/-1}
 @media(max-width:700px){:root body.idea-first #idea-form>.form-grid:has(#duration-mode){grid-template-columns:1fr}}
 .idea-first #idea{min-height:125px}

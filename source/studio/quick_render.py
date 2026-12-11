@@ -49,6 +49,7 @@ def dispatch(console, action, pid, data):
             service.approve(pid, {'revision': project['revision']})
             project = store.get(pid)
         prep = console.prepare(pid, {'revision': project['revision'], 'scene_index': index,
+                                     **({'motion_full_steps': True} if data.get('motion_full_steps') is True else {}),
                                      **({'motion_target_take_id': data['motion_target_take_id']} if data.get('motion_target_take_id') else {}),
                                      **({'scene_duration_override': data['motion_duration']} if 'motion_duration' in data else {})})
         return {**console.dispatch('run', pid, {'prepared_id': prep['prepared_id']}),

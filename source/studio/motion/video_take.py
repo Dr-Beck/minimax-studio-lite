@@ -101,6 +101,8 @@ def start(service, pid, data):
     from ..agent_console import fingerprint
     from ..author_context import request_id as request_context
 
+    from ..generation_options import motion_full_steps, motion_overrides
+    full_steps = motion_full_steps(data)
     request_id = identifier(data.get('request_id') or request_context.get() or uid())
     digest = fingerprint({'project_id': pid, 'payload': {k: v for k, v in data.items() if k not in ('request_id', 'revision')}})
     receipt_path = service.store.data / 'private' / 'motion-video' / (request_id + '.json')
@@ -153,6 +155,8 @@ def start(service, pid, data):
                 description = brief.strip() or target.get('description') or updated.get('idea') or ''
                 prompt = supplied or _prompt(description, 'Follow the movement, timing and body poses shown in the motion reference.', labels, asset['id'])
                 options = {'prompt': prompt}
+                if full_steps:
+                    options.update(motion_overrides(updated['scenes'][index]))
                 result = start_long(service, pid, {'revision':updated['revision'], 'scene_index':index, 'asset_id':asset['id'], **options})
                 atomic_json(receipt_path, {**receipt, 'state':'completed', 'result':result})
                 return result
@@ -227,7 +231,7 @@ def start(service, pid, data):
                 receipt.update(state='dispatching', last_revision=project['revision'])
                 atomic_json(receipt_path, receipt)
                 result = service.render(pid, index, {'revision': project['revision'],
-                    'motion_boundary_asset_id': boundary['id'], 'motion_boundary_prompt': prompt,
+                    'motion_full_steps': full_steps, 'motion_boundary_asset_id': boundary['id'], 'motion_boundary_prompt': prompt,
                     **({'motion_target_take_id': effective['take_id']} if effective.get('take_id') else {}),
                     **({'scene_duration_override': duration} if duration is not None and duration != scene.get('duration') else {})})
                 job = service.jobs[result['job_id']]
@@ -240,7 +244,7 @@ def start(service, pid, data):
             atomic_json(receipt_path, receipt)
             # One scene can be rendered even if other scenes are not written.
             result = dispatch(AgentConsole(service), 'render', pid, {
-                'revision': project['revision'], 'scene_index': index, 'prompt': prompt, 'approve_plan': False,
+                'revision': project['revision'], 'scene_index': index, 'prompt': prompt, 'approve_plan': False, 'motion_full_steps': full_steps,
                 **({'motion_target_take_id': effective['take_id']} if effective.get('take_id') else {}),
                 **({'motion_duration': duration} if duration is not None and duration != scene.get('duration') else {})})
             job = service.jobs[result['job_id']]

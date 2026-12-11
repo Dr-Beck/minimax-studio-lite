@@ -586,13 +586,14 @@ function installFreeMotion({get, mark, action, request, project, index, say, ref
       const useFullImport=!!s.data?.import && el('movie-duration').value==='';
       const duration=useFullImport ? undefined : el('movie-duration').value==='' ? +video.duration.toFixed(2) : el('movie-duration').valueAsNumber;
       if(!useFullImport && (!Number.isFinite(duration)||duration<2||duration>15))throw new Error((globalThis.studioEnglish?"Choose a video duration between 2 and 15 seconds.":"Выберите длительность видео от 2 до 15 секунд."));
-      const signature=JSON.stringify([targetFields(),s.data.render.token,description,prompt,duration,boundaryFrameFallback]);
+      const motion_full_steps=!!el('motion-full-steps')?.checked;
+      const signature=JSON.stringify([targetFields(),s.data.render.token,description,prompt,duration,boundaryFrameFallback,motion_full_steps]);
       let pending;
       try {pending=JSON.parse(sessionStorage.getItem(key));}catch{}
       if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};
       sessionStorage.setItem(key,JSON.stringify(pending));
       const result=await request('/api/motion/action',{action:'video',project_id:project,scene_index:index,
-        revision:s.data.revision,...targetFields(),preview_token:s.data.render.token,description,...(prompt.trim()?{prompt}:{}),...(duration===undefined?{}:{duration}),...(boundaryFrameFallback?{boundary_frame_fallback:true}:{}),request_id:pending.id});
+        revision:s.data.revision,...targetFields(),preview_token:s.data.render.token,motion_full_steps,description,...(prompt.trim()?{prompt}:{}),...(duration===undefined?{}:{duration}),...(boundaryFrameFallback?{boundary_frame_fallback:true}:{}),request_id:pending.id});
       sessionStorage.removeItem(key);
       fallback.hidden=true;
       movieJob=result.job_id; await movieStatus();

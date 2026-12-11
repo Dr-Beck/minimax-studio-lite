@@ -40,16 +40,35 @@ try{for(let i=0;i<150&&!fs.existsSync(active);i++)await pause(100);const port=Nu
  assert(await js("(()=>{const c=document.querySelector('.boundary-observation-stage canvas');return [...c.getContext('2d').getImageData(0,0,c.width,c.height).data].some((v,i)=>i%4===3&&v>0)})()"));await shot('07-comparison');
  assert.equal(await js("document.getElementById('story-video').textContent"),'Создать новый дубль части 2');
  assert.equal(await js("document.getElementById('movie-duration').value"),'15');
+ assert.equal(await js("document.getElementById('motion-full-steps').checked"),false);
+ await js("document.getElementById('motion-full-steps').click();document.getElementById('story-video').scrollIntoView({block:'center'})");
+ await pause(300);await shot('07b-motion-quality');
  await js("window.__motionRequests=[];window.__originalFetch=window.fetch;window.fetch=async (url,options)=>{if(url==='/api/motion/action'&&options?.body){const body=JSON.parse(options.body);window.__motionRequests.push(body);if(body.boundary_frame_fallback)return new Response(JSON.stringify({error:'Тест: запуск H3 остановлен до GPU'}),{status:409,headers:{'Content-Type':'application/json'}});const response=await window.__originalFetch(url,options);window.__motionResponse=await response.clone().json();return response}return window.__originalFetch(url,options)};document.getElementById('story-video').click()");
  for(let i=0;i<100;i++){if(await js("window.__motionRequests.length>0"))break;await pause(100);if(i===99)throw Error('Selected part action did not dispatch');}
- const sent=await js('window.__motionRequests[0]');assert.equal(sent.action,'video');assert.equal(sent.scene_index,1);assert.equal(sent.scene_id,scene);assert.equal(sent.parent_take_id,'parent');assert.equal(sent.preview_token,'preview');assert.equal(sent.duration,15);
+ const sent=await js('window.__motionRequests[0]');assert.equal(sent.action,'video');assert.equal(sent.scene_index,1);assert.equal(sent.scene_id,scene);assert.equal(sent.parent_take_id,'parent');assert.equal(sent.preview_token,'preview');assert.equal(sent.duration,15);assert.equal(sent.motion_full_steps,true);
  for(let i=0;i<100;i++){if(await js("[...document.querySelectorAll('button')].some(b=>b.textContent==='Создать от последнего кадра' && !b.parentElement.hidden)"))break;await pause(100);if(i===99)throw Error('Boundary fallback not offered');}
  assert.equal(await js('window.__motionResponse.code'),'motion_context_budget');
  await js("[...document.querySelectorAll('button')].find(b=>b.textContent==='Создать от последнего кадра').scrollIntoView({block:'center'})");await shot('08-context-choice');
  await js("[...document.querySelectorAll('button')].find(b=>b.textContent==='Создать от последнего кадра').click()");for(let i=0;i<100;i++){if(await js("window.__motionRequests.length>1"))break;await pause(100);if(i===99)throw Error('Boundary fallback did not dispatch');}
- const fallback=await js('window.__motionRequests[1]');assert.equal(fallback.action,'video');assert.equal(fallback.boundary_frame_fallback,true);assert.notEqual(fallback.request_id,sent.request_id);assert.equal(fallback.duration,15);
+ const fallback=await js('window.__motionRequests[1]');assert.equal(fallback.action,'video');assert.equal(fallback.boundary_frame_fallback,true);assert.notEqual(fallback.request_id,sent.request_id);assert.equal(fallback.duration,15);assert.equal(fallback.motion_full_steps,true);
  await js("document.getElementById('back').click()");
  for(let i=0;i<150;i++){if(await js(`location.pathname==='/' && typeof state!=='undefined' && state.selected===${JSON.stringify(pid)} && state.scene===1`))break;await pause(100);if(i===149)throw Error('Return did not restore the selected part');}
+ // The resolution label has three rows, including the live pixel readout.
+ await js("state.tab='idea';render();document.getElementById('resolution-mp').scrollIntoView({block:'center',behavior:'instant'})");
+ await pause(350);
+ const slider=await js(`(()=>{
+   const input=document.getElementById('resolution-mp'), rect=input.getBoundingClientRect();
+   const output=input.parentElement.querySelector('output').getBoundingClientRect();
+   return {x:rect.x,y:rect.y+rect.height/2,width:rect.width,gap:output.top-rect.bottom};
+ })()`);
+ assert(slider.width>0 && slider.gap>=0,'Resolution text overlaps its slider');
+ const moveSlider=(type,at)=>call('Input.dispatchMouseEvent',{type,x:slider.x+at*slider.width,y:slider.y,
+   button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+ await moveSlider('mousePressed',.18);
+ const previousMP=await js('readIdea().resolution_mp');
+ await moveSlider('mouseMoved',.42);await moveSlider('mouseReleased',.42);
+ assert(await js(`readIdea().resolution_mp>${previousMP} && readIdea().resolution_mp===document.getElementById('scene-resolution-mp').valueAsNumber`));
+ await shot('resolution-slider');
  const firstScene=await js('state.project.scenes[0].id');await call('Page.navigate',{url:home+'/motion.html?from=scene&project_id='+pid+'&scene_index=0&scene_id='+firstScene});
  for(let i=0;i<100;i++){if(await js("document.querySelector('.grid.motion-first-step') && !document.getElementById('story-controls').hidden"))break;await pause(100);if(i===99)throw Error('First opening did not show motion entry');}
  const firstOpen=await js("JSON.stringify({display:getComputedStyle(document.querySelector('.motion-generate')).display,label:document.querySelector('label[for=story-brief]').textContent,grid:document.querySelector('.grid').className})");assert(await js("document.querySelector('label[for=story-brief]').textContent==='Движение персонажа (Kimodo)' && document.getElementById('story-brief').getBoundingClientRect().top < document.getElementById('movie-description').getBoundingClientRect().top"),firstOpen);

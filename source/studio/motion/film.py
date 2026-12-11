@@ -119,6 +119,8 @@ def view(service, pid, scene_index=0):
 def start(service, pid, data):
     from ..author_context import request_id as request_context
     from .. import motion_workspace as motion
+    from ..generation_options import motion_full_steps, motion_overrides
+    full_steps = motion_full_steps(data)
     if data.get('approved') is not True:
         raise StudioError('Сначала просмотрите и подтвердите актуальный макет.', 409)
     rid = identifier(data.get('request_id') or request_context.get() or uid())
@@ -146,7 +148,7 @@ def start(service, pid, data):
         if previous and previous.get('status') != 'completed':
             from ..storage import read_json
             recipe = read_json(contained(service.store.project_dir(pid),previous['manifest']))
-            changed = bool(recipe and (recipe.get('scene') != scene or recipe.get('story') != story or previous.get('preview_token') != preview.get('token')))
+            changed = bool(recipe and (recipe.get('motion_full_steps', False) != full_steps or recipe.get('scene') != scene or recipe.get('story') != story or previous.get('preview_token') != preview.get('token')))
             if data.get('resume') is not True and not changed:
                 return view(service,pid,index)
             if data.get('resume') is not True and changed:
@@ -234,7 +236,9 @@ def start(service, pid, data):
             raise
         relative_ref=str(pinned.relative_to(service.store.project_dir(pid)))
         source_scene={k:copy.deepcopy(target[k]) for k in ('id','seed','seed_mode','steps','generation','quality','attention','face_refine','refmods','generation_mode','media') if k in target}
-        recipe={'story':copy.deepcopy(story),'scene':copy.deepcopy(scene), 'reference_path':relative_ref,
+        if full_steps:
+            source_scene.update(motion_overrides(source_scene))
+        recipe={'motion_full_steps':full_steps,'story':copy.deepcopy(story),'scene':copy.deepcopy(scene), 'reference_path':relative_ref,
                 'source_project':{'id':pid,'aspect_ratio':project['aspect_ratio'],'resolution_mp':project.get('resolution_mp',.6),'motion_exact_aspect':project.get('motion_exact_aspect'),
                     'references':copy.deepcopy(project.get('references',[])),'notes':project.get('notes',''),'scenes':[source_scene]},'source_index':0}
         manifest=service.store.project_dir(pid)/'motion-story'/(film_id+'.json')

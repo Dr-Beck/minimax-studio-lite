@@ -77,9 +77,6 @@
 :root[data-theme=blossom-dark] #idea-form>.form-grid :is(label,select,input){min-width:0}
 :root[data-theme=blossom-dark] :is(#idea-form,#creation-options) label{font-size:13px}
 :root[data-theme=blossom-dark] .resolution-control input[type=range]{accent-color:var(--accent);background:var(--surface)}
-:root[data-theme=blossom-dark] input[type=range]::-webkit-slider-thumb{background:var(--accent);border-color:var(--accent)}
-:root[data-theme=blossom-dark] input[type=range]::-webkit-slider-runnable-track{background:#391a2a;border-color:#391a2a;height:6px;border-radius:8px}
-:root[data-theme=blossom-dark] input[type=range]::-webkit-slider-thumb{margin-top:-5px;width:16px;height:16px;border-radius:50%}
 :root[data-theme=blossom-dark] #creation-options{top:24px;background:var(--panel);border-color:var(--line);border-radius:14px;padding:18px;gap:20px;box-shadow:0 8px 25px #a8567c08}
 :root[data-theme=blossom-dark] #creation-options h2{font-size:16px}
 :root[data-theme=blossom-dark] #creation-options #scene-characters-choose{width:100%;padding:11px;font-size:13px;text-align:left}
@@ -245,8 +242,6 @@
 :root[data-theme=blossom-dark] #project-search{border-radius:999px;border:1.5px solid #391a25b3;background-color:#222222cc}
 :root[data-theme=blossom-dark] body button:hover:not(:disabled){border-color:#5b2035;background:#341722b3}
 :root[data-theme=blossom-dark] input[type=range]{accent-color:#5b2037}
-:root[data-theme=blossom-dark] input[type=range]::-webkit-slider-runnable-track{background:#371924;border-color:#371924}
-:root[data-theme=blossom-dark] input[type=range]::-webkit-slider-thumb{background:linear-gradient(135deg,#5b2037,#39205b);border-color:#222222}
 :root[data-theme=blossom-dark] progress{accent-color:#5b2037}
 :root[data-theme=blossom-dark] body a{color:#e8508e}
 :root[data-theme=blossom-dark] .project-row{border:1.5px solid #391a25b3;border-radius:18px;background:#222222c9;box-shadow:0 4px 14px #f96ba40f}

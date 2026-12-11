@@ -41,6 +41,24 @@ class ExistingMotionTests(unittest.TestCase):
             self.assertEqual('supplied first frame' in prompt, fallback)
         self.assertEqual(self.p, old)
 
+    def test_full_steps_only_changes_render_copy(self):
+        from studio.generation_options import motion_full_steps, motion_overrides, scene_profile
+        self.assertFalse(motion_full_steps({}))
+        self.assertFalse(motion_full_steps({'motion_full_steps': False}))
+        with self.assertRaises(StudioError):
+            motion_full_steps({'motion_full_steps': 'false'})
+        scene = {'steps': 8, 'generation': {'lora_enabled': True, 'extra_lora': 'costume.safetensors'}}
+        render = {**scene, **motion_overrides(scene)}
+        profile = scene_profile(render)
+        self.assertEqual(profile['steps'], 20)
+        self.assertIsNone(profile['lora'])
+        self.assertEqual(render['generation']['extra_lora'], 'costume.safetensors')
+        self.assertTrue(scene['generation']['lora_enabled'])
+        self.assertEqual(scene_profile(scene)['steps'], 8)
+        scene['generation']['pipeline'] = 'deno_7_1'
+        self.assertEqual(scene_profile(motion_overrides(scene))['steps'], 20)
+        self.assertEqual(scene['generation']['pipeline'], 'deno_7_1')
+
     def test_retake_does_not_repeat_the_same_shot(self):
         action = 'He performs one standing backward somersault.'
         saved = TEXT.replace('A man in a blue jacket says "Hello".', action)

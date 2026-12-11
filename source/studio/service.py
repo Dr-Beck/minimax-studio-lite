@@ -927,6 +927,9 @@ class Service:
                 render_scene = render_project['scenes'][index]
                 if render_scene.get('motion_boundary_parent_take_id') != _parent(project, index, payload.get('motion_target_take_id')):
                     raise StudioError('Родитель изменился после подготовки кадра. Подготовьте его заново.', 409)
+            if payload.get('motion_full_steps') is True:
+                from .generation_options import motion_overrides
+                render_scene.update(motion_overrides(render_scene))
             if index and render_scene.get('_replay_parent_take_id'):
                 render_project['scenes'][index - 1]['accepted_take_id'] = render_scene['_replay_parent_take_id']
             if render_scene.get('_replay_edit'):

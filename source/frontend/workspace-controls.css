@@ -137,6 +137,8 @@ html:has(#image-crop-dialog[open]){overflow:hidden}
 #quick-generation[open]>summary{margin-bottom:18px}
 #viewed-take-status{font-size:15px;font-weight:650;border:1px solid var(--accent);border-radius:8px;padding:10px 14px}
 #start-tasks>.media-modes{display:block}.start-mode-group{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.start-mode-group>p{flex-basis:100%;margin:0;font-size:14px;font-weight:600}.start-mode-group>button{flex:1 1 210px}
+.resolution-control input[type=range]{display:block;width:100%;min-width:0;margin:0}
+.resolution-control output{display:block;line-height:1.45;overflow-wrap:anywhere}
 .resolution-control small{display:block;color:var(--muted);font-size:13px;margin-top:8px}
 #scene-final-actions{margin-top:12px}#scene-final-actions h3{margin:0 0 10px}#scene-final-actions p{margin-bottom:0}
 #scene-characters{margin:18px 0;padding:18px;border:1px solid var(--line,#485148);border-radius:12px;min-width:0}#scene-characters h3{margin:0 0 8px}#scene-characters .button-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}#scene-characters-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.scene-character-chip{padding:6px 12px;background:var(--surface);border-radius:20px;overflow-wrap:anywhere}

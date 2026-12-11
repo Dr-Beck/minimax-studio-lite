@@ -96,7 +96,7 @@ ACTION_FIELDS = {
     'motion_format': ('revision scene_index aspect_ratio', 'Save the project frame format; recalculate the motion preview before generation.'),
     'motion_story_preview': ('revision scene_index brief duration instruction', 'Prepare the full story with the configured writer, then generate one neutral motion preview. Read motion for status.'),
     'motion_story_edit': ('revision scene_index actions', 'Save Russian action descriptions and edited timing; ask the configured writer only for changed descriptions, then explicitly regenerate the preview.'),
-    'motion_story_video': ('revision scene_index request_id approved resume', 'Generate the final multi-part H3 film after explicit approval of the current preview.'),
+    'motion_story_video': ('revision scene_index request_id approved resume motion_full_steps', 'Set motion_full_steps=true for 20 steps without the Turbo LoRA on a new film. Generate the final multi-part H3 film after explicit approval of the current preview.'),
     'motion_story_video_cancel': ('scene_index', 'Cancel the owned story film job.'),
     'motion_plan': ('scene_index segments', 'Read-only proposal of an editable multi-segment motion plan; preserves explicit segments.'),
     'motion_import_range': ('revision scene_index start end', 'Select a time range from the complete saved source motion, retaining the original take.'),
@@ -105,7 +105,7 @@ ACTION_FIELDS = {
     'motion_generate': ('revision scene_index scene_id take_id parent_take_id segments prop gpu_index source_text', 'Generate new motion and a preview. Pass the target returned by studio_read(kind=motion); read motion for status and boundary notice.'),
     'motion_cancel': ('revision scene_index scene_id take_id parent_take_id', 'Cancel this scene’s own motion generation or preview.'),
     'motion_mode': ('revision scene_index scene_id take_id parent_take_id mode', 'Switch between free and phone mode, preserving both scenes.'),
-    'motion_video': ('revision scene_index scene_id take_id parent_take_id preview_token description prompt duration request_id boundary_frame_fallback', 'Render a new scene take with the reviewed preview. If native context exceeds the H3 frame budget, boundary_frame_fallback=true explicitly uses the actual parent last frame with Ref2VA and motion instead, without changing saved scene mode.'),
+    'motion_video': ('revision scene_index scene_id take_id parent_take_id preview_token description prompt duration request_id boundary_frame_fallback motion_full_steps', 'Set motion_full_steps=true for 20 steps without the Turbo LoRA on this take. Render a new scene take with the reviewed preview. If native context exceeds the H3 frame budget, boundary_frame_fallback=true explicitly uses the actual parent last frame with Ref2VA and motion instead, without changing saved scene mode.'),
     'motion_configure': ('root confirm', 'Connect a user-selected local Kimodo installation. Its Python executables will run. Empty root disconnects it.'),
     'motion_install': ('root mode', 'Install an independent Kimodo module. mode=import prepares the CPU import and preview environment without model weights; mode=full or omitted installs full Kimodo. Optional root selects the parent directory. Read motion_config for progress and import_ready.'),
     'motion_save': ('revision scene_index scene_id take_id parent_take_id scene', 'Save the complete editable Studio Motion scene; read motion first.'),
@@ -801,6 +801,9 @@ class AgentConsole:
             else:
                 from .take_dependencies import with_historical_parent
                 snap = copy.deepcopy(with_historical_parent(p, index, payload.get('motion_target_take_id')))
+                if payload.get('motion_full_steps') is True:
+                    from .generation_options import motion_overrides
+                    snap['scenes'][index].update(motion_overrides(snap['scenes'][index]))
                 if duration_override is not None:
                     snap['scenes'][index]['duration'] = duration_override
                 graph, config = self.service.graph_with_alternative(snap, index, 'agent-preview')
@@ -809,6 +812,7 @@ class AgentConsole:
         prepared_id = uid()
         row = {'project_id': pid, 'revision': p['revision'], 'scene_index': index, 'kind': kind, 'options': options,
                'settings_digest': fingerprint(self.generation_settings(p,index)), 'consumed': False,
+               **({'motion_full_steps': True} if payload.get('motion_full_steps') is True else {}),
                **({'motion_target_take_id': payload['motion_target_take_id']} if payload.get('motion_target_take_id') else {}),
                **({'scene_duration_override': duration_override} if duration_override is not None else {})}
         atomic_json(self.private / 'prepared' / (prepared_id + '.json'), row)
@@ -1058,6 +1062,7 @@ class AgentConsole:
                     result = s.clip_editor.apply(pid, {'revision': revision, **prep['options']}, external_author=True)
                 else:
                     result = s.render(pid, prep['scene_index'], {'revision': revision,
+                        **({'motion_full_steps': True} if prep.get('motion_full_steps') is True else {}),
                         **({'motion_target_take_id': prep['motion_target_take_id']} if prep.get('motion_target_take_id') else {}),
                         **({'scene_duration_override': prep['scene_duration_override']} if 'scene_duration_override' in prep else {})})
             finally:

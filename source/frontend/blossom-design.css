@@ -40,8 +40,6 @@
 :root[data-theme=blossom] #project-search{border-radius:999px;border:1.5px solid #ffc9dcb3;background-color:#fffc}
 :root[data-theme=blossom] body button:hover:not(:disabled){border-color:#ff8bb4;background:#ffe4eeb3}
 :root[data-theme=blossom] input[type=range]{accent-color:#f96ba4}
-:root[data-theme=blossom] input[type=range]::-webkit-slider-runnable-track{background:#ffd3e4;border-color:#ffd3e4}
-:root[data-theme=blossom] input[type=range]::-webkit-slider-thumb{background:linear-gradient(135deg,#f96ba4,#a97ae8);border-color:#fff}
 :root[data-theme=blossom] progress{accent-color:#f96ba4}
 :root[data-theme=blossom] body a{color:#e8508e}
 

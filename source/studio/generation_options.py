@@ -5,6 +5,18 @@ from .storage import StudioError
 from .bundled_models import TAOMATE_3STEP
 
 
+def motion_full_steps(data):
+    enabled = data.get('motion_full_steps', False)
+    if type(enabled) is not bool:
+        raise StudioError('motion_full_steps должен быть логическим значением.')
+    return enabled
+
+
+def motion_overrides(scene):
+    """Render-only options. Use standard sampling and keep additional LoRAs."""
+    return {'steps': 20, 'generation': dict(scene.get('generation') or {}, pipeline='standard', lora_enabled=False)}
+
+
 def profile_key(scene):
     mode = scene.get('generation_mode', 'standard')
     if mode in ('intro','outro') and (scene.get('keyframe_model')=='ref2va' or scene.get('refmods')):
