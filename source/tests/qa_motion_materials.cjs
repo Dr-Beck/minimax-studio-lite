@@ -12,6 +12,11 @@ try{for(let i=0;i<150&&!fs.existsSync(active);i++)await pause(100);const port=Nu
  for(let i=0;i<150;i++){if(await js("document.readyState==='complete' && !!document.querySelector('#motion-scene-context input[type=file]')"))break;await pause(100);if(i===149)throw Error('Materials did not load: '+await js("JSON.stringify({url:location.href,ready:document.readyState,context:!!document.querySelector('#motion-scene-context'),install:typeof installMotionMaterials,video:typeof studioVideoCrop,body:document.body.innerText.slice(0,600)})"));}
  for(let i=0;i<100;i++){if(await js("document.getElementById('status').textContent!=='Загрузка сцены…' && !!document.getElementById('main-video').getAttribute('src')"))break;await pause(100);if(i===99)throw Error('Motion scene did not finish loading');}
  assert((await js("document.querySelector('#motion-scene-context h2').textContent")).includes('2'));
+ // Kimodo receives the shared Input library from studio-chrome.html.
+ await js("document.getElementById('input-folder-open').click()");
+ assert.equal(await js("document.querySelectorAll('dialog.input-library-dialog[open]').length"),1);
+ await js("document.querySelector('dialog.input-library-dialog .section-heading button').click()");
+ assert.equal(await js("document.querySelectorAll('dialog.input-library-dialog').length"),0);
  await js("document.getElementById('motion-scene-context').scrollIntoView({block:'start'});window.scrollBy(0,-150)");await shot('02-motion-target');
  await js("document.querySelector('#story-brief').value='Мужчина делает сальто назад';document.querySelector('#story-brief').scrollIntoView({block:'center'})");await shot('03-motion-description');
  await js("document.querySelector('#motion-scene-context details').open=true;document.querySelector('#motion-scene-context input[placeholder]').value='Внешность героя'");
