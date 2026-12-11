@@ -21,8 +21,9 @@ class DraftSafetyTests(unittest.TestCase):
         with self.assertRaises(StudioError):
             self.store.create({'scene_count': 2, 'request_id': 'example-456'})
         self.store.set_trashed(project['id'], project['revision'], True)
-        with self.assertRaises(StudioError):
+        with self.assertRaises(StudioError) as exc:
             self.store.create(payload)
+        self.assertEqual(exc.exception.details['code'], 'create_request_closed')
         self.assertEqual(len(self.store.list(trashed=True)), 1)
 
     def test_completed_receipt_does_not_recreate_deleted_project(self):

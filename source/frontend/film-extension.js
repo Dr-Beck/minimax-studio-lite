@@ -31,6 +31,18 @@
   $('extend-film-form').querySelector('[type=submit]').title=(globalThis.studioEnglish?"Select this take and create a continuation from the description":"Выбрать этот дубль и создать продолжение по описанию");
   const continuity=document.createElement('details');continuity.id='extension-continuity';continuity.innerHTML=("<summary>"+(globalThis.studioEnglish?"Scene continuity":"Непрерывность сцены")+"</summary><label>"+(globalThis.studioEnglish?"Connection to previous video":"Связь с предыдущим видео")+"<select id=\"extend-continuity\"></select></label><label>"+(globalThis.studioEnglish?"Previous frames":"Предыдущих кадров")+"<input id=\"extend-context\" type=\"number\" value=\"22\" min=\"5\" max=\"56\" step=\"17\"></label>");
   $('extend-film-source').before(continuity);
+  const frameNote=document.createElement('p');
+  frameNote.className='muted';frameNote.hidden=true;frameNote.setAttribute('role','status');
+  frameNote.textContent=globalThis.studioEnglish
+    ? 'This duration leaves no room for the selected context. In Kimodo, choose “Create from the last frame” to keep the duration. Sound starts anew.'
+    : 'При такой длительности выбранный контекст не помещается. В Kimodo выберите «Создать от последнего кадра», чтобы сохранить длительность. Звук начнётся заново.';
+  continuity.after(frameNote);
+  function updateFrameNote(){
+    const context=$('extend-continuity').value==='none'?0:Number($('extend-context').value);
+    frameNote.hidden=!$('extend-with-motion').checked||Number($('extend-film-duration').value)*24+context<=362;
+  }
+  dialog.addEventListener('input',updateFrameNote);
+  dialog.addEventListener('change',updateFrameNote);
   for(const option of $('continuity-mode').options)$('extend-continuity').append(option.cloneNode(true));
   $('extend-continuity').onchange=()=>{$('extend-context').disabled=$('extend-continuity').value==='none';};
   function open(fromFilm=false){
@@ -44,7 +56,7 @@
     const guided=t.config?.generation_mode==='keyframes'||t.config?.render_spec?.generation_profile?.pipeline==='deno_7_1';
     $('extend-continuity').value=guided?'guide':'extender';$('extend-context').value='22';$('extend-context').disabled=false;continuity.open=false;
     for(const option of $('extend-continuity').options)option.disabled=guided&&['extender','masked_av'].includes(option.value);
-    dialog.showModal();$('extend-film-idea').focus();
+    updateFrameNote();dialog.showModal();$('extend-film-idea').focus();
   }
   button.onclick=()=>open(true);
   $('scene-add-scene').onclick=()=>{

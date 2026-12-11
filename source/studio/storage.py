@@ -327,7 +327,7 @@ class Store:
             receipt = read_json(receipt_path)
             if receipt:
                 if receipt.get('fingerprint') != fingerprint:
-                    raise StudioError('Этот запрос создания уже использован с другими параметрами.', 409)
+                    raise StudioError('Этот запрос создания уже использован с другими параметрами.', 409, code='create_request_closed')
                 project_id = receipt['project_id']
                 candidate = None
                 folder = receipt.get('folder')
@@ -345,13 +345,13 @@ class Store:
                         if exc.status != 404: raise
                 if candidate is not None:
                     if candidate.get('trashed_at'):
-                        raise StudioError('Созданный этим запросом проект находится в корзине.', 409)
+                        raise StudioError('Созданный этим запросом проект находится в корзине.', 409, code='create_request_closed')
                     if not receipt.get('complete') or not folder:
                         receipt.update(complete=True, folder=str(self.project_dir(project_id).relative_to(self.root)))
                         atomic_json(receipt_path, receipt)
                     return candidate
                 if receipt.get('complete'):
-                    raise StudioError('Созданный этим запросом проект больше недоступен.', 409)
+                    raise StudioError('Созданный этим запросом проект больше недоступен.', 409, code='create_request_closed')
             else:
                 project_id = digest[:24]
                 receipt = {'fingerprint': fingerprint, 'project_id': project_id, 'complete': False}
@@ -447,6 +447,9 @@ class Store:
             project = self.get(project_id)
             if payload.get("revision") != project["revision"]:
                 raise revision_error(project)
+            if 'notes' in payload:
+                from .prompt_state import upgrade_reference_bindings
+                upgrade_reference_bindings(project)
             before = copy.deepcopy(project)
             from .duration_plan import normalize
             payload, duration_plan = normalize(payload, project)
@@ -611,6 +614,8 @@ class Store:
             raise revision_error(project)
         if project.get('workspace') == 'clip_edit' and project.get('trashed_at'):
             raise StudioError('Сначала восстановите ролик из корзины.', 409)
+        from .prompt_state import upgrade_reference_bindings
+        upgrade_reference_bindings(project)
         return project
 
     def remove_media(self, project_id, revision, *, scene_index=None, slot=None, asset_id=None):
@@ -628,10 +633,17 @@ class Store:
                 self.invalidate_media_prompt(project, scene_index)
             else:
                 identifier(asset_id)
-                if not any(a["id"] == asset_id for a in project["references"]):
+                asset = next((a for a in project["references"] if a["id"] == asset_id), None)
+                if asset is None:
                     raise StudioError("Референс не найден.", 404)
                 project["references"] = [a for a in project["references"] if a["id"] != asset_id]
-                self.invalidate_media_prompt(project)
+                scope = asset.get('reference_scene_id') or asset.get('motion_scene_id')
+                if not scope:
+                    self.invalidate_media_prompt(project)
+                else:
+                    for index, scene in enumerate(project['scenes']):
+                        if scene['id'] == scope:
+                            self.invalidate_media_prompt(project, index)
             return self.save(project, "media_unassigned")
 
     @staticmethod

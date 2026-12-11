@@ -853,7 +853,16 @@ class Engine:
         if 'latent' in graph['17']['inputs']:
             graph['17']['inputs']['latent'] = ['990', 0]
             graph['17']['inputs']['trim_frames'] = ['990', 1]
+        # Restoring a recipe retains the original frame. Follow the actual
+        # asset so replacing it also clears the dependency.
+        boundary = None
+        if index and operation == 'keyframes':
+            first = (scene.get('media') or {}).get('first_frame') or {}
+            origin = first.get('boundary_parent_take_id')
+            if origin and any(t.get('id') == origin for t in project['scenes'][index - 1].get('takes', [])):
+                boundary = origin
         return graph, {"width": width, "height": height, "frames": length, "context_frames": context, "duration": spec['timing']['delivered_seconds'],
+                       **({'boundary_parent_take_id': boundary} if boundary else {}),
                        "previous_take_id": previous, "continuity": mode, "generation_mode": operation,
                        "steps": profile["steps"], "attention": profile.get('attention', scene["attention"]), "render_spec": spec,
                        **({'execution_profile': execution, 'execution_profile_sha256':execution['policy_sha256']} if execution else {})}

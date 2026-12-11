@@ -49,8 +49,15 @@ def extend(service, project_id, payload):
             candidate.update({k:payload[k] for k in ('continuity','context_frames') if k in payload})
             validate_scene(candidate)
             from .render_spec import render_timing
-            render_timing(duration, candidate['context_frames'] if candidate['continuity'] != 'none' else 0)
             continuity = {k:candidate[k] for k in ('continuity','context_frames')}
+            context = candidate['context_frames'] if candidate['continuity'] != 'none' else 0
+            from .storage import legal_frames
+            # Planning without rendering still permits Kimodo's last-frame choice.
+            # Do not reduce duration or switch the actual render automatically.
+            if count == 1 and payload.get('auto_render') is False and legal_frames(duration, context) > 362:
+                continuity['defer_frame_choice'] = True
+                context = 0
+            render_timing(duration, context)
         if len(project['scenes']) == 1:
             service.store.save(project, 'single_film_ready_for_extension')
         return service.launch(project, 'plan', lambda job: worker(service, job), extra={
@@ -113,7 +120,8 @@ def proposal(planner, project, options, cancelled):
             scene.update({k:options[k] for k in ('continuity','context_frames') if k in options})
             inherit_cast(project, [scene])
             validate_scene(scene)
-            planner.scene_timing(scene, scene['index'])
+            timing_scene = dict(scene, continuity='none') if options.get('defer_frame_choice') else scene
+            planner.scene_timing(timing_scene, scene['index'])
             scenes.append(scene)
         return scenes
     return planner.validated_call(project, 'extension', system, request, validate, cancelled)

@@ -146,6 +146,12 @@ def upload_asset(store, project_id, revision, content, filename, purpose, scene_
             expected_kind = 'video' if preparation else 'image'
             if not previous or previous['kind'] != expected_kind:
                 raise StudioError('Файл уже заменён. Откройте обрезку заново.', 409)
+            if purpose == 'reference':
+                # Recropping/retrimming is an edit, never an implicit change of scope.
+                prior = previous.get('motion_scene_id'), previous.get('reference_scene_id')
+                if scoped_id and prior != (motion_scene_id, reference_scene_id):
+                    raise StudioError('Область референса изменилась. Откройте его заново.', 409)
+                motion_scene_id, reference_scene_id = prior
         if crop is not None:
             if not isinstance(crop, dict) or crop.get('aspect_ratio') != project['aspect_ratio']:
                 raise StudioError('Формат фильма изменился. Подтвердите обрезку заново.', 409)

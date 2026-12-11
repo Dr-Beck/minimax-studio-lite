@@ -32,6 +32,69 @@ def _prompt(brief, movement, labels, asset_id, *, boundary_frame=False):
             "non_diegetic_music:\nN/A")
 
 
+def _prepare_saved(project, index, source, description, movement, fallback, manual):
+    """Check the future input labels before attaching the preview to the project."""
+    import copy
+    from ..h3_prompt import FIELD_RE, REFERENCE_FIELDS, validate_h3_prompt
+    from ..strict_motion import apply as strip_motion
+    draft = copy.deepcopy(project)
+    scene = draft['scenes'][index]
+    refs = draft.setdefault('references', [])
+    slot = next((i for i, a in enumerate(refs) if a.get('motion_scene_id') == scene['id']), len(refs))
+    preview = {'id': uid(), 'kind': 'video', 'motion_scene_id': scene['id'], 'has_audio': False}
+    refs[slot:slot+1] = [preview]
+    if scene.get('generation_mode', 'standard') != 'standard':
+        scene['keyframe_model'] = 'ref2va'
+    inputs = input_contract(draft, index)
+    def check(text):
+        return validate_h3_prompt(text, inputs['picture_count'], video_count=inputs['video_count'],
+                                  audio_count=inputs['audio_count'], h3_mode=inputs['h3_mode'])
+    original = strip_motion(source, {})
+    if manual:
+        return check(original)
+    generated = _prompt(description, movement, inputs['labels'], preview['id'], boundary_frame=fallback)
+    def sections(text):
+        matches = list(FIELD_RE.finditer(text))
+        return {m[1]: text[m.end():matches[i+1].start() if i+1 < len(matches) else None].strip()
+                for i, m in enumerate(matches)}
+    result = sections(generated)
+    try:
+        # Normalize a regular text-only take. Keep dialogue and the soundtrack intact.
+        old = sections(validate_h3_prompt(original))
+    except StudioError:
+        old = sections(check(original))
+        # An authored Ref2VA prompt may already assign the motion slot.
+        # Do not append a second subject or rewrite its scene and sound.
+        label = next(row['label'] for row in inputs['labels'] if row['asset_id'] == preview['id'])
+        if old['subject_definitions'] == result['subject_definitions']:
+            # Already prepared by this template. Refresh the action only once.
+            for field in ('overall_soundscape', 'non_diegetic_music'):
+                result[field] = old[field]
+            return check('\n\n'.join(f'{k}:\n{result[k]}' for k in REFERENCE_FIELDS))
+        if '<' + label + '>' in original:
+            return original
+        result['subject_definitions'] = old['subject_definitions'] + '\n' + result['subject_definitions']
+        result['summary'] = old['summary']
+        result['retention_analysis'] = old['retention_analysis'] + '\n' + result['retention_analysis']
+    context = old.get('integrated_multimodal_description', old.get('detailed_description', ''))
+    if context:
+        # The appearance field often contains the same shot as the saved
+        # prompt. Repeating it reads like a second action in the sequence.
+        seen = {' '.join(context.removeprefix('[Shot 1]').split())}
+        parts = [context]
+        for text in (description, movement):
+            key = ' '.join(text.removeprefix('[Shot 1]').split())
+            if key and key not in seen:
+                parts.append(text.removeprefix('[Shot 1]').strip())
+                seen.add(key)
+        result['detailed_description'] = '\n'.join(parts)
+        result['retention_analysis'] += (' Follow the timing of the single reference performance. '
+                                         'The motion notes describe the same shot, not a replay.')
+    for field in ('overall_soundscape', 'non_diegetic_music'):
+        result[field] = old[field]
+    return check('\n\n'.join(f'{key}:\n{result[key]}' for key in REFERENCE_FIELDS))
+
+
 def start(service, pid, data):
     from .. import motion_workspace as workspace
     from ..quick_render import dispatch
@@ -136,6 +199,11 @@ def start(service, pid, data):
         movement = ('' if state.get('import') else ' '.join(s['text'] for s in state['scene'].get('segments', [])))
         if not movement:
             movement = ('Follow the movement, timing and body poses shown in the motion reference.' if state.get('import') else 'The performer picks up the phone, looks at the display and taps Play.')
+        saved = scene.get('prompt', '')
+        motion = scene.get('motion') or {}
+        source = motion.get('source_prompt', '') if saved == motion.get('auto_prompt') else saved
+        prepared = (_prepare_saved(project, index, supplied_prompt or source, description, movement, fallback,
+                                   supplied_prompt is not None) if supplied_prompt or source.strip() else None)
         receipt = {'digest': digest, 'state': 'started', 'project_id': pid, 'last_revision': project['revision']}
         atomic_json(receipt_path, receipt)
         context_token = request_context.set(request_id)
@@ -145,18 +213,14 @@ def start(service, pid, data):
             scene = project['scenes'][index]
             asset = next(a for a in project['references'] if a.get('motion_scene_id') == scene['id'])
             bindings = input_contract(project, index)['labels']
-            saved = scene.get('prompt', '')
             motion = scene.setdefault('motion', {})
-            previous_auto = motion.get('auto_prompt')
-            if supplied_prompt is not None:
-                prompt = supplied_prompt
-                if not fallback: motion.pop('auto_prompt', None)
-            elif saved.strip() and saved != previous_auto:
-                prompt = saved
-                if not fallback: motion.pop('auto_prompt', None)
-            else:
-                prompt = _prompt(description, movement, bindings, asset['id'], boundary_frame=fallback)
-                if not fallback: motion['auto_prompt'] = prompt
+            prompt = prepared or _prompt(description, movement, bindings, asset['id'], boundary_frame=fallback)
+            if not fallback:
+                if supplied_prompt is not None:
+                    motion.pop('auto_prompt', None)
+                else:
+                    motion['source_prompt'] = source
+                    motion['auto_prompt'] = prompt
             if fallback:
                 from .boundary_reference import extract
                 boundary = extract(service, project, index, parent)

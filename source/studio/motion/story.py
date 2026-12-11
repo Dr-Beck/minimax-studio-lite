@@ -365,6 +365,7 @@ def start(service, pid, data):
     index=data.get('scene_index',0)
     with service.store.lock:
         project,target=ws._checked(service.store,pid,data)
+        binding=ws._preview_binding(project,index,data)
         state=target.setdefault('motion',{})
         if (state.get('story_status',{}).get('status') in ('planning','planning_edit') and state.get('story_status',{}).get('token') in getattr(service,'_motion_story_tokens',set())) or (pid,target['id']) in ws._scene_running(service):
             raise StudioError('План или макет этой сцены уже создаётся.',409)
@@ -418,6 +419,12 @@ def start(service, pid, data):
                     return
                 if service._motion_shutdown.is_set():
                     raise StudioError('Studio закрывается; план не запущен.',409)
+                if binding:
+                    try:
+                        ws._checked(service.store,pid,dict(binding,revision=project['revision']))
+                    except StudioError as exc:
+                        state['story_status'].update(status='conflict',error=str(exc))
+                        service.store.save(project,'motion_story_conflict');return
                 if ws._current(state)!=current or state.get('story')!=previous:
                     state['story_status'].update(status='conflict',error='Дорожка изменилась во время подготовки. Исходный текст сохранён; повторите подготовку.')
                     service.store.save(project,'motion_story_conflict');return
@@ -427,7 +434,7 @@ def start(service, pid, data):
                 state.pop('render',None)
                 project=service.store.save(project,'motion_story_planned')
                 try:
-                    started=free.action(service,pid,{'revision':project['revision'],'scene_index':index},'generate')
+                    started=free.action(service,pid,{'revision':project['revision'],'scene_index':index,**(binding or {})},'generate')
                 except Exception as exc:
                     project=service.store.get(pid);state=ws._scene(project,index)['motion']
                     state['story_status']={'status':'failed','token':token,'error':'План сохранён, макет не запущен: '+str(exc)[:1000]}
@@ -457,7 +464,7 @@ def start(service, pid, data):
                 service.store.save(project,'motion_story_failed')
         else:
             service._motion_threads.add(thread);thread.start()
-    return ws.view(service,pid,index)
+    return ws.view(service,pid,index,data.get('take_id'))
 
 
 def edit(service, pid, data, _translations=None, _expected=None):

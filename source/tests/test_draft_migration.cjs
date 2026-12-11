@@ -14,3 +14,32 @@ context.state.drafts.clear();context.state.drafts.set('p:scene:1',{revision:4,va
 assert([...context.state.drafts.values()].every(d=>d.needsReview));
 assert(JSON.parse(saved['minimax:editable-drafts']).length===2);
 console.log('Draft migration, ambiguity and persistence passed');
+
+const createCode=source.slice(source.indexOf('let newProjectRequestId='),source.indexOf("$('new-project').onclick"));
+const scopeCode=source.slice(source.indexOf('function visibleReferences('),source.indexOf('function renderMediaInputs('));
+const store=new Map(),requests=[];
+function page(){
+  const env={
+    localStorage:{setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k),removeItem:k=>store.delete(k)},
+    crypto:{randomUUID:()=>String(requests.length+1)},
+    api:async(path,method,payload)=>{
+      requests.push(payload.request_id);
+      if(requests.length===1)throw Error('timeout');
+      if(requests.length===2)throw Object.assign(Error('trashed'),{status:409,code:'create_request_closed'});
+      return {id:'fresh'};
+    }
+  };
+  vm.createContext(env);vm.runInContext(createCode+scopeCode,env);return env;
+}
+(async()=>{
+  await assert.rejects(page().createBlankProject(),/timeout/);
+  const reopened=page();
+  assert.equal((await reopened.createBlankProject()).id,'fresh');
+  assert.deepStrictEqual(requests,['1','1','3']);
+  assert.equal(store.size,0);
+  const project={references:[{id:'a'},{id:'b',reference_scene_id:'part2'},{id:'c',motion_scene_id:'part2'}]};
+  assert.equal(reopened.visibleReferences(project,{id:'part1'}).length,1);
+  assert.equal(reopened.visibleReferences(project,{id:'part2'}).length,3);
+  assert.equal(reopened.visibleReferences(project).length,1);
+  console.log('Closed creation receipt recovery and reference scope passed');
+})().catch(error=>{console.error(error);process.exitCode=1});

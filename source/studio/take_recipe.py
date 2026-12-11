@@ -35,7 +35,7 @@ def read(service, pid, tid):
     return {'project_id': pid, 'take_id': tid, 'scene_index': scene['index'],
             'prompt': saved.get('prompt', take.get('prompt', spec.get('source_prompt', spec.get('prompt', '')))),
             'h3_prompt': spec.get('prompt'), 'user_request': copy.deepcopy(saved.get('user_request')),
-            'edit_feedback': request.get('edit_feedback'), 'actual_parent_take_id': config.get('previous_take_id'),
+            'edit_feedback': request.get('edit_feedback'), 'actual_parent_take_id': config.get('boundary_parent_take_id') or config.get('previous_take_id'),
             'scenario': context.get('plan', saved.get('description', '')),
             'scene_description': saved.get('description'),
             'scenario_source': 'saved' if context.get('plan') else 'scene',
@@ -56,7 +56,7 @@ def render_snapshot(service, project, index, tid):
             or recipe['scene_index'] != index or not take or take.get('status') != 'completed'
             or not saved or 'references' not in context or not {'model', 'encoder', 'video_vae'} <= profile.keys()):
         raise StudioError('У этого дубля нет полного сохранённого рецепта для повтора.', 409)
-    parent = recipe['config'].get('previous_take_id')
+    parent = recipe['actual_parent_take_id']
     if parent and (not index or project['scenes'][index - 1].get('accepted_take_id') != parent):
         raise StudioError('Исходная сцена старого дубля больше не выбрана.', 409)
     result = copy.deepcopy(project)

@@ -28,12 +28,37 @@ def feedback_pending(project, index):
     old['scenes'][index]['continuity_guide'] = prior
     old['scenes'][index]['feedback'] = prior
     version = binding.get('version', 1)
-    return binding['fingerprint'] == fingerprint(old, index, include_keyframe_model=version != 1)
+    return binding['fingerprint'] == fingerprint(old, index, include_keyframe_model=version != 1, scoped=version == 3)
 
 
-def fingerprint(project, index, *, include_keyframe_model=True):
+def _scene_notes(notes, references):
+    # The UI and the upload endpoint serialize this same block differently.
+    # Compare roles by asset id, preserving authored text outside the block.
+    if not notes or '[Роли файлов Studio]' not in notes:
+        return notes
+    from .clip_edit import ROLE_START, ROLE_END
+    before, start, tail = notes.partition(ROLE_START)
+    raw, end, after = tail.partition(ROLE_END)
+    if not start or not end:
+        return notes
+    try:
+        roles = json.loads(raw)
+    except ValueError:
+        return notes
+    if not isinstance(roles, dict):
+        return notes
+    ids = {a['id'] for a in references}
+    visible = {k: v for k, v in roles.items() if k in ids}
+    return [before, visible, after] if visible else before + after
+
+
+def fingerprint(project, index, *, include_keyframe_model=True, scoped=True):
     scene = project["scenes"][index]
     packet = {key: project.get(key) for key in ("idea", "plan", "story_bible", "aspect_ratio", "references", "notes")}
+    if scoped and packet['references'] is not None:
+        packet['references'] = [a for a in packet['references']
+                                if (a.get('motion_scene_id') or a.get('reference_scene_id') or scene.get('id')) == scene.get('id')]
+        packet['notes'] = _scene_notes(packet['notes'], packet['references'])
     packet["scenes"] = [{key: item.get(key) for key in ("id", "title", "description", "control_card")}
                         for item in project["scenes"]]
     packet["target"] = {key: scene.get(key) for key in ("id", "duration", "continuity", "context_frames", "prompt", "generation_mode", "media")}
@@ -62,7 +87,7 @@ def bind(project, index, origin):
         current_hash = hashlib.sha256(scene.get('prompt', '').encode('utf-8')).hexdigest()
         if (reviewed_hash and reviewed_hash != current_hash) or (not reviewed_hash and origin == 'manual'):
             scene.pop('intent_review', None)
-    scene["prompt_binding"] = {"version": 2, "fingerprint": fingerprint(project, index), "origin": origin}
+    scene["prompt_binding"] = {"version": 3, "fingerprint": fingerprint(project, index), "origin": origin}
     scene.pop("prompt_stale", None)
 
 
@@ -76,16 +101,24 @@ def state(project, index):
     if not binding:
         return "unverified"
     version = binding.get("version", 1)
-    if version not in (1, 2):
+    if version not in (1, 2, 3):
         return "stale"
-    if binding.get("fingerprint") == fingerprint(project, index):
+    if binding.get("fingerprint") == fingerprint(project, index, scoped=version == 3):
         return "ready"
     # Version 1 existed both before and during the first Ref-keyframe release.
     # A legacy hash is valid only for modes that never changed model semantics.
     ref_keyframes = scene.get("generation_mode") == "keyframes" and scene.get("keyframe_model") == "ref2va"
-    if version == 1 and not ref_keyframes and binding.get("fingerprint") == fingerprint(project, index, include_keyframe_model=False):
+    if version == 1 and not ref_keyframes and binding.get("fingerprint") == fingerprint(project, index, include_keyframe_model=False, scoped=False):
         return "ready"
     return "stale"
+
+
+def upgrade_reference_bindings(project):
+    """Migrate only verified legacy bindings, before editing references/roles."""
+    for index, scene in enumerate(project['scenes']):
+        binding = scene.get('prompt_binding') or {}
+        if binding and binding.get('version', 1) in (1, 2) and state(project, index) == 'ready':
+            binding.update(version=3, fingerprint=fingerprint(project, index))
 
 
 def preserve_technical_changes(before, project):
@@ -101,5 +134,5 @@ def preserve_technical_changes(before, project):
         comparable['aspect_ratio'] = before.get('aspect_ratio')
         comparable['scenes'][index]['context_frames'] = old.get('context_frames')
         if fingerprint(before, index) == fingerprint(comparable, index):
-            scene['prompt_binding'] = {**scene['prompt_binding'], 'version': 2,
+            scene['prompt_binding'] = {**scene['prompt_binding'], 'version': 3,
                                        'fingerprint': fingerprint(project, index)}

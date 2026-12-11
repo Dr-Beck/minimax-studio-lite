@@ -74,10 +74,15 @@ def _boundary(service, project, index, take_id=None):
     boundary = {'parent_take_id': parent, 'video_url': None, 'camera_point': None, 'pose': None}
     if not parent:
         return boundary
-    take = next((t for t in project['scenes'][index - 1].get('takes', [])
+    previous = project['scenes'][index - 1]
+    takes = previous.get('takes', [])
+    take = next((t for t in takes
                  if t.get('id') == parent and t.get('status') == 'completed'), None)
     if not take:
         return boundary
+    boundary['parent_number'] = takes.index(take) + 1
+    boundary['accepted_number'] = next((i for i, t in enumerate(takes, 1)
+                                        if t.get('id') == previous.get('accepted_take_id')), None)
     try:
         parent = identifier(parent)
         root = service.store.project_dir(project['id'])

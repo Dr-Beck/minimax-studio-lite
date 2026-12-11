@@ -313,8 +313,10 @@
   function readRoles(notes){const start=(notes||'').indexOf(roleStart),end=(notes||'').indexOf(roleEnd,start);if(start<0||end<0)return{};try{const value=JSON.parse(notes.slice(start+roleStart.length,end));return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return{};}}
   function roleNotes(notes,roles){const start=notes.indexOf(roleStart),end=notes.indexOf(roleEnd,start);const block=Object.keys(roles).length?roleStart+JSON.stringify(roles,null,2)+roleEnd:'';return start>=0&&end>=0?notes.slice(0,start)+block+notes.slice(end+roleEnd.length):notes+block;}
   function decorateReferences(){
-    const assets=state.project?.references||[],roles=readRoles(state.drafts.get((state.selected||'new')+':roles:')?.values.notes??state.project?.notes??'');
-    for(const listId of ['reference-list','idea-reference-list'])$(listId).querySelectorAll('.media-asset').forEach((card,i)=>{const asset=assets[i];if(!asset)return;const existing=card.querySelector('.reference-role'),value=roles[asset.id]?.description??asset.description??'';if(existing){if(document.activeElement!==existing&&existing.value!==value)existing.value=value;return;}
+    const roles=readRoles(state.drafts.get((state.selected||'new')+':roles:')?.values.notes??state.project?.notes??'');
+    for(const listId of ['reference-list','idea-reference-list']){
+      const assets=visibleReferences(state.project,listId==='reference-list'?sceneObject():null);
+      $(listId).querySelectorAll('.media-asset').forEach((card,i)=>{const asset=assets[i];if(!asset)return;const existing=card.querySelector('.reference-role'),value=roles[asset.id]?.description??asset.description??'';if(existing){if(document.activeElement!==existing&&existing.value!==value)existing.value=value;return;}
       const number=assets.slice(0,i+1).filter(a=>a.kind===asset.kind).length,heading=document.createElement('strong');heading.className='reference-label';heading.textContent=asset.kind==='image'?`${(globalThis.studioEnglish?"Image ":"Картинка ")}${number} · Picture ${number}`:asset.kind==='video'?`${(globalThis.studioEnglish?"Video ":"Видео ")}${number}`:`${(globalThis.studioEnglish?"Audio ":"Аудио ")}${number}`;card.prepend(heading);
       const label=document.createElement('label');label.textContent=(globalThis.studioEnglish?"What should be taken from this file?":"Что взять из этого файла?");const input=document.createElement('textarea');input.className='reference-role';input.rows=2;input.maxLength=1500;input.placeholder=(globalThis.studioEnglish?"For example: character appearance, interior, movement or sound":"Например: внешность героя, интерьер, движение или звук");input.value=roles[asset.id]?.description??asset.description??'';label.append(input);
       const saveRole=document.createElement('button');saveRole.type='button';saveRole.className='role-save';saveRole.textContent=(globalThis.studioEnglish?"Save purpose":"Сохранить назначение");saveRole.hidden=true;
@@ -324,6 +326,7 @@
       saveRole.onclick=()=>mutation(async()=>{const notes=state.project.notes||'',all=readRoles(notes);if(input.value.trim())all[asset.id]={file:asset.name,description:input.value.trim()};else all[asset.id]={file:asset.name,description:''};state.project=await api(apiPath(),'PUT',{revision:state.project.revision,notes:roleNotes(notes,all)});saveRole.hidden=true;notify((globalThis.studioEnglish?"Purpose saved. It will be given to the writer when preparing the description.":"Назначение сохранено. Оно будет передано сценаристу при подготовке описания."),false);});
       card.append(label,saveRole);
     });
+    }
     document.querySelectorAll('#reference-list .reference-role,#reference-list .role-save,#idea-reference-list .reference-role,#idea-reference-list .role-save').forEach(el=>el.disabled=state.busy);
   }
 

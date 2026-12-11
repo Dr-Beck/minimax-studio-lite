@@ -43,10 +43,18 @@
     boundaryAnalyze=document.createElement('button');boundaryAnalyze.type='button';boundaryAnalyze.textContent=globalThis.studioEnglish?'Recognize pose':'Распознать позу';boundaryAnalyze.onclick=()=>action('analyze_boundary');buttons.prepend(boundaryAnalyze);
     boundary.append(boundaryTitle,boundaryNote,views,observationNote,buttons);panel.after(boundaryStatus,boundary);
     const safeVideo=url=>{try{const u=new URL(url,location.origin);return u.origin===location.origin&&/^\/(media|api)\//.test(u.pathname)?u.href:'';}catch{return '';}};
+    const sourceNote=document.createElement('li');list.append(sourceNote);
     updateBoundary=state=>{const b=state?.boundary,render=state?.render?.status==='completed'?state.render:state?.previous_render?.status==='completed'?state.previous_render:null;
+      const en=!!globalThis.studioEnglish, actual=b?.parent_number, selected=b?.accepted_number;
+      sourceNote.hidden=index===0;
+      sourceNote.textContent=actual?(en?`Continues part ${index}, take ${actual}.`:`Продолжает часть ${index}, вариант ${actual}.`):(en?'No previous take linked.':'Нет привязки к предыдущему дублю.');
+      if(actual && selected && actual!==selected) sourceNote.textContent+=en?` Take ${selected} is selected for the film.`:` Для фильма выбран вариант ${selected}.`;
+      parentVideo.closest('figure').querySelector('figcaption').textContent=actual?(en?`End of part ${index}, take ${actual}`:`Конец части ${index}, вариант ${actual}`):(en?'End of previous part':'Конец предыдущей части');
       const parent=safeVideo(b?.video_url),preview=safeVideo(render?.main_url),matching=b?.parent_take_id===boundTarget?.parent_take_id;boundary.hidden=index===0;views.hidden=!parent||!preview||!matching;parentCameraButton.hidden=!b?.camera_point||!matching;boundaryAnalyze.hidden=!parent||!matching;observation=matching?b?.observation:null;const reasons={pose_runtime_or_models_missing:globalThis.studioEnglish?'Pose recognition components are unavailable.':'Компоненты распознавания позы недоступны.',no_pose_detected:globalThis.studioEnglish?'No pose was detected in the video.':'На видео не удалось обнаружить позу.',pose_worker_failed:globalThis.studioEnglish?'Pose recognition failed.':'Не удалось выполнить распознавание позы.',pose_worker_unavailable:globalThis.studioEnglish?'Pose recognition could not start or timed out.':'Распознавание позы не запустилось или превысило время ожидания.'};observationNote.textContent=[observation?.status==='unavailable'?(reasons[observation.reason]||(globalThis.studioEnglish?'Pose recognition is unavailable.':'Распознавание позы недоступно.')):'',observation?.notice||''].filter(Boolean).join(' ');drawObservation();
       boundaryNote.textContent=views.hidden?(globalThis.studioEnglish?'Comparison is unavailable until the previous video and motion preview are ready. You can adjust the camera manually.':'Сравнение появится, когда будут доступны предыдущее видео и предпросмотр движения. Ракурс можно настроить вручную.'):(globalThis.studioEnglish?'Compare the end of the previous part with the beginning of the motion preview. Adjust pose and camera if needed.':'Сравните конец предыдущей части с началом движения. При необходимости поправьте позу и камеру.');
-      if(views.hidden)return;for(const [video,url] of [[parentVideo,parent],[previewVideo,preview]])if(video.src!==url)video.src=url;
+      if(views.hidden)return;
+      const versioned=render.token?preview+'&v='+encodeURIComponent(render.token):preview;
+      for(const [video,url] of [[parentVideo,parent],[previewVideo,versioned]])if(video.src!==url)video.src=url;
     };
     let sceneProject, loraControl;
     if(window.studioLoraControl){
@@ -69,10 +77,6 @@
       if(sceneTarget){if(!data?.story && $('story-duration').value==='30')$('story-duration').value=String(scene.duration);if(!$('movie-duration').value)$('movie-duration').value=String(scene.duration);if(!$('movie-description').value)$('movie-description').value=scene.description||'';}
       const take=(scene.takes||[]).find(t=>t.id===requestedTake),number=take?(scene.takes.indexOf(take)+1):null;
       heading.textContent=(globalThis.studioEnglish?'Part ':'Часть ')+(index+1)+(number?(globalThis.studioEnglish?' · take ':' · вариант ')+number:'');
-      const add=text=>{const row=document.createElement('li');row.textContent=text;list.append(row);};
-      const parent=index?p.scenes[index-1]?.accepted_take_id:null;
-      add(parent?(globalThis.studioEnglish?'Continues part ':'Продолжает часть ')+index:(globalThis.studioEnglish?'No previous part selected':'Предыдущая часть не выбрана'));
-      if(take?.config?.previous_take_id && take.config.previous_take_id!==parent)add(globalThis.studioEnglish?'The selected take continued a different version. The current preview uses the accepted take of the previous part.':'Выбранный вариант продолжал другую версию. Предпросмотр использует принятый дубль предыдущей части.');
     }).catch(error=>{const row=document.createElement('li');row.textContent=error.message;list.append(row);});
   }
   function setCameraKey(samples,time,pose){
