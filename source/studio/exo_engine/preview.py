@@ -14,14 +14,15 @@ STAGE=Path(__file__).resolve().parent
 def run(stage=STAGE,output=None):
     output=output or (stage/'ui'/'projection.mp4')
     temp=output.with_name(f'projection.{os.getpid()}.part.mp4')
-    yy,xx=np.mgrid[:640,:640]
-    neutral=np.zeros((640,640,3),np.uint8)
-    neutral[:]=[39,37,48]
-    neutral[(yy+xx)%16<2]=[52,50,62]
     font=ImageFont.truetype(str(Path(os.environ["WINDIR"])/'Fonts'/'segoeui.ttf'),19)
     with av.open(str(stage/'renders'/'prior.mp4')) as input_file, av.open(str(temp),'w',format='mp4',options={'movflags':'+faststart','movie_timescale':'15360'}) as target:
         st=target.add_stream('libx264', rate=30)
-        st.width=st.height=640
+        prior=input_file.streams.video[0]
+        st.width,st.height=prior.width,prior.height
+        yy,xx=np.mgrid[:prior.height,:prior.width]
+        neutral=np.empty((prior.height,prior.width,3),np.uint8)
+        neutral[:]=[39,37,48]
+        neutral[(yy+xx)%16<2]=[52,50,62]
         st.pix_fmt='yuv420p'
         st.options={'crf':'17','threads':'3','preset':'fast'}
         for i,frame in enumerate(input_file.decode(video=0)):

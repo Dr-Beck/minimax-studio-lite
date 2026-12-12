@@ -7,6 +7,7 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0,str(_Path(__file__).resolve().parent))
 from exo_config import resource, work, setup
+from sizes import ego_intrinsics, worker_size
 
 from contextlib import ExitStack
 from pathlib import Path
@@ -137,8 +138,18 @@ BONES = ((11,12,.09),(11,23,.09),(12,24,.09),(23,24,.10),
          (16,18,.025),(16,20,.025),(16,22,.025))
 
 
-def body_frame(lm_world, screen, source_pose, eye, ego, K):
-    image = np.full((640, 640, 3), 255, np.uint8)
+def projection_geometry():
+    width, height = worker_size()
+    K = np.array(ego_intrinsics((width, height)), np.float64)
+    yy, xx = np.mgrid[:height, :width]
+    rays = np.stack([xx, yy, np.ones_like(xx)], -1) @ np.linalg.inv(K).T
+    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+    return (height, width), K, rays
+
+
+def body_frame(lm_world, screen, source_pose, eye, ego, K, hw):
+    height, width = hw
+    image = np.full((*hw, 3), 255, np.uint8)
     if not np.isfinite(lm_world).all(): return image, 0
     eye_local = (lm_world[2] + lm_world[5]) * .5
     world = (lm_world - eye_local) @ source_pose[:3, :3].T + eye
@@ -151,15 +162,15 @@ def body_frame(lm_world, screen, source_pose, eye, ego, K):
             if v[2] <= .09: continue
             xy = K @ v; x, y = xy[:2] / xy[2]
             rad = min(180, max(1, int(K[0,0] * radius / v[2])))
-            if -rad <= x < 640+rad and -rad <= y < 640+rad:
+            if -rad <= x < width+rad and -rad <= y < height+rad:
                 spheres.append((float(v[2]), int(x), int(y), rad))
     # Per-pixel sphere depth, smooth Lambert shading and silhouette outlines.
     # The overlapping spheres form capsules, with a proper depth buffer.
-    zbuffer = np.full((640,640), np.inf, np.float32)
+    zbuffer = np.full(hw, np.inf, np.float32)
     light = normal(np.array([-.4, -.7, -.6]))
     for z, x, y, radius in spheres:
-        x0, x1 = max(0,x-radius), min(640,x+radius+1)
-        y0, y1 = max(0,y-radius), min(640,y+radius+1)
+        x0, x1 = max(0,x-radius), min(width,x+radius+1)
+        y0, y1 = max(0,y-radius), min(height,y+radius+1)
         if x1 <= x0 or y1 <= y0: continue
         yy, xx = np.mgrid[y0:y1,x0:x1]
         nx, ny = (xx-x)/radius, (yy-y)/radius
@@ -199,18 +210,14 @@ def main():
         raise ValueError('Pi3X arrays do not match expected 56-frame clip')
     cameras, raw, valid, low_motion, down, ground, ground_support = estimate_cameras(points, conf, source_poses, lm, observed, masks)
     h, w = depth.shape[1:]; rgb = decode_rgb(HERE / 'source.mp4', 56, h, w)
-    focal = 320 / math.tan(math.radians(100) / 2)
-    K = np.array([[focal,0,319.5],[0,focal,319.5],[0,0,1.]], np.float64)
-    yy, xx = np.mgrid[:640,:640]
-    rays = np.stack([xx, yy, np.ones_like(xx)], -1) @ np.linalg.inv(K).T
-    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+    hw, K, rays = projection_geometry()
     lattice = LatticeRenderer(rays, STYLE, 'cuda:0')
     rel = np.linalg.inv(cameras[0]) @ cameras
     relative_height = None if ground is None else (ground - cameras[:,:3,3] @ down)
     coverage, body_pixels = [], []
     start = time.monotonic()
     with torch.inference_mode(), ExitStack() as stack:
-        writers = {name: stack.enter_context(video_writer(out / (name + '.mp4'), (640, 640), 30, faststart=True))
+        writers = {name: stack.enter_context(video_writer(out / (name + '.mp4'), hw, 30, faststart=True))
                    for name in ('prior','body4d','lattice')}
         for i in range(56):
             mask = cv2.resize(masks[i], (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
@@ -218,9 +225,9 @@ def main():
             mask = cv2.dilate(mask.astype(np.uint8), np.ones((5,5), np.uint8)).astype(bool)
             base = np.isfinite(points[i]).all(-1) & np.isfinite(conf[i]) & (conf[i] >= .1) & ~depth_edges(depth[i], .03)
             prior, covered, _, _ = render_frame(points[i], rgb[i], depth[i], source_k[i], source_poses[i],
-                cameras[i], K, (640,640), base, mask, 1., radius_source_px=1.5,
+                cameras[i], K, hw, base, mask, 1., radius_source_px=1.5,
                 dist_thresh_px=5., exclusion_radius=10., neighbor_filter=True, background=(255.,0.,255.))
-            body, bp = body_frame(lm_world[i], lm[i], source_poses[i], cameras[i,:3,3], cameras[i], K)
+            body, bp = body_frame(lm_world[i], lm[i], source_poses[i], cameras[i,:3,3], cameras[i], K, hw)
             grid = lattice.render(rel[i])
             grid = cv2.GaussianBlur(grid, (3,3), sigmaX=.5, sigmaY=.5, borderType=cv2.BORDER_REPLICATE)
             for name, frame in (('prior',prior),('body4d',body),('lattice',grid)):
@@ -228,7 +235,7 @@ def main():
             coverage.append(float(covered.mean())); body_pixels.append(bp)
             if i % 5 == 0: print(f'render {i+1}/56', file=sys.stderr, flush=True)
     np.savez_compressed(out / 'cameras.npz', ego_c2w=cameras, raw_eye_world=raw,
-                        measured_eye=valid, camera_to_lattice=rel, intrinsics=K,
+                        measured_eye=valid, camera_to_lattice=rel, intrinsics=K, ego_image_hw=hw,
                         ground_down=down, ground_offset=np.nan if ground is None else ground)
     metrics = {'status':'ok', 'method':'experimental MediaPipe pose + Pi3X; proxy body and movement-oriented camera',
                'frames':56, 'fps':30, 'measured_eye_frames':int(valid.sum()),

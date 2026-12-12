@@ -7,6 +7,7 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0,str(_Path(__file__).resolve().parent))
 from exo_config import resource, work, setup
+from sizes import conditioning_sizes, latent_shape, worker_size
 
 from pathlib import Path
 import argparse
@@ -107,7 +108,7 @@ def main(role):
                 encoder.close()
         else:
             from musubi_tuner.minimax_h3.component_loader import load_video_vae_encoder
-            size = {'exo': (896, 512), 'prior': (640, 640), 'body4d': (320, 320), 'lattice': (320, 320)}[role]
+            size = conditioning_sizes(worker_size())[role]
             frames = read_video(source, size, nearest=(role == 'prior'))
             pixels = torch.from_numpy(frames).permute(3, 0, 1, 2)[None].to('cuda', torch.float32) / 255
             mean = pixels.new_tensor([.485, .456, .406]).view(1, 3, 1, 1, 1)
@@ -116,7 +117,7 @@ def main(role):
             encoder = load_video_vae_encoder(VAE, 'cuda:0').eval().requires_grad_(False)
             with torch.inference_mode():
                 value = (encoder.encode_reference(pixels, image=False) if role in ('exo', 'prior') else encoder.encode(pixels))[0].cpu().to(torch.bfloat16).contiguous()
-            expected = (24, 17, size[1] // 16, size[0] // 16)
+            expected = latent_shape(size)
             if tuple(value.shape) != expected or not torch.isfinite(value).all():
                 raise ValueError(f'Invalid {role} VAE output: {tuple(value.shape)}, expected {expected}')
             values = {'latents': value}

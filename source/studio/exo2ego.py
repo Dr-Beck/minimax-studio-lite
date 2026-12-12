@@ -268,20 +268,29 @@ class Exo2Ego:
             else: raise StudioError('Выберите героя.')
             turbo=payload.get('turbo',True)
             if type(turbo) is not bool: raise StudioError('Параметр Turbo должен быть логическим значением.')
+            from .exo_engine.sizes import output_dimensions
+            if ('width' in payload)!=('height' in payload):
+                raise StudioError('Укажите и ширину, и высоту кадра.')
+            try:
+                width,height=output_dimensions((payload.get('width',640),payload.get('height',640)))
+            except ValueError as exc:
+                raise StudioError(str(exc)) from exc
+            size={'width':width,'height':height}
             steps=payload.get('steps',8 if turbo else 20); seed=payload.get('seed',42)
             if type(steps) is not int or not 1<=steps<=10000 or type(seed) is not int or not 0<=seed<=2**32-1:
                 raise StudioError('Укажите от 1 до 10000 шагов и корректный seed.')
             for previous in self._jobs(pid):
                 if (previous.get('session_id')==sid and previous.get('status') in ACTIVE
                         and previous.get('turbo',True)==turbo and previous.get('steps')==steps
+                        and previous.get('width',640)==width and previous.get('height',640)==height
                         and previous.get('seed')==seed and previous.get('person')==person):
-                    return {'job_id':previous['id'],'status':previous['status'],'turbo':turbo,'steps':steps}
+                    return {'job_id':previous['id'],'status':previous['status'],'turbo':turbo,'steps':steps,**size}
             ready = threading.Event()
             def worker(job):
                 ready.wait()
                 jid=job['id']; folder=self.job_dir(pid,sid,jid); folder.mkdir(parents=True,exist_ok=True)
                 meta={'id':jid,'session_id':sid,'selection':selection,'revision':session['revision'],'created_at':now(),
-                      'status':'running','stage':'Подготовка', 'steps':steps,'seed':seed,'turbo':turbo,'person':copy.deepcopy(person)}
+                      'status':'running','stage':'Подготовка', 'steps':steps,'seed':seed,'turbo':turbo,'person':copy.deepcopy(person),**size}
                 def save(): atomic_json(folder/'job.json',meta)
                 save(); cancel=self.service.cancel_events[jid]
                 def progress(data):
@@ -302,7 +311,7 @@ class Exo2Ego:
                         save()
                 try:
                     from .exo_media import render
-                    output=Path(render(source,self.session_dir(pid,sid),person,selection['start'],selection['end'],steps,seed,cancel,progress,service=self.service,turbo=turbo)).resolve(strict=True)
+                    output=Path(render(source,self.session_dir(pid,sid),person,selection['start'],selection['end'],steps,seed,cancel,progress,service=self.service,turbo=turbo,**size)).resolve(strict=True)
                     if cancel.is_set() or self.service.closing.is_set(): raise StudioError('Создание отменено.',409)
                     if not output.is_file() or not output.is_relative_to(self.session_dir(pid,sid).resolve()) or output.suffix.lower()!='.mp4' or output.stat().st_size<=0:
                         raise StudioError('Медиаслой не сохранил результат в рабочую папку.',409)
@@ -336,14 +345,14 @@ class Exo2Ego:
                     meta.update(status='cancelled' if cancel.is_set() else 'failed',stage='Создание не завершено',
                                 error=str(exc) if isinstance(exc,StudioError) else 'Не удалось создать ракурс. Проверьте компоненты и повторите.')
                     save(); self.service.finish(job,meta['status'],meta['stage'])
-            launch=self.service.launch(p,'render',worker,extra={'motion_direction':True,'exo_render':True,'turbo':turbo,'steps':steps,'seed':seed})
+            launch=self.service.launch(p,'render',worker,extra={'motion_direction':True,'exo_render':True,'turbo':turbo,'steps':steps,'seed':seed,**size})
             jid=launch['job_id']; folder=self.job_dir(pid,sid,jid); folder.mkdir(parents=True,exist_ok=True)
             if not (folder/'job.json').exists():
                 atomic_json(folder/'job.json',{'id':jid,'session_id':sid,'selection':selection,'revision':session['revision'],
                             'status':'queued','stage':'В очереди','created_at':now(),
-                            'turbo':turbo,'steps':steps,'seed':seed,'person':copy.deepcopy(person)})
+                            'turbo':turbo,'steps':steps,'seed':seed,'person':copy.deepcopy(person),**size})
             ready.set()
-            return {'job_id':jid,'status':launch.get('status','queued'),'turbo':turbo,'steps':steps}
+            return {'job_id':jid,'status':launch.get('status','queued'),'turbo':turbo,'steps':steps,**size}
 
     def job(self,pid,jid):
         self.store.get(pid); identifier(jid)
@@ -358,7 +367,8 @@ class Exo2Ego:
             status = 'failed'
         if status in ACTIVE and live and live.get('status') in ACTIVE: status='running'
         result={k:row[k] for k in ('selection','stage','progress','error','steps','person','revision','session_id') if k in row}
-        result.update(status=status,job_id=jid,turbo=row.get('turbo',True))
+        result.update(status=status,job_id=jid,turbo=row.get('turbo',True),
+                      width=row.get('width',640),height=row.get('height',640))
         if row.get('preview') and (self.job_dir(pid,row['session_id'],jid)/'preview.mp4').is_file():
             result['preview_url']=self._result_url(pid,jid,'preview')
         if status=='completed':

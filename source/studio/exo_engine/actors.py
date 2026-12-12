@@ -47,6 +47,7 @@ def assign(history, detections, frame):
 
 def export(tracks,work,params):
     result=[]
+    frame_count=params.get('frames',56)
     left,top,w,h=params['rect']
     ordered=sorted(tracks,key=lambda t:(len(t),np.mean([p[2] for p in t])),reverse=True)
     for t in ordered:
@@ -56,8 +57,8 @@ def export(tracks,work,params):
         def interp(values):
             tensor=np.array(values)
             flat=tensor.reshape(len(values),-1)
-            filled=np.stack([np.interp(np.arange(56),indexes,row) for row in flat.T],axis=1)
-            return filled.reshape(56,*tensor.shape[1:]).astype(np.float32)
+            filled=np.stack([np.interp(np.arange(frame_count),indexes,row) for row in flat.T],axis=1)
+            return filled.reshape(frame_count,*tensor.shape[1:]).astype(np.float32)
         boxes=interp([p[1] for p in t])
         conf=interp([p[2] for p in t])
         kp=interp([p[3] for p in t])
@@ -68,11 +69,17 @@ def export(tracks,work,params):
             rows.append({'box':[x1,y1,x2-x1,y2-y1] if visible else None,
                          'confidence':float(conf[i]) if i in known else 0.,'inferred':i not in known})
         identity='hero-'+str(len(result))
-        valid=(indexes[0]<=3 and indexes[-1]>=52 and np.diff(indexes).max()<=6)
-        np.savez(work/(identity+'.npz'),keypoints=kp,boxes=boxes,confidence=conf)
+        valid=(indexes[0]<=3 and indexes[-1]>=frame_count-4 and np.diff(indexes).max()<=6)
+        # All windows use the same timeline and actor assignment, including
+        # frames shared by two windows. No fresh selection after a cut.
+        if valid:
+            for start in params.get('windows',[0]):
+                block=slice(start,start+56)
+                name=identity+(f'-{start}' if start else '')+'.npz'
+                np.savez(work/name,keypoints=kp[block],boxes=boxes[block],confidence=conf[block])
         result.append({'id':identity,'box':rows[0]['box'] or rows[indexes[0]]['box'],
            'confidence':float(np.mean(conf)) if valid else 0.,'track_complete':bool(valid),
-           'tracks':{'start':params['start'],'fps':56/(params['end']-params['start']),'frames':rows}})
+           'tracks':{'start':params['start'],'fps':frame_count/(params['end']-params['start']),'frames':rows}})
     (work/'people.json').write_text(json.dumps(result,allow_nan=False),encoding='utf-8')
 
 
@@ -88,7 +95,7 @@ def main():
     cap=cv2.VideoCapture(str(work/'source.mp4'))
     tracks=[]
     try:
-        for i in range(56):
+        for i in range(cfg.get('frames',56)):
             ok,img=cap.read()
             if not ok: raise ValueError(f'No input frame {i}')
             r=model.predict(img,device='cuda:0' if use_gpu else 'cpu',imgsz=960,conf=.15,verbose=False)[0]

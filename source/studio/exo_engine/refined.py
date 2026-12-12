@@ -7,11 +7,14 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0,str(_Path(__file__).resolve().parent))
 from exo_config import resource, work, setup
+from progress_io import publish_progress
+from camera_continuity import continue_rotations, ego_to_source, overlap_rotations
 
 from pathlib import Path
 from contextlib import ExitStack
 import json
 import math
+import os
 import sys
 import time
 
@@ -29,9 +32,7 @@ W,H=1920,1080
 
 
 def progress(out, payload):
-    p=out/'progress.tmp.json';p.write_text(json.dumps(payload,ensure_ascii=False,indent=2),encoding='utf-8')
-    p.replace(out/'progress.json')
-    print(json.dumps(payload,ensure_ascii=False),flush=True)
+    publish_progress(out/'progress.json', payload)
 
 
 def interpolate_bounded(values, valid, max_gap=5):
@@ -119,7 +120,7 @@ def estimate_joints(points, confidence, masks, cameras, intrinsic, keypoints, la
     return joints,observed,filled,samples,depth_method,anchors
 
 
-def estimate_cameras(joints, observed, filled, source_poses, down):
+def estimate_cameras(joints, observed, filled, source_poses, down, shared=None):
     valid=observed|filled;eye=np.full((N,3),np.nan);measured=np.zeros(N,bool);method=[]
     # Eye-to-shoulder offsets come only from frames with both supports.
     offsets=[]
@@ -144,9 +145,19 @@ def estimate_cameras(joints, observed, filled, source_poses, down):
         raise ValueError(f'Head trajectory unsupported beyond five frames: {np.flatnonzero(~np.isfinite(eye).all(axis=1)).tolist()}')
     eye=gaussian_filter1d(eye,1.5,axis=0,mode='nearest')
     velocity=gaussian_filter1d(np.gradient(eye,axis=0),3.,axis=0,mode='nearest')
-    fallback=source_poses[0,:3,2].copy();fallback-=down*np.dot(fallback,down);fallback=base.normal(fallback)
+    fallback=source_poses[0,:3,2].copy() if shared is None else shared[0,:,2].copy()
+    fallback-=down*np.dot(fallback,down)
+    if shared is not None and np.linalg.norm(fallback)<1e-8:
+        fallback=np.cross(shared[0,:,0],down)
+    fallback=base.normal(fallback)
     directions=[];low=[];shoulder_used=[];hand_aim=[];pitch=[]
     for i in range(N):
+        if shared is not None and i < len(shared):
+            f=shared[i,:,2]
+            horizontal=f-down*np.dot(f,down)
+            if np.linalg.norm(horizontal)>1e-8: fallback=base.normal(horizontal)
+            directions.append(f)
+            continue
         f=velocity[i]-down*np.dot(velocity[i],down)
         if np.linalg.norm(f)<.003: f=fallback;low.append(i)
         else:
@@ -173,16 +184,22 @@ def estimate_cameras(joints, observed, filled, source_poses, down):
         directions.append(f)
     directions=gaussian_filter1d(np.stack(directions),2.,axis=0,mode='nearest')
     out=np.tile(np.eye(4),(N,1,1))
+    out[:,:3,3]=eye
     for i,f in enumerate(directions):
+        if shared is not None and i < len(shared):
+            continue
         f=base.normal(f);right=base.normal(np.cross(down,f));camera_down=base.normal(np.cross(f,right))
-        out[i,:3,:3]=np.stack((right,camera_down,f),axis=1);out[i,:3,3]=eye[i]
+        out[i,:3,:3]=np.stack((right,camera_down,f),axis=1)
         pitch.append(float(math.degrees(math.asin(np.clip(np.dot(f,down),-1,1)))))
+    if shared is not None:
+        continue_rotations(out[:,:3,:3],shared)
+        pitch=np.degrees(np.arcsin(np.clip(out[:,:3,2]@down,-1,1))).tolist()
     return out,method,measured,low,shoulder_used,hand_aim,pitch
 
 
-def body_proxy(joints, observed, filled, ego, K):
+def body_proxy(joints, observed, filled, ego, K, hw):
     """Thin arms only, no unobserved fingers or floating head/torso blobs."""
-    image=np.full((640,640,3),255,np.uint8);count=0
+    image=np.full((*hw,3),255,np.uint8);count=0
     valid=observed|filled
     camera=(joints-ego[:3,3])@ego[:3,:3]
     for a,b,radius in ((5,7,.035),(7,9,.027),(6,8,.035),(8,10,.027)):
@@ -220,28 +237,30 @@ def main():
     masks,propagated,hull=tracked_masks(masks,boxes,kp)
     joints,observed,filled,samples,methods,anchors=estimate_joints(points,conf,masks,poses,source_k,kp,landmarks,mp_observed)
     down,ground,support=base.fit_ground(points,conf,masks,poses)
-    cameras,head_method,measured,low,shoulder_used,hand_aim,pitch=estimate_cameras(joints,observed,filled,poses,down)
+    previous=os.environ.get('EXO_PREVIOUS_GEOMETRY')
+    shared=overlap_rotations(previous,int(os.environ['EXO_OVERLAP']),poses) if previous else None
+    cameras,head_method,measured,low,shoulder_used,hand_aim,pitch=estimate_cameras(joints,observed,filled,poses,down,shared)
     h,w=depth.shape[1:];rgb=base.decode_rgb(HERE/'source.mp4',N,h,w)
-    focal=320/math.tan(math.radians(100)/2);K=np.array([[focal,0,319.5],[0,focal,319.5],[0,0,1.]],np.float64)
-    yy,xx=np.mgrid[:640,:640];rays=np.stack([xx,yy,np.ones_like(xx)],-1)@np.linalg.inv(K).T;rays/=np.linalg.norm(rays,axis=-1,keepdims=True)
+    hw,K,rays=base.projection_geometry()
     lattice=base.LatticeRenderer(rays,base.STYLE,'cuda:0');rel=np.linalg.inv(cameras[0])@cameras
     coverage=[];body_pixels=[];arm_segments=[]
     with torch.inference_mode(),ExitStack() as stack:
-        writers={name:stack.enter_context(base.video_writer(out/(name+'.mp4'),(640,640),30,faststart=True)) for name in ('prior','body4d','lattice')}
+        writers={name:stack.enter_context(base.video_writer(out/(name+'.mp4'),hw,30,faststart=True)) for name in ('prior','body4d','lattice')}
         for i in range(N):
             mask=cv2.resize(masks[i],(w,h),interpolation=cv2.INTER_NEAREST).astype(bool)
             mask=cv2.dilate(mask.astype(np.uint8),np.ones((7,7),np.uint8)).astype(bool)
             ok=np.isfinite(points[i]).all(-1)&np.isfinite(conf[i])&(conf[i]>=.1)&~base.depth_edges(depth[i],.03)
-            prior,covered,_,_=base.render_frame(points[i],rgb[i],depth[i],source_k[i],poses[i],cameras[i],K,(640,640),ok,mask,1.,radius_source_px=1.5,dist_thresh_px=5.,exclusion_radius=10.,neighbor_filter=True,background=(255.,0.,255.))
-            body,count,pixels=body_proxy(joints[i],observed[i],filled[i],cameras[i],K)
+            prior,covered,_,_=base.render_frame(points[i],rgb[i],depth[i],source_k[i],poses[i],cameras[i],K,hw,ok,mask,1.,radius_source_px=1.5,dist_thresh_px=5.,exclusion_radius=10.,neighbor_filter=True,background=(255.,0.,255.))
+            body,count,pixels=body_proxy(joints[i],observed[i],filled[i],cameras[i],K,hw)
             grid=lattice.render(rel[i]);grid=cv2.GaussianBlur(grid,(3,3),sigmaX=.5,sigmaY=.5,borderType=cv2.BORDER_REPLICATE)
             for name,frame in (('prior',prior),('body4d',body),('lattice',grid)):writers[name](frame)
             coverage.append(float(covered.mean()));body_pixels.append(pixels);arm_segments.append(count)
             if i%5==0:progress(out,{'status':'running','stage':'render','frame':i+1,'frames':N,'seconds':round(time.monotonic()-started,2)})
     np.savez_compressed(out/'geometry.npz',ego_c2w=cameras,joints_world=joints,joint_observed=observed,joint_interpolated=filled,
                         depth_samples=samples,depth_method=methods,torso_depth=anchors,head_measured=measured,
-                        camera_to_lattice=rel,intrinsics=K)
+                        camera_to_lattice=rel,intrinsics=K,ego_image_hw=hw,ego_to_source=ego_to_source(cameras,poses))
     metrics={'status':'ok','frames':N,'fps':30,'method':'YOLO 2D + mask-constrained Pi3X depth; approximate arms and travel-based view',
+             'camera_overlap':len(shared) if shared is not None else 0,
              'eye_measured_frames':int(measured.sum()),'head_method':head_method,'mask_propagated_frames':propagated,
              'mask_hull_fallback_frames':hull,'low_motion_frames':low,'shoulder_direction_frames':shoulder_used,
              'hand_direction_frames':hand_aim,'pitch_degrees':pitch,'ground_plane_support':float(support),

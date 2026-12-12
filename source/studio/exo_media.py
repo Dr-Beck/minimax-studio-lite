@@ -17,8 +17,21 @@ from .media_inputs import run_media, probe, INPUT_OPTIONS
 
 STUDIO=Path(__file__).resolve().parents[1]
 PACKAGE=STUDIO/'studio'/'exo_engine'
-WINDOW=1.87
+WINDOW=1.87  # Legacy single-window threshold, not a limit on the selection.
+BLOCK=56
+STRIDE=50
 HIDDEN=getattr(subprocess,'CREATE_NO_WINDOW',0)
+
+def window_plan(duration):
+    """Cover the full interval with overlapping H3 windows and no padded tail."""
+    if not math.isfinite(duration) or duration<=0:
+        raise StudioError('Проверьте начало и конец участка.',409)
+    if duration<=WINDOW+1e-9:
+        return BLOCK,[0]
+    frames=max(BLOCK+1,math.floor(duration*30+0.5))
+    span=frames-BLOCK
+    intervals=(span+STRIDE-1)//STRIDE
+    return frames,[round(span*i/intervals) for i in range(intervals+1)]
 
 
 def _environment(service, work):
@@ -80,8 +93,9 @@ def analyze(source:Path, work:Path, start:float, end:float, cancel:threading.Eve
     source,work=Path(source).resolve(),Path(work).resolve()
     work.mkdir(parents=True,exist_ok=True)
     duration=end-start
-    if not 0<=start<end or not math.isfinite(duration) or duration>WINDOW+1e-9:
-        raise StudioError('Для первого ракурса выберите участок до 1,87 с. Место начала можно изменить.',409)
+    if not 0<=start<end:
+        raise StudioError('Проверьте начало и конец участка.',409)
+    frames,windows=window_plan(duration)
     stopped=cancel.is_set if cancel else None
     info=probe(source,cancelled=stopped)
     video=next(s for s in info['streams'] if s['codec_type']=='video')
@@ -91,16 +105,17 @@ def analyze(source:Path, work:Path, start:float, end:float, cancel:threading.Eve
     scale=min(1920/iw,1080/ih)
     w,h=(min(lim,max(2,round(dim*scale/2)*2)) for lim,dim in ((1920,iw),(1080,ih)))
     left,top=(1920-w)//4*2,(1080-h)//4*2
-    params={'start':start,'end':end,'rect':[left,top,w,h],'size':source.stat().st_size,
+    params={'start':start,'end':end,'frames':frames,'windows':windows,'rect':[left,top,w,h],'size':source.stat().st_size,
             'mtime_ns':source.stat().st_mtime_ns}
     atomic_json(work/'selection.json',params)
     vf=(f'scale={w}:{h}:flags=lanczos,pad=1920:1080:{left}:{top},setsar=1,'
-        f'setpts=PTS-STARTPTS,fps=fps={56/duration:.10f}:round=near,tpad=stop_mode=clone:stop=56,'
-        'trim=end_frame=56,settb=expr=1/30,setpts=N')
+        f'setpts=PTS-STARTPTS,fps=fps={frames/duration:.10f}:round=near,tpad=stop_mode=clone:stop=56,'
+        f'trim=end_frame={frames},settb=expr=1/30,setpts=N')
     run_media(['ffmpeg.exe','-nostdin','-v','error','-ss',start,'-t',duration,*INPUT_OPTIONS,'-i',source,
-        '-map','0:v:0','-an','-sn','-dn','-vf',vf,'-r','30','-frames:v','56','-c:v','libx264','-preset','veryfast',
+        '-map','0:v:0','-an','-sn','-dn','-vf',vf,'-r','30','-frames:v',str(frames),'-c:v','libx264','-preset','veryfast',
         '-threads','4','-pix_fmt','yuv420p','-crf','15','-map_metadata','-1','-movie_timescale','15360',
-        '-movflags','+faststart',work/'source.mp4'],root=work,cancelled=stopped)
+        '-movflags','+faststart',work/'source.mp4'],root=work,cancelled=stopped,
+        timeout=max(180,math.ceil(duration*4)))
     _execute(service,'actors.py',[work],work,cancel)
     people=read_json(work/'people.json')
     issues=[]
@@ -117,10 +132,12 @@ def _chosen(work,person,start,end):
     identity=person.get('id')
     if 'point' in person:
         point=person['point']
-        i=max(0,min(55,int((point['time']-start)*56/(end-start))))
         options=[]
         for p in people:
-            box=p['tracks']['frames'][i]['box']
+            rows=p['tracks']['frames']
+            if not rows:continue
+            i=max(0,min(len(rows)-1,int((point['time']-start)*len(rows)/(end-start))))
+            box=rows[i]['box']
             if box:
                 x,y,w,h=box
                 if x<=point['x']<=x+w and y<=point['y']<=y+h:
@@ -134,10 +151,9 @@ def _chosen(work,person,start,end):
     return work/(identity+'.npz')
 
 
-def render(source,work,person,start,end,steps,seed,cancel,on_progress, *, service, turbo=True):
+def render(source,work,person,start,end,steps,seed,cancel,on_progress, *, service, turbo=True, width=640,height=640):
     if type(turbo) is not bool:
         raise StudioError('Параметр Turbo должен быть логическим значением.')
-    from .exo_audio import finish_take
     work=Path(work).resolve()
     source=Path(source).resolve()
     cfg=read_json(work/'selection.json')
@@ -145,6 +161,47 @@ def render(source,work,person,start,end,steps,seed,cancel,on_progress, *, servic
         raise StudioError('Исходник или выбранный участок изменился. Откройте ракурс заново.',409)
     track=_chosen(work,person,start,end)
     run=work/('run-'+secrets.token_hex(8))
+    frames,starts=window_plan(end-start)
+    if cfg.get('frames',56)!=frames or cfg.get('windows',[0])!=starts:
+        raise StudioError('Повторите анализ выбранного участка.',409)
+    if len(starts)==1:
+        raw=_render_window(work,run,work/'source.mp4',track,steps,seed,cancel,on_progress,service,turbo,width,height)
+    else:
+        run.mkdir()
+        clips=[]
+        for index,offset in enumerate(starts):
+            _check(cancel)
+            def report(update):
+                # A partial projection must not masquerade as a preview of the entire take.
+                on_progress({'stage':f"Часть {index+1} из {len(starts)} · {update['stage']}",
+                             'progress':round(96*(index+update['progress']/100)/len(starts),2)})
+            report({'stage':'Подготовка кадров','progress':0})
+            video=run/f'input-{index}.mp4'
+            # Seek in the normalized 30 fps video. Keep the 56 frames in phase
+            # with the same slice of the single full-length actor track.
+            run_media(['ffmpeg.exe','-nostdin','-v','error','-ss',f'{offset/30:.9f}',
+                '-i',work/'source.mp4','-map','0:v:0','-an','-frames:v',str(BLOCK),
+                '-c:v','libx264','-preset','veryfast','-crf','12','-threads','4',
+                '-pix_fmt','yuv420p',video],root=run,cancelled=cancel.is_set)
+            window_track=track if not offset else track.with_name(f'{track.stem}-{offset}.npz')
+            part=run/f'window-{index}'
+            prior=run/f'window-{index-1}'/'refined'/'geometry.npz' if index else None
+            overlap=starts[index-1]+BLOCK-offset if index else 0
+            clips.append(_render_window(run,part,video,window_track,steps,seed,cancel,report,
+                                        service,turbo,width,height,prior,overlap))
+            video.unlink(missing_ok=True)
+            (part/'source.mp4').unlink(missing_ok=True)
+        _check(cancel)
+        from .exo_join import join_windows
+        on_progress({'stage':'Соединяем части ракурса','progress':96})
+        raw=join_windows(clips,starts,frames,run/'ego.mp4',cancel,width=width,height=height)
+    from .exo_audio import finish_take
+    on_progress({'stage':'Сохраняем отдельный дубль','progress':98})
+    return finish_take(source,raw,run/'take.mp4',start,end,cancel,frames=frames,width=width,height=height)
+
+
+def _render_window(work,run,video,track,steps,seed,cancel,on_progress,service,turbo,width,height,
+                   previous_geometry=None,overlap=0):
     latest=None
     preview_sent=False
     def progress():
@@ -164,8 +221,12 @@ def render(source,work,person,start,end,steps,seed,cancel,on_progress, *, servic
             preview_sent=True
         on_progress(update)
     try:
-        args=['--work',run,'--source',work/'source.mp4','--track',track,
+        args=['--work',run,'--source',video,'--track',track,
               '--steps',steps,'--seed',seed]
+        if (width,height)!=(640,640):
+            args.extend(['--width',width,'--height',height])
+        if previous_geometry is not None:
+            args.extend(['--previous-geometry',previous_geometry,'--overlap',overlap])
         if not turbo: args.append('--no-turbo')
         _execute(service,'pipeline.py',args,work,cancel,progress)
     except StudioError as exc:
@@ -185,5 +246,4 @@ def render(source,work,person,start,end,steps,seed,cancel,on_progress, *, servic
     receipt=read_json(run/'progress.json')
     if receipt['status']!='completed' or receipt['step']!=steps:
         raise StudioError('Модель не завершила все шаги. Исходник сохранён.',409)
-    on_progress({'stage':'Сохраняем отдельный дубль','progress':98})
-    return finish_take(source,run/'ego.mp4',run/'take.mp4',start,end,cancel)
+    return run/'ego.mp4'

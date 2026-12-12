@@ -3,6 +3,8 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0,str(_Path(__file__).resolve().parent))
 from exo_config import resource, work, setup
+from progress_io import publish_progress
+from sizes import conditioning_sizes, latent_shape, worker_size
 
 from pathlib import Path
 import argparse
@@ -22,11 +24,7 @@ EGO = resource('EXO_EGO')
 
 
 def progress(path, state):
-    value = json.dumps(state, ensure_ascii=False, indent=2)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(value, encoding='utf-8')
-    os.replace(temp, path)
-    print(value, flush=True)
+    publish_progress(path, state)
 
 
 def install_chunked_attention(chunk_size, backend_state=None):
@@ -138,7 +136,7 @@ def main(args, run):
     tags, hidden = text['mmh3_token_tags'], text['mmh3_hidden_states']
     if hidden.ndim != 2 or hidden.shape != (tags.numel(), 5120) or not torch.isfinite(hidden).all():
         raise ValueError('Invalid Qwen features')
-    shapes = {'prior': (24,17,40,40), 'exo': (24,17,32,56), 'body4d': (24,17,20,20), 'lattice': (24,17,20,20)}
+    shapes = {role: latent_shape(size) for role, size in conditioning_sizes(worker_size()).items()}
     refs = {}
     for role, shape in shapes.items():
         path = CACHE / (role+'.safetensors')
@@ -241,7 +239,7 @@ def main(args, run):
             block.register_forward_pre_hook(before);block.register_forward_hook(after)
         backend=_NativeTrainingBackend(transformer,mode='ref2va');backend.body_token_mode=backend.lattice_token_mode='aligned'
         generator=torch.Generator(device=device).manual_seed(args.seed)
-        video=torch.randn((1,24,17,40,40),device=device,dtype=torch.float32,generator=generator)
+        video=torch.randn((1,*shapes['prior']),device=device,dtype=torch.float32,generator=generator)
         sigmas,timesteps=shifted_flow_schedule(args.steps+1,12.,device)
         if len(timesteps)!=args.steps: raise ValueError('Unexpected sampler schedule length')
         stepper=DataWardStepper('euler')

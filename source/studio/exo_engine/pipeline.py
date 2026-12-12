@@ -3,6 +3,8 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0,str(_Path(__file__).resolve().parent))
 from exo_config import setup
+from progress_io import publish_progress
+from sizes import output_dimensions
 setup()
 
 from pathlib import Path
@@ -41,10 +43,7 @@ def commands(work,steps,seed,has_track,turbo=True):
 
 
 def atomic_progress(work,**fields):
-    path=work/'progress.json';tmp=work/'progress.tmp.json'
-    tmp.write_text(json.dumps(fields,ensure_ascii=False,indent=2),encoding='utf-8')
-    os.replace(tmp,path)
-    print(json.dumps(fields,ensure_ascii=False),flush=True)
+    publish_progress(work/'progress.json', fields)
 
 
 def check_source(path):
@@ -75,7 +74,8 @@ def check_track(path):
 
 def run(args):
     work=args.work;work.mkdir(parents=True,exist_ok=False)
-    status={'status':'running','stage':'Проверка видео','step':0,'steps':args.steps,'turbo':args.turbo,'progress':0}
+    status={'status':'running','stage':'Проверка видео','step':0,'steps':args.steps,'turbo':args.turbo,'progress':0,
+            'width':args.width,'height':args.height}
     atomic_progress(work,**status)
     try:
         check_source(args.source)
@@ -84,10 +84,15 @@ def run(args):
         if args.track: shutil.copyfile(args.track,work/'yolo.npz')
         (work/'logs').mkdir();(work/'qa-config').mkdir()
         env=os.environ.copy();env.update(EXO_PIPELINE_WORK=str(work),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',
+            EXO_OUTPUT_WIDTH=str(args.width),EXO_OUTPUT_HEIGHT=str(args.height),
             HF_HUB_DISABLE_TELEMETRY='1',YOLO_OFFLINE='true',YOLO_AUTOINSTALL='false',XFORMERS_DISABLED='1',
             TORCH_COMPILE_DISABLE='1',TORCHDYNAMO_DISABLE='1',PYTHONUTF8='1',PYTHONIOENCODING='utf-8')
         env.setdefault('MINIMAX_QA_WORK',str(work/'qa-config'))
         env['YOLO_CONFIG_DIR']=str(work/'qa-config')
+        env.pop('EXO_PREVIOUS_GEOMETRY',None)
+        env.pop('EXO_OVERLAP',None)
+        if args.previous_geometry:
+            env.update(EXO_PREVIOUS_GEOMETRY=str(args.previous_geometry),EXO_OVERLAP=str(args.overlap))
         items=commands(work,args.steps,args.seed,bool(args.track),args.turbo)
         for index,(label,cmd) in enumerate(items):
             # Use roughly the time taken by the component encoders and measured diffusion steps.
@@ -150,19 +155,33 @@ def main():
     parser.add_argument('--work',type=Path,required=True)
     parser.add_argument('--source',type=Path,required=True)
     parser.add_argument('--track',type=Path)
+    parser.add_argument('--width',type=int,default=640)
+    parser.add_argument('--height',type=int,default=640)
+    parser.add_argument('--previous-geometry',type=Path)
+    parser.add_argument('--overlap',type=int,default=0)
     parser.add_argument('--steps',type=int)
     parser.add_argument('--no-turbo',dest='turbo',action='store_false',default=True)
     parser.add_argument('--seed',type=int,default=42)
     parser.add_argument('--dry-run',action='store_true')
     args=parser.parse_args()
+    try:
+        output_dimensions((args.width,args.height))
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.steps is None: args.steps=8 if args.turbo else 20
-    for value in (args.work,args.source,args.track):
+    if args.previous_geometry:
+        if not 1 <= args.overlap < 56: parser.error('Укажите число общих кадров соседних окон POV.')
+    elif args.overlap:
+        parser.error('Для общих кадров укажите --previous-geometry.')
+    for value in (args.work,args.source,args.track,args.previous_geometry):
         if value is not None and not value.is_absolute(): parser.error('Пути должны быть абсолютными')
     if not 1<=args.steps<=10000 or not 0<=args.seed<2**63-1: parser.error('Недопустимые steps или seed')
     args.work=args.work.resolve();args.source=args.source.resolve()
     if args.track: args.track=args.track.resolve()
     if args.dry_run:
         print(json.dumps({'work':str(args.work),'source':str(args.source),'track':str(args.track) if args.track else None,
+                          'width':args.width,'height':args.height,
+                          'previous_geometry':str(args.previous_geometry) if args.previous_geometry else None,'overlap':args.overlap,
                           'stages':[{'name':name,'command':cmd} for name,cmd in commands(args.work,args.steps,args.seed,bool(args.track),args.turbo)]},ensure_ascii=False,indent=2))
         return
     run(args)

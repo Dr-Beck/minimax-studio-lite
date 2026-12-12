@@ -89,7 +89,7 @@ RECIPES = {
 # Action-specific payload contracts are available on demand to keep tool lists small.
 ACTION_FIELDS = {
     'exo_prepare': ('revision selection', 'Analyze the exact clip interval and return people and session_id; no render.'),
-    'exo_create': ('revision selection session_id person audio_mode steps seed turbo', 'Queue an Exo2Ego clip with original audio. turbo=true defaults to 8 steps; turbo=false defaults to 20 steps; explicit steps and seed are honored; seed defaults to 42.'),
+    'exo_create': ('revision selection session_id person audio_mode steps seed turbo width height', 'Render the full selection from the chosen subject’s perspective with original audio. Longer sections are joined automatically. Width and height default to 640 each. Turbo defaults to 8 steps, standard to 20. Explicit steps and seed are honored. Seed defaults to 42.'),
     'exo_job': ('job_id', 'Read an Exo2Ego job and its result URL.'),
     'exo_cancel': ('job_id', 'Cancel the owned Exo2Ego job.'),
     'exo_results': ('', 'List this project’s saved Exo2Ego fragments.'),
