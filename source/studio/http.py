@@ -404,6 +404,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(plan(service.store.root))
             if path == '/api/clip-edits':
                 return self.send_json({'projects':[p for p in service.store.list(trashed=urlsplit(self.path).query=='trashed=1') if p.get('workspace')=='clip_edit']})
+            exo_match = re.fullmatch(r'/api/clip-edits/([\w-]+)/exo2ego/(install|results|jobs/([\w-]+)(?:/(result|preview))?)', path)
+            if exo_match:
+                from .exo2ego import manager
+                exo = manager(service)
+                if exo_match[2] == 'install': return self.send_json(exo.install_status(exo_match[1]))
+                if exo_match[2] == 'results': return self.send_json(exo.results(exo_match[1]))
+                if exo_match[4]: return self.file(exo.media(exo_match[1], exo_match[3], exo_match[4]), media=True)
+                return self.send_json(exo.job(exo_match[1], exo_match[3]))
             storage_match = re.fullmatch(r'/api/clip-edits/([\w-]+)/storage', path)
             if storage_match:
                 return self.send_json(service.clip_editor.storage_info(storage_match[1]))
@@ -501,7 +509,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.file(service.store.root / 'frontend' / path[1:])
             if path == '/clip-extension.js':
                 return self.file(service.store.root / 'frontend' / 'clip-extension.js')
-            if path in ("/clip-region.js", "/clip-characters.js", "/clip-video-references.js", "/video-crop.js", "/scene-memory.js", "/", "/index.html", "/favicon.ico", "/studio-icon.png", "/styles.css", "/app.js", "/image-crop.js", "/workspace-controls.js", "/workspace-controls.css", '/clip-editor.html', '/clip-editor.js', '/clip-editor.css', '/audio.html', '/audio.js', '/audio.css', '/audio-references.js', '/studio-nav.js', '/studio-nav.css', '/studio-shell.js', '/model-sources.js', '/setup-wizard.js', '/studio-shell.css', '/studio-progress.js', '/h3-models.js', '/film-extension.js', '/face-reference.js', '/loras.html', '/generation-lora.js', '/number-stepper.js', '/take-upscale.js', '/studio-themes.js', '/theme-init.js', '/compact-ui.css', '/bookends.js', '/theme-flowers.png','/local-writer.js','/local-writer.css', '/idea-first.js', '/auto-director.js', '/scene-output-contract.js', '/seed-control.js', '/seed-panel.js', '/idea-first.css', '/flowers-design.js', '/flowers-design.css', '/blossom-design.js', '/blossom-design.css', '/blossom-reference.css', '/blossom-dark.css', '/theme-unified.css', '/shared-theme-layout.css', '/chrome-state.js', '/fonts/nunito-latin.woff2', '/fonts/nunito-cyrillic.woff2', '/fonts/comfortaa-latin.woff2', '/fonts/comfortaa-cyrillic.woff2', '/theme-flower-corner.png'):
+            if path in ("/exo-editor.js", "/exo-editor.css", "/clip-region.js", "/clip-characters.js", "/clip-video-references.js", "/video-crop.js", "/scene-memory.js", "/", "/index.html", "/favicon.ico", "/studio-icon.png", "/styles.css", "/app.js", "/image-crop.js", "/workspace-controls.js", "/workspace-controls.css", '/clip-editor.html', '/clip-editor.js', '/clip-editor.css', '/audio.html', '/audio.js', '/audio.css', '/audio-references.js', '/studio-nav.js', '/studio-nav.css', '/studio-shell.js', '/model-sources.js', '/setup-wizard.js', '/studio-shell.css', '/studio-progress.js', '/h3-models.js', '/film-extension.js', '/face-reference.js', '/loras.html', '/generation-lora.js', '/number-stepper.js', '/take-upscale.js', '/studio-themes.js', '/theme-init.js', '/compact-ui.css', '/bookends.js', '/theme-flowers.png','/local-writer.js','/local-writer.css', '/idea-first.js', '/auto-director.js', '/scene-output-contract.js', '/seed-control.js', '/seed-panel.js', '/idea-first.css', '/flowers-design.js', '/flowers-design.css', '/blossom-design.js', '/blossom-design.css', '/blossom-reference.css', '/blossom-dark.css', '/theme-unified.css', '/shared-theme-layout.css', '/chrome-state.js', '/fonts/nunito-latin.woff2', '/fonts/nunito-cyrillic.woff2', '/fonts/comfortaa-latin.woff2', '/fonts/comfortaa-cyrillic.woff2', '/theme-flower-corner.png'):
                 name = "index.html" if path == "/" else path[1:]
                 return self.file(service.store.root / "frontend" / name)
             if path in {f'/blossom-icon-{name}.svg' for name in ('movie','video','user','users','palette','help-circle','flower','settings','music','sparkles','search','film','trash','lightbulb','scroll','check','pencil','wand')}:
@@ -604,6 +612,14 @@ class Handler(BaseHTTPRequestHandler):
         if screen_match and method == 'POST':
             from .screen_composite import save, start
             return self.send_json((save if screen_match[2] == 'screen-composite-save' else start)(service, screen_match[1], payload), 200 if screen_match[2] == 'screen-composite-save' else 202)
+        exo_match = re.fullmatch(r'/api/clip-edits/([\w-]+)/exo2ego/(prepare|create|install|jobs/([\w-]+)/cancel)', path)
+        if exo_match and method == 'POST':
+            from .exo2ego import manager
+            exo = manager(service)
+            if exo_match[2] == 'prepare': return self.send_json(exo.prepare(exo_match[1],payload))
+            if exo_match[2] == 'create': return self.send_json(exo.create(exo_match[1],payload),202)
+            if exo_match[2] == 'install': return self.send_json(exo.install(exo_match[1],payload),202)
+            return self.send_json(exo.cancel(exo_match[1],exo_match[3]))
         clip_match = re.fullmatch(r'/api/clip-edits/([\w-]+)/(range|chat|apply|audio|discussion|branch|delete|reference-role|lora|characters|region|manual-prompt)',path)
         if clip_match and method == 'POST':
             method = {'range':service.clip_editor.select,'chat':service.clip_editor.chat,'apply':lambda project_id,data:service.clip_editor.apply(project_id,data,external_author=data.get('external_author') is True),'audio':service.clip_editor.set_audio,'discussion':service.clip_editor.new_discussion,'branch':service.clip_editor.branch,'delete':service.clip_editor.delete,'reference-role':service.clip_editor.reference_role,'lora':service.clip_editor.set_lora,'characters':service.clip_editor.set_characters,'region':service.clip_editor.set_region,'manual-prompt':service.clip_editor.prepare_external}[clip_match[2]]

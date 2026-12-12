@@ -88,6 +88,13 @@ RECIPES = {
 
 # Action-specific payload contracts are available on demand to keep tool lists small.
 ACTION_FIELDS = {
+    'exo_prepare': ('revision selection', 'Analyze the exact clip interval and return people and session_id; no render.'),
+    'exo_create': ('revision selection session_id person audio_mode steps seed turbo', 'Queue an Exo2Ego clip with original audio. turbo=true defaults to 8 steps; turbo=false defaults to 20 steps; explicit steps and seed are honored; seed defaults to 42.'),
+    'exo_job': ('job_id', 'Read an Exo2Ego job and its result URL.'),
+    'exo_cancel': ('job_id', 'Cancel the owned Exo2Ego job.'),
+    'exo_results': ('', 'List this project’s saved Exo2Ego fragments.'),
+    'exo_install_status': ('', 'Inspect Exo2Ego components and installation progress without downloading.'),
+    'exo_install': ('revision accept_terms', 'Install missing Exo2Ego components only after explicit user action and acceptance of the returned terms.'),
     'continuous_video': ('revision total_duration resume context_method', 'Create the requested continuous video from the project idea. Total seconds include all parts. Optional first and last images bound the whole film. Studio writes, renders, selects and exports without review. Follow the returned project_id and job_id. Use resume=true to continue interrupted work. New films use context_method=guides by default; pin explicitly selects pinned context. Resume preserves the original method.'),
     'long_motion_render': ('revision asset_id scene_index resume', 'Render the selected 2–60 second motion reference as a continuous film. Resume an interrupted chain with resume=true. Returns an owned job ID; the final MP4 is in the job result.'),
     'motion_library_trash': ('revision scene_index', 'Move one saved motion track to the separate reversible motion trash; project, scene, files and takes remain.'),
@@ -1081,6 +1088,16 @@ class AgentConsole:
             self.require_feedback(d)
             from .film_extension import append_external
             return append_external(s, pid, d)
+        if action in ('exo_prepare','exo_create','exo_job','exo_cancel','exo_results','exo_install_status','exo_install'):
+            from .exo2ego import manager
+            exo = manager(s)
+            if action == 'exo_prepare': return exo.prepare(pid,d)
+            if action == 'exo_create': return exo.create(pid,d)
+            if action == 'exo_job': return exo.job(pid,d.get('job_id'))
+            if action == 'exo_cancel': return exo.cancel(pid,d.get('job_id'))
+            if action == 'exo_install_status': return exo.install_status(pid)
+            if action == 'exo_install': return exo.install(pid,d)
+            return exo.results(pid)
         if action == 'edit_lora':
             return s.clip_editor.set_lora(pid,d)
         if action == 'edit_branch':
