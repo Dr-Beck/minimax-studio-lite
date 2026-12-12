@@ -24,15 +24,15 @@ In the opening frames, her face is just 29 pixels tall. Watch her eyes and smile
 
 <a name="pov"></a>
 
-## What does the dancer see when she turns?
+## Parkour through the athlete’s eyes
 
-Watch the turn. On the left, the camera stays put. On the right, the room swings into view as she turns. Both angles come from a single clip.
+Watch the athlete’s hands as he vaults over the red block. The left panel shows the original side view. Studio generated the first-person view on the right from that same clip.
 
-<img src="docs/images/pov-en.gif" width="800" alt="A dancer in a green coat turns in a music studio on the left. The right panel shows the same moment from her perspective.">
+<img src="docs/images/pov-en.gif" width="800" alt="Left, an athlete runs up to a red block and vaults over it. Right, his hands reach out and the block passes beneath him.">
 
 In the **AI video editor**, click **POV mode — through their eyes** next to **Add ending**. Pick a section and a person. Studio saves the new angle as a separate video with the original sound. Use the side-by-side view to compare both shots.
 
-*Excerpt from a 10-second take. MiniMax H3 and [Casual Exo2Ego](https://github.com/ShihMengLi/casual_exo2ego) estimate the view from the person's movement. The model invents details outside the original frame, so the room can change.*
+*MiniMax H3 and [Casual Exo2Ego](https://github.com/ShihMengLi/casual_exo2ego) estimate the viewpoint from the athlete’s movement. Details outside the original frame are generated and may differ from the actual scene.*
 
 ## Give your character your own choreography
 
