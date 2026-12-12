@@ -8,7 +8,7 @@ Turn a photo into a film on your own NVIDIA GPU. Describe the story, plan scenes
 
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
 
-[Examples](#examples) · [Video editor](#editor) · [Features](#features) · [Installation](#installation) · [Русский](README.md)
+[Examples](#examples) · [POV](#pov) · [Video editor](#editor) · [Features](#features) · [Installation](#installation) · [Русский](README.md)
 
 [![Release](https://img.shields.io/github/v/release/Dr-Beck/minimax-studio-lite?display_name=release)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest) [![AGPL-3.0](https://img.shields.io/github/license/Dr-Beck/minimax-studio-lite)](LICENSE) [![Stars](https://img.shields.io/github/stars/Dr-Beck/minimax-studio-lite?style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/stargazers) [![EXE downloads](https://img.shields.io/github/downloads/Dr-Beck/minimax-studio-lite/v1.164/MiniMax-Studio-Setup.exe?label=Setup&style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest)
 
@@ -21,6 +21,18 @@ In the opening frames, her face is just 29 pixels tall. Watch her eyes and smile
 <img src="docs/images/face-refiner-en.gif" width="912" alt="Full frame, original face and refined face at the same magnification">
 
 *One MiniMax H3 take. Original frame on the left, original face in the middle, Face Refiner on the right.*
+
+<a name="pov"></a>
+
+## What does the dancer see when she turns?
+
+Watch the turn. On the left, the camera stays put. On the right, the room swings into view as she turns. Both angles come from a single clip.
+
+<img src="docs/images/pov-en.gif" width="800" alt="A dancer in a green coat turns in a music studio on the left. The right panel shows the same moment from her perspective.">
+
+In the **AI video editor**, click **POV mode — through their eyes** next to **Add ending**. Pick a section and a person. Studio saves the new angle as a separate video with the original sound. Use the side-by-side view to compare both shots.
+
+*Excerpt from a 10-second take. MiniMax H3 and [Casual Exo2Ego](https://github.com/ShihMengLi/casual_exo2ego) estimate the view from the person's movement. The model invents details outside the original frame, so the room can change.*
 
 ## Give your character your own choreography
 

@@ -8,7 +8,7 @@
 
 [![Скачать для Windows](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%B4%D0%BB%D1%8F%20Windows-146b55?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest/download/MiniMax-Studio-Setup.exe)
 
-[Примеры](#examples) · [Видеоредактор](#editor) · [Возможности](#features) · [Установка](#installation) · [English](README.en.md)
+[Примеры](#examples) · [POV](#pov) · [Видеоредактор](#editor) · [Возможности](#features) · [Установка](#installation) · [English](README.en.md)
 
 [![Release](https://img.shields.io/github/v/release/Dr-Beck/minimax-studio-lite?display_name=release)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest) [![AGPL-3.0](https://img.shields.io/github/license/Dr-Beck/minimax-studio-lite)](LICENSE) [![Stars](https://img.shields.io/github/stars/Dr-Beck/minimax-studio-lite?style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/stargazers) [![EXE downloads](https://img.shields.io/github/downloads/Dr-Beck/minimax-studio-lite/v1.164/MiniMax-Studio-Setup.exe?label=Setup&style=flat)](https://github.com/Dr-Beck/minimax-studio-lite/releases/latest)
 
@@ -21,6 +21,18 @@
 <img src="docs/images/face-refiner.gif" width="912" alt="Общий кадр и два одинаковых увеличения лица до и после обработки">
 
 *Один дубль MiniMax H3. Слева исходный кадр, в центре лицо до обработки, справа результат Face Refiner.*
+
+<a name="pov"></a>
+
+## Что видит героиня во время танца?
+
+Посмотрите на поворот. Слева камера остаётся на месте, а справа комната движется вместе со взглядом героини. Оба ракурса сделаны из одного ролика.
+
+<img src="docs/images/pov.gif" width="800" alt="Слева девушка в зелёном пальто поворачивается в музыкальной студии. Справа вид от первого лица в тот же момент.">
+
+В **АИ-видеоредакторе** нажмите **POV-режим — глазами героя** рядом с «Добавить конец». Выберите участок и человека в кадре. Studio сохранит новый ракурс отдельным роликом с исходным звуком. Нажмите **Рядом**, чтобы сравнить оба видео.
+
+*Фрагмент 10-секундного дубля. MiniMax H3 и [Casual Exo2Ego](https://github.com/ShihMengLi/casual_exo2ego) оценивают направление взгляда по движению. За пределами кадра модель дорисовывает обстановку, поэтому детали могут меняться.*
 
 ## Дайте персонажу свой танец
 
