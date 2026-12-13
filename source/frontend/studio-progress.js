@@ -206,7 +206,7 @@ function draw(){
   $('studio-progress-detail').textContent=override?'':view?.details||'';
   generationInfo.textContent=view?.generation||'';generationInfo.hidden=!!override||!view?.generation;
   const featureItems=override?[]:idle?[]:[...(view?.features||[])];
-  host.classList.toggle('has-color-setting',showSetting&&idle);drawFeatures(featureItems);
+  drawFeatures(featureItems);
   vaeDownload.hidden=!!override||!downloadJob;
   let downloadProgress=null;
   if(!vaeDownload.hidden){
@@ -308,5 +308,5 @@ async function openRaw(endpoint,directId=null,entryMessage=null){
 saveButton.onclick=()=>action('save-output');
 forceButton.onclick=()=>{if(confirm((globalThis.studioEnglish?"Stop this Studio engine process? The unfinished job will stop; completed videos and character mods remain. If another user’s job is active, stopping will be refused.":'Завершить процесс движка этой Studio? Незавершённое задание будет остановлено, готовые видео и моды сохранятся. При наличии чужого задания остановка будет отклонена.')))action('force-stop');};
 $('studio-progress-jobs').onchange=()=>{choice=$('studio-progress-jobs').value;draw();};
-window.studioProgress={update(value){status=value;if(value.downloads)updateDownloads(value.downloads);if((value.jobs||[]).length)problem='';draw();},notice(text){pending=text;if(text)problem='';draw();},error(text){problem=text;pending='';draw();},clear(){pending='';problem='';draw();}};
+window.studioProgress={update(value){status=value;if(value.downloads)updateDownloads(value.downloads);if((value.jobs||[]).length)problem='';draw();},notice(text){pending=text;if(text)problem='';draw();},error(text){problem=text;pending='';draw();},clearError(text){if(problem===text)problem='';},clear(){pending='';problem='';draw();}};
 })();

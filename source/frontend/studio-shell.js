@@ -839,13 +839,22 @@ function showRendererBadge(renderer, online=true){
   engineBadge.title=engineUI.describe(renderer).message;
   if(engineBadge.textContent!==label)engineBadge.textContent=label;
 }
+let pollConnectionError='';
 async function poll() {
   try {
     const epoch=engineUI.epoch;
-    const next=await api('/api/status?view=1');
+    let next;
+    try { next=await api('/api/status?view=1'); }
+    catch(error) {
+      state.online=false;state.checked=true;showRendererBadge(null,false);$('connection').textContent=(globalThis.studioEnglish?"No connection to Studio":'Нет связи со Studio');$('renderer-status').textContent=wrShellSystem(error.message);
+      pollConnectionError=(globalThis.studioEnglish?"No connection to Studio. Checking state; generation is not resubmitted.":'Нет связи со Studio. Проверяем состояние; повторная генерация не отправляется.');
+      window.studioProgress?.error(pollConnectionError);
+      return;
+    }
     if(epoch!==engineUI.epoch||engineUI.retrying)return;
     state.status=next;state.online=true;state.checked=true;
-    window.studioProgress?.update(state.status);
+    try { if(pollConnectionError)window.studioProgress?.clearError(pollConnectionError);pollConnectionError='';window.studioProgress?.update(state.status); } catch(error) { console.error('Progress update failed',error); }
+    try {
     const renderer=engineUI.current(state.status.renderer)||{};showRendererBadge(renderer);
     engineUI.update(renderer);
     $('stop-own-engine').disabled=!renderer.owned;
@@ -853,10 +862,8 @@ async function poll() {
     $('connection').classList.toggle('online',!!state.status.engine_online);
     $('renderer-status').textContent=engineUI.describe(renderer).message||wrShellSystem(state.status.message)||$('connection').textContent;
 
-    await refreshWriterBadge();
-  } catch(error) {
-    state.online=false;state.checked=true;showRendererBadge(null,false);$('connection').textContent=(globalThis.studioEnglish?"No connection to Studio":'Нет связи со Studio');$('renderer-status').textContent=wrShellSystem(error.message);
-    window.studioProgress?.error((globalThis.studioEnglish?"No connection to Studio. Checking state; generation is not resubmitted.":'Нет связи со Studio. Проверяем состояние; повторная генерация не отправляется.'));
+    } catch(error) { console.error('Status rendering failed',error); }
+    try { await refreshWriterBadge(); } catch(error) { console.error('Writer badge update failed',error); }
   } finally {controls();setTimeout(poll,2000);}
 }
 for(const dialog of document.querySelectorAll('#settings-dialog,#connections-dialog,#model-download-dialog'))dialog.classList.add('studio-dialog');
