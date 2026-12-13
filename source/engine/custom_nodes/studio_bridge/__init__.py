@@ -249,16 +249,29 @@ class StudioSaveTake:
         edit_boundary = spec.get('edit_boundary')
         if edit_boundary:
             start,end = edit_boundary['start'],edit_boundary['end']
+            one_sided = edit_boundary.get('policy') == 'studio-edit-one-sided-context-v1'
+            valid_bounds = (start == 22 and end == sampled_frames) if one_sided else (0 < start < end < sampled_frames)
             if (decode_info or sampled_frames != edit_boundary['sampled_frames'] or len(images) != sampled_frames
-                    or not 0 < start < end < sampled_frames or end-start != spec['timing']['delivered_frames']):
-                raise ValueError('Two-sided edit decode budget differs from immutable request')
+                    or not valid_bounds or start >= end or end-start != spec['timing']['delivered_frames']):
+                raise ValueError('Edit decode budget differs from immutable request')
             delivered = images[start:end]
             sr = int(audio['sample_rate'])
             sample_start = round(start*sr/24)
             sample_count = round((end-start)*sr/24)
-            sound = {**audio,'waveform':audio['waveform'][...,sample_start:sample_start+sample_count]}
-            decode = {'schema':'studio.decode_result.v1','policy':'studio-edit-two-sided-context-v1',
+            cropped_audio = audio['waveform'][...,sample_start:sample_start+sample_count]
+            missing = sample_count - int(cropped_audio.shape[-1])
+            # H3 audio uses a 40 Hz token grid; its nearest native length can
+            # end slightly before the video. Preserve every decoded sample and
+            # pad only the bounded tail, as in native continuation decoding.
+            if one_sided and 0 < missing <= (sr + 39) // 40:
+                cropped_audio = torch.nn.functional.pad(cropped_audio, (0, missing))
+            else:
+                missing = 0
+            sound = {**audio,'waveform':cropped_audio}
+            decode = {'schema':'studio.decode_result.v1','policy':('studio-edit-one-sided-context-v1' if one_sided else 'studio-edit-two-sided-context-v1'),
                       'crop':edit_boundary,'native_continuation_available':False}
+            if missing:
+                decode['audio_padded_samples'] = missing
         elif crop:
             if decode_info or sampled_frames != spec['timing']['sampled_frames'] or len(images) != sampled_frames:
                 raise ValueError('Source-edit decode budget differs from immutable request')

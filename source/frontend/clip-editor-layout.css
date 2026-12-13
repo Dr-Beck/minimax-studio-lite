@@ -232,3 +232,26 @@
   :root[data-theme] body.editor-page .sidebar #projects {min-height:0}
   :root[data-theme] body.editor-page .sidebar > .flowers-corner {flex-shrink:0}
 }
+
+#screen-editor[hidden]{display:none!important}
+#screen-editor{margin:8px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+#screen-editor-body{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr);gap:12px 18px;min-width:0;align-items:start}
+#screen-editor-body .sc-primary,#screen-editor-body .sc-preview,#screen-editor-body .sc-extras{display:grid;gap:8px;min-width:0}
+#screen-editor-body .sc-extras{grid-column:1/-1}
+#screen-editor-body .sc-intro{display:flex;align-items:flex-start;gap:8px}
+#screen-editor-body .sc-intro h3{margin:0;font-size:1rem}
+#screen-editor-body .sc-intro p,#screen-editor-body .sc-advanced p{margin:2px 0 0;font-size:.85rem;color:var(--muted)}
+#screen-editor-body .sc-step{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700}
+#screen-editor-body .sc-file,#screen-editor-body .sc-fields,#screen-editor-body .sc-tools,#screen-editor-body .sc-actions,#screen-editor-body .sc-keys{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+#screen-editor-body .sc-file{align-items:center}
+#screen-editor-body .sc-fields label{flex:1 1 105px;min-width:0}
+#screen-editor-body input,#screen-editor-body select,#screen-editor-body textarea{max-width:100%;box-sizing:border-box}
+#screen-editor-body .sc-tools button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#screen-editor-body #sc-canvas{display:block;width:100%;height:auto;background:#111;border-radius:10px;touch-action:none}
+#screen-editor-body .sc-scrub input{margin-top:2px;padding:0;min-height:20px}
+#screen-editor-body .sc-advanced{padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+#screen-editor-body .sc-advanced summary{cursor:pointer;font-weight:600}
+#screen-editor-body .sc-advanced[open]>*:not(summary){margin-top:8px}
+#screen-editor-body #sc-status:empty{display:none}
+#screen-editor-body #sc-outputs a{display:inline-block;margin:4px 0}
+@media(max-width:720px){#screen-editor{padding:12px;margin:8px 0}#screen-editor-body{grid-template-columns:minmax(0,1fr)}#screen-editor-body .sc-extras{grid-column:auto}#screen-editor-body .sc-start button,#screen-editor-body .sc-actions button{flex:1 1 auto}}

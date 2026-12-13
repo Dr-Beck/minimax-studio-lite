@@ -6,19 +6,51 @@
     <button type="button" id="exo-open" aria-haspopup="dialog">
       <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 12s3.3-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.3 5.5-9.5 5.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
       ${globalThis.studioEnglish?"POV mode — through their eyes":"POV-режим — глазами героя"}
-    </button>`;
+    </button><button type="button" data-mode="screen">${globalThis.studioEnglish?"Video on screen":"Видео на экран"}</button>`;
   const modeButtons=bar.querySelectorAll('button[data-mode]');
   const panel=document.createElement('section');panel.className='panel clip-extension';panel.hidden=true;
-  panel.innerHTML=`<h2>${(globalThis.studioEnglish?"New video section":"Новая часть видео")}</h2><label>${(globalThis.studioEnglish?"What happens in the new section?":"Что происходит в новой части?")}<textarea id="extension-description" rows="2" placeholder="${(globalThis.studioEnglish?"For example: the bear continues dancing, makes new moves and turns around":"Например: медведь продолжает танцевать, делает новые движения и поворачивается")}"></textarea></label><div class="actions"><label>${(globalThis.studioEnglish?"New section · s":"Новая часть · с")} <input id="extension-seconds" type="number" min="2" max="15" step="0.041666667" value="12"></label><label><input id="extension-source-reference" type="checkbox" checked> ${(globalThis.studioEnglish?"Use the source as a video reference (up to 14.38 s)":"Исходник как видеореференс (до 14,38 с)")}</label><label>${(globalThis.studioEnglish?"Prompt":"Промпт")} <select id="extension-author"><option value="writer">${(globalThis.studioEnglish?"Writer":"Сценарист")}</option><option value="manual">${(globalThis.studioEnglish?"Manual H3":"Ручной H3")}</option></select></label></div><studio-help label="${(globalThis.studioEnglish?"How is the source used for continuation?":"Как использовать исходник при продолжении?")}" text="${(globalThis.studioEnglish?"The source can be used as a video reference for its characters and motion.":"Исходник можно передать как видеореференс, чтобы ориентироваться на его персонажей и движение.")}" example="${(globalThis.studioEnglish?"Keep this enabled to base the new ending on the source video.":"Оставьте опцию включённой, чтобы новый конец опирался на исходный ролик.")}"></studio-help><label id="extension-prompt-label" hidden>${(globalThis.studioEnglish?"Full H3 prompt":"Полный H3-промпт")}<textarea id="extension-prompt" rows="4"></textarea><span id="extension-labels" class="muted"></span></label><p id="extension-total" class="muted"></p><details><summary>${(globalThis.studioEnglish?"Assembly and audio":"Сборка и звук")}</summary><studio-help label="${(globalThis.studioEnglish?"What happens during assembly?":"Что происходит при сборке?")}" text="${(globalThis.studioEnglish?"The new section is joined to the source video; audio is converted to a common track. The source file is preserved.":"Новая часть соединяется с исходным видео; звук преобразуется для общей дорожки. Исходный файл сохраняется.")}" example="${(globalThis.studioEnglish?"After creating a new ending you will get a separate full video.":"После создания нового конца вы получите отдельный полный ролик.")}"></studio-help></details><button id="extension-start" type="button" class="primary">${(globalThis.studioEnglish?"Create and join":"Создать и склеить")}</button><p id="extension-status" role="status"></p><div id="extension-results"></div>`;
+  panel.innerHTML=`<h2>${(globalThis.studioEnglish?"New video section":"Новая часть видео")}</h2><label>${(globalThis.studioEnglish?"What happens in the new section?":"Что происходит в новой части?")}<textarea id="extension-description" rows="2" placeholder="${(globalThis.studioEnglish?"For example: the bear continues dancing, makes new moves and turns around":"Например: медведь продолжает танцевать, делает новые движения и поворачивается")}"></textarea></label><div class="actions"><label class="extension-duration">${(globalThis.studioEnglish?"Generation duration":"Длительность генерации")} <input id="extension-seconds" type="number" min="2" max="15" step="0.041666667" value="12" aria-describedby="extension-duration-hint"> <span>${globalThis.studioEnglish?"s":"с"}</span></label><span class="extension-reference"><label><input id="extension-source-reference" type="checkbox" checked> ${(globalThis.studioEnglish?"Source as video reference":"Исходник как видеореференс")}</label><studio-help label="${globalThis.studioEnglish?"How is the source reference used?":"Как используется исходник-референс?"}" text="${globalThis.studioEnglish?"The model can use the source as a reference for characters and motion. The boundary context is used even when this option is off.":"Модель может использовать исходник как образец персонажей и движения. Кадры стыка используются и без этой опции."}"></studio-help></span><label>${(globalThis.studioEnglish?"Prompt":"Промпт")} <select id="extension-author"><option value="writer">${(globalThis.studioEnglish?"Writer":"Сценарист")}</option><option value="manual">${(globalThis.studioEnglish?"Manual H3":"Ручной H3")}</option></select></label></div><p id="extension-duration-hint" class="muted"></p><label id="extension-prompt-label" hidden>${(globalThis.studioEnglish?"Full H3 prompt":"Полный H3-промпт")}<textarea id="extension-prompt" rows="4"></textarea><span id="extension-labels" class="muted"></span></label><p id="extension-total" class="muted"></p><details><summary>${(globalThis.studioEnglish?"Assembly and audio":"Сборка и звук")}</summary><studio-help label="${(globalThis.studioEnglish?"What happens during assembly?":"Что происходит при сборке?")}" text="${(globalThis.studioEnglish?"The new section is joined to the source video; audio is converted to a common track. The source file is preserved.":"Новая часть соединяется с исходным видео; звук преобразуется для общей дорожки. Исходный файл сохраняется.")}" example="${(globalThis.studioEnglish?"After creating a new ending you will get a separate full video.":"После создания нового конца вы получите отдельный полный ролик.")}"></studio-help></details><button id="extension-start" type="button" class="primary">${(globalThis.studioEnglish?"Create and join":"Создать и склеить")}</button><p id="extension-status" role="status"></p><div id="extension-results"></div>`;
   columns.before(bar,panel);
-  let mode='edit', current=null, loading=false, extensionBusy=false, lastSignature='';
-  function setMode(value){mode=value;workspace.classList.toggle('extension-mode',mode!=='edit');panel.hidden=mode==='edit';modeButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));if(current)show(current);}
+  let mode='edit', previousTextMode='edit', current=null, loading=false, extensionBusy=false, lastSignature='';
+  const draftKey=(id,side)=>side==='edit'?'clip-edit-note:'+id:'clip-extension-description:'+id+':'+side;
+  const touchedKey=(id,side)=>'clip-mode-touched:'+id+':'+side;
+  const copiedKey=(id,side)=>'clip-mode-copied:'+id+':'+side;
+  function setMode(value){
+    if(current&&value!=='screen'&&value!==mode){
+      const source=mode==='screen'?previousTextMode:mode;
+      const from=source==='edit'?$('feedback'):description, to=value==='edit'?$('feedback'):description;
+      const sourceText=from.value || (source==='edit'&&localStorage.getItem('clip-edit-acknowledged:'+current.id)==='1'?localStorage.getItem('clip-edit-last-sent:'+current.id)||'':'');
+      const key=draftKey(current.id,value), stored=localStorage.getItem(key);
+      if(value!=='edit')to.value=stored??'';
+      const copied=localStorage.getItem(copiedKey(current.id,value));
+      if(!localStorage.getItem(touchedKey(current.id,value))&&(!to.value.trim()||(copied!==null&&to.value===copied))&&sourceText.trim()){
+        to.value=sourceText;localStorage.setItem(key,to.value);localStorage.setItem(copiedKey(current.id,value),to.value);
+      }
+      if(value==='edit')window.studioClipExtensionContext?.draftChanged?.();
+    }
+    if(mode!=='screen')previousTextMode=mode;
+    mode=value;workspace.classList.toggle('extension-mode',mode==='intro'||mode==='outro');columns.hidden=mode==='screen';panel.hidden=mode!=='intro'&&mode!=='outro';
+    modeButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    window.dispatchEvent(new CustomEvent('studio:screen-mode',{detail:{active:mode==='screen'}}));if(current)show(current);
+  }
   modeButtons.forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
   const description=$('extension-description'),seconds=$('extension-seconds');
-  description.oninput=()=>{if(current)localStorage.setItem('clip-extension-description:'+current.id,description.value);};
-  seconds.oninput=()=>current&&showTotal(current);$('extension-author').onchange=()=>{$('extension-prompt-label').hidden=$('extension-author').value!=='manual';if(current)showLabels(current);};$('extension-source-reference').onchange=()=>current&&showLabels(current);
+  description.oninput=()=>{if(current&&(mode==='intro'||mode==='outro')){localStorage.setItem(draftKey(current.id,mode),description.value);localStorage.setItem(touchedKey(current.id,mode),'1');}};
+  seconds.oninput=()=>current&&showTotal(current);$('extension-author').onchange=()=>{$('extension-prompt-label').hidden=$('extension-author').value!=='manual';if(current)showLabels(current);};$('extension-source-reference').onchange=()=>{if(current){showLabels(current);showTotal(current);}};
   function showLabels(p){const labels=['Picture 1: стык исходника'];(p.references||[]).forEach((a,i)=>labels.push('Picture '+(i+2)+': '+a.name));let video=0,audio=0;const add=(name,hasAudio)=>{video++;labels.push('Video '+video+': '+name);if(hasAudio){audio++;labels.push('Audio '+audio+': звук '+name);}};if($('extension-source-reference').checked)add('исходник',p.source.audio_streams>0);(p.video_references||[]).forEach(a=>add(a.name,a.has_audio));$('extension-labels').textContent=(globalThis.studioEnglish?"Available labels: ":"Доступные метки: ")+labels.join(' · ');}
-  function showTotal(p){const n=Number(seconds.value),source=Number(p.source.video_duration);$('extension-total').textContent=Number.isFinite(n)?`${(globalThis.studioEnglish?"Source ":"Исходник ")}${source.toFixed(2)}${(globalThis.studioEnglish?" s + new part ":" с + новая часть ")}${n.toFixed(2)}${(globalThis.studioEnglish?" s = about ":" с = около ")}${(source+n).toFixed(2)}${(globalThis.studioEnglish?" s; final duration is rounded to 24 fps frames.":" с; итог округляется до кадров 24 fps.")}`:'';}
+  function showTotal(p){
+    const n=Number(seconds.value),source=Number(p.source.video_duration),en=globalThis.studioEnglish;
+    const fmt=v=>new Intl.NumberFormat(en?'en-US':'ru-RU',{maximumFractionDigits:2}).format(v);
+    // The loader requests legal 17k+5 frames (up to 362) but reads no more
+    // real source frames; the 24 fps prepared source may differ by one frame.
+    const requested=Math.min(362,Math.max(22,Math.ceil((Math.min(15,source)*24-5)/17)*17+5));
+    const reference=Math.min(source,requested/24);
+    $('extension-duration-hint').textContent=!$('extension-source-reference').checked
+      ?(en?'Source video reference is off; boundary frames are still used.':'Видеореференс выключен; кадры стыка сохраняются.')
+      :Number.isFinite(source)&&source>0?(en?`For model reference: about ${fmt(reference)} s from the ${mode==='intro'?'start':'end'} of the source.`:`Для подсказки модели берём около ${fmt(reference)} с ${mode==='intro'?'начала':'конца'} исходника.`):'';
+    const generated=Math.round(n*24)/24;
+    $('extension-total').textContent=Number.isFinite(n)&&seconds.value!==''&&Number.isFinite(source)?`${en?'Source':'Исходник'} ${fmt(source)} ${en?'s':'с'} + ${en?'new part':'новая часть'} ${fmt(generated)} ${en?'s':'с'} = ${en?'about':'около'} ${fmt(source+generated)} ${en?'s':'с'}`:'';
+  }
   async function action(path,body){return window.studioClipExtensionContext.api(path,body);}
   $('extension-start').onclick=()=>window.studioClipExtensionContext.perform(async()=>{
     const ctx=window.studioClipExtensionContext;if(!ctx.get())return;
@@ -64,6 +96,6 @@
       extensionBusy=active;$('extension-start').disabled=active||!!p.trashed||p.jobs?.some(j=>['queued','running','cancelling'].includes(j.status));
     }finally{loading=false;}
   }
-  window.studioClipExtension={render(p){if(!p)return;if(current?.id!==p.id){extensionBusy=false;lastSignature='';current=p;description.value=localStorage.getItem('clip-extension-description:'+p.id)||'';}else current=p;show(p);loadResults(p).catch(e=>{$('extension-status').textContent=globalThis.studioMessage?.(e.message)??e.message;});}};
+  window.studioClipExtension={render(p){if(!p)return;if(current?.id!==p.id){extensionBusy=false;lastSignature='';current=p;const legacy=localStorage.getItem('clip-extension-description:'+p.id);for(const side of ['intro','outro'])if(legacy!==null&&localStorage.getItem(draftKey(p.id,side))===null)localStorage.setItem(draftKey(p.id,side),legacy);description.value='';mode='edit';previousTextMode='edit';setMode('edit');}else current=p;show(p);loadResults(p).catch(e=>{$('extension-status').textContent=globalThis.studioMessage?.(e.message)??e.message;});}};
   setMode('edit');
 })();

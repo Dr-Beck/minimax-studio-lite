@@ -89,8 +89,8 @@ def plan_boundary_splice(source, start, end, *, max_encode_seconds=45, cancelled
         raise StudioError('Для склейки по границе нужен прогрессивный SDR H.264 yuv420p с квадратным пикселем и без поворота.',409)
     with av.open(source) as c:
         v = c.streams.video[0]
-        if c.format.name not in ('mov,mp4,m4a,3gp,3g2,mj2','mp4') or v.start_time not in (None,0):
-            raise StudioError('Для склейки по границе нужен MP4 с началом видео в 00:00.',409)
+        if c.format.name not in ('mov,mp4,m4a,3gp,3g2,mj2','mp4'):
+            raise StudioError('Для склейки по границе нужен MP4.',409)
         config = v.codec_context.extradata
         if not config or config[0] != 1:
             raise StudioError('В исходнике нет конфигурации AVC/H.264.',409)
@@ -104,8 +104,15 @@ def plan_boundary_splice(source, start, end, *, max_encode_seconds=45, cancelled
             rows.append([p.pts,p.dts,p.duration])
             if p.is_keyframe and _idr(p,length):keys.append(len(rows)-1)
         tb = v.time_base
-        left = next((i for i in reversed(keys) if rows[i][0]*tb <= Fraction(str(start))),None)
-        right = next((i for i in keys if rows[i][0]*tb >= Fraction(str(end))),len(rows))
+        origin = Fraction(c.start_time or 0, 1_000_000)
+        start_time = origin + Fraction(str(start))
+        end_time = origin + Fraction(str(end))
+        left = next((i for i in reversed(keys) if rows[i][0]*tb <= start_time),None)
+        # A leading audio-only gap is not a missing video GOP. The first IDR
+        # safely starts the video island when the selection precedes it.
+        if left is None and keys and keys[0] == 0 and rows[0][0]*tb > start_time:
+            left = keys[0]
+        right = next((i for i in keys if rows[i][0]*tb >= end_time),len(rows))
         if left is None or not rows:
             raise StudioError('Не найдена безопасная левая граница IDR.',409)
         lpts = rows[left][0]
@@ -119,7 +126,10 @@ def plan_boundary_splice(source, start, end, *, max_encode_seconds=45, cancelled
         span = float((rpts-lpts)*tb)
         if span > min(45,max_encode_seconds) or left == 0 and right == len(rows):
             raise StudioError('Участок границы превышает допустимый размер частичного кодирования.',409)
-        if rpts*tb < Fraction(str(end)):
+        # ffprobe reports both stream duration and container origin to six
+        # decimal places; their independent rounding can put the requested
+        # endpoint just beyond the exact final packet by under two microseconds.
+        if end_time-rpts*tb > Fraction(2,1_000_000):
             raise StudioError('Выбранный участок выходит за конец видео.',409)
         # bf=0 coded order is ascending PTS. Source DTS slots are reused, never
         # shifted. Negative composition offsets and suffix collisions are refused.
@@ -130,7 +140,8 @@ def plan_boundary_splice(source, start, end, *, max_encode_seconds=45, cancelled
                 'packet_times':island,'presentation_pts':pts,
                 'left_dts':island[0][1],
                 'right_dts':rows[right][1] if right < len(rows) else rows[-1][1]+rows[-1][2],
-                'left':float(lpts*tb),'right':float(rpts*tb),'left_pts':lpts,
+                'left':float(lpts*tb-origin),'right':float(rpts*tb-origin),'left_pts':lpts,
+                'origin':[origin.numerator,origin.denominator],
                 'encoded_seconds':span,'source_frames':len(rows),
                 'source_duration':float(c.duration/1_000_000),
                 'source_crf_candidate':_qp_candidate(config),
@@ -152,6 +163,8 @@ def plan_idr_interval(source, start, end, *, max_encode_seconds=45, cancelled=No
         if container.format.name not in ('mov,mp4,m4a,3gp,3g2,mj2','mp4') or len(container.streams.video) != 1:
             raise StudioError('Точная сборка пока поддерживает один H.264-поток в MP4.',409)
         video = container.streams.video[0]
+        if container.start_time not in (None, 0):
+            raise StudioError('Для этой временной шкалы требуется сборка с сохранением меток пакетов.',409)
         if video.codec_context.name != 'h264':
             raise StudioError('Точная сборка пока поддерживает только H.264 MP4.',409)
         details = probe(source,cancelled=cancelled)
@@ -250,7 +263,14 @@ def mux_matching_h264(source, island, output, plan, *, cancelled=None):
                 raise StudioError('H.264-вставка меняет параметры декодера; точная сборка этого источника пока недоступна.',409)
             if any(s.type not in ('video','audio') for s in original.streams):
                 raise StudioError('Дополнительные дорожки этого MP4 требуют отдельной поддержки.',409)
-            with av.open(temporary,'w',format='mp4') as result:
+            # MP4 edit lists express stream offsets in the movie time base.
+            # The default 1000 Hz rounds e.g. AAC's 10976/48000-second start
+            # and silently moves the whole track. Preserve every stream tick.
+            import math
+            movie_timescale = math.lcm(*(s.time_base.denominator for s in original.streams))
+            if movie_timescale > 2_147_483_647:
+                raise StudioError('Временные базы дорожек нельзя точно совместить в MP4.',409)
+            with av.open(temporary,'w',format='mp4',options={'movie_timescale':str(movie_timescale)}) as result:
                 outputs = {sv.index:result.add_stream_from_template(sv)}
                 outputs[sv.index].codec_context.extradata=merged_config
                 # Newer PyAV leaves template time_base unset until muxing; pin it to the
@@ -342,7 +362,8 @@ def mux_matching_h264(source, island, output, plan, *, cancelled=None):
                 saved_end = max(saved_end,(p.pts+p.duration)*p.time_base)
                 if p.stream.index == video.index:
                     _packet_hash(saved_video_hash,p)
-                    if float(_seconds(p)) < plan['left'] - .000001 or float(_seconds(p)) >= plan['right'] - .000001:
+                    origin = Fraction(*plan.get('origin',[0,1])) if boundary else Fraction(0)
+                    if float(_seconds(p)-origin) < plan['left'] - .000001 or float(_seconds(p)-origin) >= plan['right'] - .000001:
                         _packet_hash(video_hash,p)
                     video_packets += 1
                 elif p.stream.index in audio_indices:_packet_hash(audio_hash,p)
@@ -357,21 +378,22 @@ def mux_matching_h264(source, island, output, plan, *, cancelled=None):
             # Some cameras declare video duration as the last PTS, omitting
             # its duration. Remux computes the actual sample endpoint. Prove
             # the packet timeline instead of requiring that stale header.
-            expected_duration = float(source_end) if boundary else plan['source_duration']
+            expected_duration = float(source_end-Fraction(*plan.get('origin',[0,1]))) if boundary else plan['source_duration']
             if (boundary and saved_end != source_end) or abs(duration-expected_duration) > .01:
                 raise StudioError(f'Временная шкала полного ролика изменилась: {duration} != {plan["source_duration"]}.',409)
         if boundary:
             tb = Fraction(*plan['time_base'])
             with av.open(temporary) as checked:
                 v = checked.streams.video[0]
-                checked.seek(int(Fraction(str(plan['left']))/v.time_base),stream=v,backward=True)
+                origin = Fraction(*plan.get('origin',[0,1]))
+                checked.seek(int((Fraction(str(plan['left']))+origin)/v.time_base),stream=v,backward=True)
                 decoded = []
                 for frame in checked.decode(v):
                     check_media_cancel(cancelled)
                     t = frame.pts*frame.time_base
                     if frame.is_corrupt:
                         raise StudioError('Повреждённый кадр на границе склейки.',409)
-                    if t > Fraction(str(plan['right']))+5:break
+                    if t > Fraction(str(plan['right']))+origin+5:break
                     if plan['left_pts']*tb <= t < max(plan['presentation_pts'])*tb+tb:
                         decoded.append(t)
                 if decoded != [p*tb for p in plan['presentation_pts']]:

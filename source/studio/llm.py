@@ -1516,14 +1516,16 @@ class Planner:
         if project.get('_edit_agreement'):
             request['agreed_edit'] = project['_edit_agreement']
         boundary = project.get('_edit_boundary_context')
+        terminal = bool(boundary and boundary.get('policy') == 'studio-edit-one-sided-context-v1')
         if boundary:
             from .edit_boundary import frame_budget
-            budget = frame_budget(source['frames'])
-            request['boundary_context'] = {**budget,'head_label':'Video 1','tail_label':'Video 2',
+            budget = frame_budget(source['frames'], boundary['policy'])
+            request['boundary_context'] = {**budget,'head_label':'Video 1',
                 'middle_start_seconds':budget['start']/24,'middle_end_seconds':budget['end']/24,
                 'sampled_seconds':budget['sampled_frames']/24,
                 'requested_middle_seconds':source['duration'],
-                'conditioning':'Both source context runs are VAE-encoded into the actual target latent and masked against denoising. Only the middle is generated. The application crops both contexts and fits the middle to the selected source interval.'}
+                'conditioning':('The opening source context is frozen in the target latent. Generate the remainder through the end; no source ending is supplied or required.' if terminal else 'Both source context runs are VAE-encoded into the actual target latent and masked against denoising. Only the middle is generated. The application crops both contexts and fits the middle to the selected source interval.')}
+            if not terminal:request['boundary_context']['tail_label'] = 'Video 2'
         system = REF2VA_PROMPT_WRITER + '''
 This is a surgical visual correction of the EXACT selected finished take, not a reshoot or continuation.
 Return JSON {"scene_id": <target scene_id>, "scene_index": <target scene_index>, "prompt": "..."}.
@@ -1548,7 +1550,7 @@ Do not claim exact pixel preservation. Follow audio_policy: when original audio 
 speech/music. When new audio is requested, write the agreed sounds and their local timing in the audio timeline,
 overall_soundscape and non_diegetic_music. Preserve visual continuity. Never invent an unavailable Audio reference.
 '''
-        if boundary:
+        if boundary and not terminal:
             system = system.replace('This is a surgical visual correction of the EXACT selected finished take, not a reshoot or continuation.',
                 'Generate a controlled bridge between the supplied source contexts for the selected replacement interval.')
             system = system.replace('In retention_analysis identify the result as an edited version of <Video 1>. Video 1 is the entire source video.',
@@ -1567,6 +1569,17 @@ lighting, background and source identities consistent across both transitions. P
 new identities/objects, not endpoint guides. Map agreed user times proportionally into the
 middle_start_seconds..middle_end_seconds interval; original soundtrack is not model evidence.
 '''
+        if terminal:
+            system = system.replace('This is a surgical visual correction of the EXACT selected finished take, not a reshoot or continuation.',
+                'Generate a replacement from the supplied preceding source context through the end of the video.')
+            system = system.replace('In retention_analysis identify the result as an edited version of <Video 1>. Video 1 is the entire source video.',
+                'In retention_analysis reference <Video 1> as the preceding context only; the selected window is not a video reference.')
+            system = system.replace('Begin summary with [video editing]', 'Begin summary with [video continuation + reference generation]')
+            system = system.replace('Map original_window timestamps to the local Video 1 timeline by subtracting its start.',
+                'Map original_window timestamps to the generated interval in boundary_context.')
+            system = system.replace('Keep the agreed beginning/end states so the original footage can resume after this window.',
+                'Keep the agreed beginning and final state; the video ends here and no original footage resumes.')
+            system += '\nVideo 1 is the opening context only. Generate the requested change through the last frame. Do not return to the original ending or invent a final source guide.\n'
         if scene.get('refmods'):
             from .refmods import CAST_WRITER_RULES
             system += '\n\n' + CAST_WRITER_RULES
@@ -1574,8 +1587,10 @@ middle_start_seconds..middle_end_seconds interval; original soundtrack is not mo
             if result.get('scene_id') != scene['id'] or result.get('scene_index') != index:
                 raise StudioError('Ответ сценариста относится к другой сцене.', 502)
             prompt = validate_h3_prompt(readable_timeline(result.get('prompt', '')), inputs['picture_count'], video_count=inputs['video_count'], audio_count=0, h3_mode='ref2va')
-            if boundary and not all(label in prompt.lower() for label in ('<video 1>','<video 2>')):
+            if boundary and not terminal and not all(label in prompt.lower() for label in ('<video 1>','<video 2>')):
                 raise StudioError('Промпт должен учитывать оба контекста: Video 1 и Video 2.',502)
+            if terminal and '<video 1>' not in prompt.lower():
+                raise StudioError('Промпт должен учитывать начальный контекст Video 1.',502)
             if not boundary and ('[video editing]' not in prompt.lower() or 'edited version of <video 1>' not in prompt.lower()):
                 raise StudioError('Промпт должен описывать [video editing]: edited version of <Video 1>.', 502)
             return {'prompt': prompt}
@@ -1590,10 +1605,17 @@ middle_start_seconds..middle_end_seconds interval; original soundtrack is not mo
             request['context'] = ('The selected window is the ENTIRE source video. Video 1 is the actual video to edit. '
                                   'There is no original footage before or after the result. Preserve the requested change through the ending; '
                                   'do not require a return to the unedited appearance. Review-frame timestamps are local.')
-        if project.get('_edit_boundary_context'):
+        boundary = project.get('_edit_boundary_context') or {}
+        terminal = boundary.get('policy') == 'studio-edit-one-sided-context-v1'
+        if boundary and not terminal:
             request['boundary_context'] = {'Video 1':'source context immediately before the generated middle',
                 'Video 2':'source context immediately after the generated middle',
                 'policy':'The target preserves both context runs in masked latent. Generate only the bridge, then crop the context from the result. This is conditioning, not a guarantee of a visually invisible seam.'}
+        elif terminal:
+            request['context'] = ('The selected window reaches the end of the source video. '
+                                  'No original footage resumes after it. Review-frame timestamps are local to the window.')
+            request['boundary_context'] = {'Video 1':'source context immediately before the replacement',
+                'policy':'Preserve the opening context and generate through the end of the video. No source footage resumes.'}
         system = '''You are the video editing collaborator. Reply briefly in Russian to the user, not with an H3 prompt.
 Read the entire relevant conversation and the sampled source frames. The selected range is chosen by the user;
 Inspect separately attached Picture references and their input_contract descriptions: these define the
@@ -1619,8 +1641,13 @@ audio only for the selected window; outside audio remains original. Include requ
 and music in change/ending. If the desired sound is unclear, ask one concise question. Source review frames and
 Video 1 carry no audio; do not claim to have heard them or promise to preserve a voice from visual evidence.
 '''
-        if project.get('_edit_full_source'):
-            system += ('\nThis request edits the entire source clip. No original footage resumes after it: '
+        if project.get('_edit_full_source') or terminal:
+            if terminal:
+                system = system.replace('An inserted object that must remain after the\nwindow cannot disappear when original footage resumes. Do NOT silently invent its exit or alter the intent:\nask whether it should leave by the selected end, or whether the user wants to select a different interval.',
+                    'The selected window reaches the end of the video; no original footage resumes.')
+                system = system.replace('ready=true only if no unresolved question and the ending is agreed and compatible with original footage resuming.',
+                    'ready=true only if no unresolved question and the ending is agreed.')
+            system += ('\nThis request reaches the end of the source clip. No original footage resumes after it: '
                        'keep the requested change until the last frame. Do not ask for a return to the original ending '
                        'or invent a disappearance. For this case ending_policy=natural_cut means the end of the clip, '
                        'not a claimed seamless splice. An unambiguous whole-clip edit can be ready immediately.\n')

@@ -103,8 +103,9 @@ def configure_graph(graph, config, snapshot):
     spec = config['render_spec']
     boundary = snapshot.get('_edit_boundary_context')
     if boundary:
-        from .edit_boundary import frame_budget, context_assets
-        budget = frame_budget(source['frames'])
+        from .edit_boundary import frame_budget, context_assets, END_POLICY
+        budget = frame_budget(source['frames'], boundary['policy'])
+        terminal = boundary['policy'] == END_POLICY
         contexts = context_assets(snapshot)
         for key,asset in zip(('50','51'),contexts):
             node = graph.get(key,{})
@@ -116,27 +117,33 @@ def configure_graph(graph, config, snapshot):
     graph['8']['inputs'].update(width=source['width'], height=source['height'], length=length)
     if boundary:
         graph['50']['inputs'].update(width=source['width'],height=source['height'],frames=22,side='tail',preserve_full=False,exact_context=True)
-        graph['51']['inputs'].update(width=source['width'],height=source['height'],frames=22,side='head',preserve_full=False,exact_context=True)
+        if not terminal:
+            graph['51']['inputs'].update(width=source['width'],height=source['height'],frames=22,side='head',preserve_full=False,exact_context=True)
         graph['9'] = {'class_type':'StudioEditBoundaryContext','inputs':{
             'conditioning':['8',0],'latent':['8',1],'vae':['3',0],'audio_vae':['4',0],
             'head_images':['50',0],'head_audio':['50',1],'tail_images':['51',0],'tail_audio':['51',1],
             'context_frames':22}}
+        if terminal:
+            graph['9'] = {'class_type':'StudioSourceContext','inputs':{
+                'conditioning':['8',0],'latent':['8',1],'vae':['3',0],'audio_vae':['4',0],
+                'images':['50',0],'audio':['50',1],'side':'outro','context_frames':22}}
         # Frozen outside context is cropped from the delivered video. Anchor
         # the visible entry and guide the motion approaching the exit too.
         # Add guides AFTER SourceContext, which removes guides in frozen runs.
         graph['152'] = {'class_type':'ImageFromBatch','inputs':{
             'image':['50',0],'batch_index':21,'length':1}}
-        graph['153'] = {'class_type':'StudioReferenceMedia','inputs':{
-            'project_id':snapshot['id'],'asset_id':source['asset_id'],
-            'width':source['width'],'height':source['height'],
-            'frames':22,'side':'tail','preserve_full':False}}
         graph['154'] = {'class_type':'MiniMaxH3AddGuide','inputs':{
             'positive':['9',0],'latent':['9',1],'vae':['3',0],
             'image':['152',0],'frame_idx':budget['start']}}
-        graph['155'] = {'class_type':'MiniMaxH3AddGuide','inputs':{
-            'positive':['154',0],'latent':['9',1],'vae':['3',0],
-            'image':['153',0],'frame_idx':budget['end']-22}}
-        graph['10']['inputs']['conditioning'] = ['155',0]
+        if not terminal:
+            graph['153'] = {'class_type':'StudioReferenceMedia','inputs':{
+                'project_id':snapshot['id'],'asset_id':source['asset_id'],
+                'width':source['width'],'height':source['height'],
+                'frames':22,'side':'tail','preserve_full':False}}
+            graph['155'] = {'class_type':'MiniMaxH3AddGuide','inputs':{
+                'positive':['154',0],'latent':['9',1],'vae':['3',0],
+                'image':['153',0],'frame_idx':budget['end']-22}}
+        graph['10']['inputs']['conditioning'] = ['154' if terminal else '155',0]
         # Sparse attention must retain positional guides and reference blocks.
         # Otherwise matching endpoints can still contain one-frame flashes.
         if graph['7']['class_type'] == 'H3SLAAttention':
@@ -154,13 +161,15 @@ def configure_graph(graph, config, snapshot):
                  continuation_method='none', edit_source=config_source, decode_policy='studio-video-edit-v1')
     if boundary:
         spec['edit_boundary'] = budget
-        spec['boundary_guides'] = {'policy':'native-visible-entry-exit-motion-v3',
-            'first_frame':budget['start'],'last_frame':budget['end']-1,
-            'exit_start_frame':budget['end']-22,'exit_frames':22,'exit_asset_id':source['asset_id'],
-            'head_asset_id':contexts[0]['id'],'tail_asset_id':contexts[1]['id']}
+        spec['boundary_guides'] = ({'policy':'native-visible-entry-v1',
+            'first_frame':budget['start'],'head_asset_id':contexts[0]['id']} if terminal else
+            {'policy':'native-visible-entry-exit-motion-v3',
+             'first_frame':budget['start'],'last_frame':budget['end']-1,
+             'exit_start_frame':budget['end']-22,'exit_frames':22,'exit_asset_id':source['asset_id'],
+             'head_asset_id':contexts[0]['id'],'tail_asset_id':contexts[1]['id']})
         if graph['7']['class_type'] == 'H3SLAAttention':
             spec['boundary_guides']['reference_protection'] = 'Heavy Enforcement'
-        spec['decode_policy'] = 'studio-edit-two-sided-context-v1'
+        spec['decode_policy'] = budget['policy']
         config['duration'] = budget['middle_frames']/24
     if snapshot.get('_edit_region'):
         import json

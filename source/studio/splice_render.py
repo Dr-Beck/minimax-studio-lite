@@ -83,7 +83,9 @@ def encode_island(root, source, patch, output, selection, plan, *, cancelled=Non
     boundary = plan.get('timestamp_mode') == 'source_slots_bf0'
     if fps <= 0 or (not boundary and fps != Fraction(sv['r_frame_rate'])):
         raise StudioError('Для точной сборки нужен постоянный fps.',409)
-    start = selection['start']-plan['left']
+    # A selection can begin in an audio-only lead before the first video IDR.
+    # There is no picture to change until that IDR, so start at the first frame.
+    start = max(0,selection['start']-plan['left'])
     end = selection['end']-plan['left']
     if not 0 <= start < end <= plan['encoded_seconds'] + .000001:
         raise StudioError('План стыков не покрывает правку.',409)
@@ -106,7 +108,14 @@ def encode_island(root, source, patch, output, selection, plan, *, cancelled=Non
     patch_fps=Fraction(pv.get('avg_frame_rate') or '24')
     # overlay's EOF and 24 -> source-fps resampling can drop the final patch
     # sample; keep a two-frame source-only tail instead of a residual hard cut.
-    fades=boundary_fades(selection,float(source_info['format']['duration']),patch_duration,fade,2/float(patch_fps))
+    # Selection times are relative to the container timeline.  A delayed video
+    # stream ends at start + duration, independently of any longer audio.
+    origin = float(source_info['format'].get('start_time') or 0)
+    video_start = float(sv.get('start_time') or 0) - origin
+    video_end = video_start + float(sv.get('duration') or source_info['format']['duration'])
+    fade_selection = {**selection, 'start': max(0, selection['start'] - video_start),
+                      'end': selection['end'] - video_start}
+    fades=boundary_fades(fade_selection,video_end-video_start,patch_duration,fade,2/float(patch_fps))
     graph = (f'[0:v:0]setpts=PTS-STARTPTS[base];[1:v:0]setpts=PTS-STARTPTS,{color},format=yuva420p,'
              f'{fades}'
              f'setpts=PTS*{ratio:.12f}+{start:.9f}/TB[new];'

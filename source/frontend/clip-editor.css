@@ -45,3 +45,13 @@
 
 #region-controls{scroll-margin-top:130px}
 @media(max-width:600px){#region-controls{scroll-margin-top:190px}}
+/* Compact, theme-aware controls for the new section. */
+.clip-extension .extension-duration { flex-wrap: wrap; }
+.clip-extension #extension-duration-hint { max-width: 70ch; }
+.clip-extension-modes { flex-wrap: wrap; }
+.clip-extension-modes button { max-width: 100%; }
+.clip-extension .extension-reference { display: inline-flex; align-items: center; gap: .25rem; }
+@media (min-width: 800px) and (max-width: 1200px) {
+  .editor-shell .clip-extension-modes { gap: .3rem; }
+  .editor-shell .clip-extension-modes button { padding-inline: .375rem; }
+}

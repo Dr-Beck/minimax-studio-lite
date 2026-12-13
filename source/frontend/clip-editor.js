@@ -158,7 +158,7 @@ $('restore-agreed-range').onclick=()=>{
 };
 async function perform(fn,propagate=false){if(busy){if(propagate)throw Error((globalThis.studioEnglish?"Wait for the current action to finish.":"Дождитесь завершения текущего действия."));return;}busy=true;drawControls();try{await fn();message('');}catch(e){message(e.message,true);if(propagate)throw e;}finally{busy=false;drawControls();}}
 async function open(id){launchError='';launchMessage='';project=await api('/api/clip-edits/'+id);rangeDirty=!project.selection||!!project.generation?.needs_prepare;selectedVersion=null;$('face-refine').checked=localStorage.getItem('clip-face-refine:'+id)==='true';loadStepsChoice(id,project.generation?.steps);loadResolutionChoice(id,project.generation?.resolution_mp);stopPreview(true);timelineView=null;
-  if(project.selection)showSelection();else putRange(0,Math.min(10,Math.floor(project.source.video_duration)));
+  if(project.selection)showSelection();else putRange(0,Math.min(10,Math.floor(clipDuration())));
   $('timeline-fit').onclick();$('feedback').value=localStorage.getItem('clip-edit-note:'+id)||'';localStorage.setItem('clip-edit-last',id);$('import-options').open=false;document.body.classList.add('has-project');$('clip-project-select').value=id;setEditorProjectsOpen(false);render();const opened=project.id;try{const disk=await api('/api/clip-edits/'+opened+'/storage');if(project?.id===opened)$('storage-info').textContent=(project.source.storage_mode==='linked'?(globalThis.studioEnglish?"Source linked without copying. Versions and history use ":"Исходник подключён без копирования. Версии и история занимают "):(globalThis.studioEnglish?"Copy, versions and history use ":"Копия, версии и история занимают "))+(disk.bytes/1024**3).toFixed(2)+(globalThis.studioEnglish?" GB. Free ":" ГБ. Свободно ")+(disk.free_bytes/1024**3).toFixed(1)+(globalThis.studioEnglish?" GB.":" ГБ.");}catch(e){message(e.message,true);}}
 async function listing(){const trash=$('show-trash').checked;const data=await api('/api/clip-edits'+(trash?'?trashed=1':''));const active=trash?await api('/api/clip-edits'):data;activeClipProjectCount=active.projects.length;updateEditorWelcome();historyProjects=data.projects;$('clip-project-select').replaceChildren(new Option((globalThis.studioEnglish?"Choose video":"Выберите ролик"),''));for(const p of data.projects)$('clip-project-select').append(new Option(p.title,p.id));if(project)$('clip-project-select').value=project.id;drawHistory();return data.projects;}
 $('clip-project-select').onchange=()=>{if($('clip-project-select').value)perform(()=>open($('clip-project-select').value));};
@@ -167,8 +167,8 @@ for(const mode of ['original','generated'])$('audio-'+mode).onchange=()=>perform
 let timelineView=null,timelineRange=null,railDrag=null,previewTimer=null,previewFrame=null,previewEpoch=0,pendingPreviewPlay=null;
 function timeCode(seconds){
   if(!Number.isFinite(seconds))return '';
-  const ticks=Math.max(0,Math.round(seconds*100)),minutes=Math.floor(ticks/6000),secs=Math.floor(ticks%6000/100),fraction=ticks%100;
-  return String(minutes).padStart(2,'0')+':'+String(secs).padStart(2,'0')+(fraction?'.'+String(fraction).padStart(2,'0'):'');
+  const ticks=Math.max(0,Math.round(seconds*1000)),minutes=Math.floor(ticks/60000),secs=Math.floor(ticks%60000/1000),fraction=ticks%1000;
+  return String(minutes).padStart(2,'0')+':'+String(secs).padStart(2,'0')+(fraction?'.'+(fraction%10?String(fraction).padStart(3,'0'):String(fraction/10).padStart(2,'0')):'');
 }
 function readTime(value){
   const text=String(value).trim().replace(',','.');
@@ -181,7 +181,7 @@ function putTime(id,seconds){const field=$(id);field.value=timeCode(seconds);fie
 function putRange(start,end,length=end-start){putTime('start',start);putTime('end',end);timelineRange={start,end};const field=$('duration');field.value=String(Number(length.toFixed(6)));field.dataset.seconds=String(length);field.dataset.timeLabel=field.value;field.step=Number.isInteger(Number(field.value))?'1':'any';}
 function chosenDuration(){const field=$('duration');return field.value===field.dataset.timeLabel?Number(field.dataset.seconds):Number(field.value);}
 function validDurationChoice(){const field=$('duration'),length=chosenDuration();return Number.isFinite(length)&&length>=2-1e-7&&length<=15+1e-7&&(Number.isInteger(length)||field.value===field.dataset.timeLabel);}
-const clipDuration=()=>project?.source.video_duration||0;
+const clipDuration=()=>{const source=project?.source;if(!source)return 0;const duration=Number(source.video_duration),rawFormatStart=Number(source.format_start??0),formatStart=Number.isFinite(rawFormatStart)?rawFormatStart:0,videoStart=Number(source.video_start??formatStart);return Number.isFinite(duration)&&duration>0?Math.max(0,duration+(Number.isFinite(videoStart)?videoStart:formatStart)-formatStart):0;};
 const clipFrame=()=>1/(project?.source.fps||24);
 const bounded=(n,low,high)=>Math.max(low,Math.min(high,n));
 function validRange(r=rangeValues()){const length=r.end-r.start;return validDurationChoice()&&Number.isFinite(r.start)&&Number.isFinite(r.end)&&r.start>=0&&r.end<=clipDuration()+.0001&&length>=2-.0001&&length<=15+.0001;}
@@ -241,6 +241,7 @@ function moveWindow(start){
 function setDuration(length){if(inProgress()||project?.trashed||!Number.isInteger(length)||length<2||length>15||length>clipDuration())return;const start=bounded(rangeValues().start,0,clipDuration()-length);if(Number.isFinite(start))changeWindow(start,start+length,start,length);}
 function dragBoundary(which,value){
   const old=timelineRange||rangeValues(),length=bounded(Math.round(which==='start'?old.end-value:value-old.start),2,15);
+  if(which==='end'&&value>=clipDuration()-1e-7){const end=clipDuration();changeWindow(Math.max(0,end-length),end,end-clipFrame(),length);return;}
   const start=which==='start'?bounded(old.end-length,0,clipDuration()-length):bounded(old.start,0,clipDuration()-length);
   changeWindow(start,start+length,which==='start'?start:start+length-clipFrame(),length);
 }
@@ -326,7 +327,7 @@ async function manageHistoryProject(item,action){
 $('delete-confirm').oninput=()=>{$('delete-execute').disabled=$('delete-confirm').value!==deleteTarget?.title;};
 $('delete-cancel').onclick=()=>{$('delete-dialog').close();deleteTarget=null;};
 $('delete-execute').onclick=()=>perform(async()=>{if(!deleteTarget)return;await api('/api/clip-edits/'+deleteTarget.id+'/delete',{revision:deleteTarget.revision,confirm_title:$('delete-confirm').value});$('delete-dialog').close();const removed=deleteTarget.id;deleteTarget=null;if(project?.id===removed)await closeEditor();await listing();});
-$('feedback').oninput=()=>{if(project)localStorage.setItem('clip-edit-note:'+project.id,$('feedback').value);drawControls();};
+$('feedback').oninput=()=>{if(project){localStorage.setItem('clip-edit-note:'+project.id,$('feedback').value);localStorage.setItem('clip-mode-touched:'+project.id+':edit','1');localStorage.removeItem('clip-edit-acknowledged:'+project.id);}drawControls();};
 async function prepareRangeForChat(){
   if(project.selection&&!rangeDirty)return;
   const id=project.id;
@@ -346,7 +347,7 @@ async function prepareRangeForChat(){
   showSelection();
 }
 $('manual-prompt').oninput=()=>{pendingWriterPrompt=null;manualPromptDirty=true;if(project)localStorage.setItem('clip-manual-prompt:'+project.id,$('manual-prompt').value);};
-$('send').onclick=()=>perform(async()=>{if(window.localWriter)await window.localWriter.ensure();if(referenceBlockReason())throw Error(referenceBlockReason());const id=project.id,sent=$('feedback').value;if(referenceState()?.drafts.size)await flushReferenceRoles();if(rangeDirty||!project.selection)await prepareRangeForChat();pendingWriterPrompt={text:$('manual-prompt').value,agreement:JSON.stringify(project.prepared_prompt?.agreement)};try{await api('/api/clip-edits/'+id+'/chat',{revision:project.revision,message:sent});}catch(e){pendingWriterPrompt=null;throw e;}if(project?.id===id&&$('feedback').value===sent){$('feedback').value='';localStorage.removeItem('clip-edit-note:'+id);}await refresh();});
+$('send').onclick=()=>perform(async()=>{if(window.localWriter)await window.localWriter.ensure();if(referenceBlockReason())throw Error(referenceBlockReason());const id=project.id,sent=$('feedback').value;if(referenceState()?.drafts.size)await flushReferenceRoles();if(rangeDirty||!project.selection)await prepareRangeForChat();pendingWriterPrompt={text:$('manual-prompt').value,agreement:JSON.stringify(project.prepared_prompt?.agreement)};try{await api('/api/clip-edits/'+id+'/chat',{revision:project.revision,message:sent});}catch(e){pendingWriterPrompt=null;throw e;}if(project?.id===id&&$('feedback').value===sent){$('feedback').value='';localStorage.removeItem('clip-edit-note:'+id);localStorage.setItem('clip-edit-last-sent:'+id,sent);localStorage.setItem('clip-edit-acknowledged:'+id,'1');}await refresh();});
 $('prepare-changed-range').onclick=()=>perform(async()=>{
   if(!rangeDirty||!currentAgreement()?.ready||$('feedback').value.trim())return;
   if(window.localWriter)await window.localWriter.ensure();
@@ -601,4 +602,4 @@ removeVideo:asset_id=>perform(async()=>{await api('/api/projects/'+project.id+'/
 
 function repeatVersion(tid){return perform(async()=>{const restored=await api(`/api/projects/${project.id}/takes/${tid}/restore`,{revision:project.revision});const values=restored.clip_editor;for(const key of ['clip-steps:','clip-resolution:'])localStorage.removeItem(key+project.id);seedChoices.delete(project.id);await refresh();showSelection();seedControl.set(restored.scenes[0]);loadStepsChoice(project.id,values.generation_steps);loadResolutionChoice(project.id,values.resolution_mp);rangeDirty=false;message((globalThis.studioEnglish?"Version recipe restored. Change settings and click “Create edited video”. The writer will not be called again.":"Рецепт версии восстановлен. Измените параметры и нажмите «Создать исправленное видео». Сценарист повторно не вызывается."));render();});}
 
-window.studioClipExtensionContext={get:()=>project, api, refresh, perform, seed:()=>seedControl.values(), openResult:async id=>{await listing();await open(id);}, prepareReferences:async()=>{if(referenceBlockReason())throw Error(referenceBlockReason());await flushReferenceRoles();}};
+window.studioClipExtensionContext={get:()=>project, api, refresh, perform, draftChanged:drawControls, videoEnd:clipDuration, seed:()=>seedControl.values(), openResult:async id=>{await listing();await open(id);}, prepareReferences:async()=>{if(referenceBlockReason())throw Error(referenceBlockReason());await flushReferenceRoles();}};

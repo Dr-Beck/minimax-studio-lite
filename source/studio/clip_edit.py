@@ -91,7 +91,7 @@ def compose_edit_snapshot(project, source_snapshot, store=None):
             path = asset_path(store, project['id'], asset)
             if not path.is_file() or digest(path) != asset['sha256']:
                 raise StudioError('Фотография изменилась или недоступна. Назначьте её заново.', 409)
-    from .edit_boundary import context_assets
+    from .edit_boundary import context_assets, POLICY, END_POLICY
     snapshot['_edit_source_reference'] = copy.deepcopy(source)
     boundary = snapshot.get('_edit_boundary_context')
     # At both physical ends there is no outside footage to join. Legacy
@@ -101,6 +101,13 @@ def compose_edit_snapshot(project, source_snapshot, store=None):
                         for side in ('before', 'after')):
         snapshot.pop('_edit_boundary_context')
         snapshot['_edit_full_source'] = True
+    elif (boundary and boundary.get('policy') == POLICY
+          and boundary.get('after', {}).get('available_source_seconds') == 0
+          and boundary.get('before', {}).get('available_source_seconds', 0) > 0):
+        # Older prepared snapshots included a synthetic repeated tail at EOF.
+        # Keep their pinned before-context but never send that fake ending.
+        snapshot['_edit_boundary_context'] = {**boundary, 'policy': END_POLICY}
+        snapshot['_edit_boundary_context'].pop('after', None)
     region=project.get('clip_editor',{}).get('region') or project.get('_edit_region')
     if region:
         state=project.get('clip_editor',{})
@@ -177,8 +184,6 @@ def inspect_source(path, *, cancelled=None):
             raise ValueError()
     except (ValueError, TypeError, ZeroDivisionError):
         raise StudioError('Не удалось определить длительность и частоту кадров. Сохраните совместимую копию видео.', 415)
-    if abs(float(info['format'].get('start_time') or 0)) > 0.001:
-        raise StudioError('У файла нестандартное начало временной шкалы. Сначала сохраните копию с началом в 00:00; Studio не будет молча сдвигать звук или сокращать ролик.',415)
     if v.get('codec_name') not in ('h264','vp8','vp9','av1') or info['format'].get('format_name') not in ('mov,mp4,m4a,3gp,3g2,mj2','matroska,webm'):
         raise StudioError('Для встроенного плеера откройте MP4/MOV с H.264 или WebM. Этот формат требует предварительной конвертации.',415)
     if any(s.get('codec_type')=='audio' and s.get('codec_name') not in ('aac','mp3','ac3','eac3','alac','opus') for s in info['streams']):
@@ -279,16 +284,20 @@ def select_range(path, source, start, end, *, cancelled=None):
         raise StudioError('Начало и конец должны быть временем в секундах.')
     if end-start > 15+1e-7:
         raise StudioError('За один запуск можно изменить до 15 секунд. Для длинного участка обработайте части по очереди, выбирая «Продолжить с этой версии».')
-    if start < 0 or end > source['video_duration'] + 0.00001 or end-start < 2-1e-7:
+    video_end = source.get('video_start', source['format_start']) - source['format_start'] + source['video_duration']
+    # The editor displays milliseconds; rounding a physical EOF must not turn
+    # a request for the final frame into an out-of-range error or a fake seam.
+    at_eof = abs(end-video_end) <= .000501
+    if start < 0 or (end > video_end + 0.00001 and not at_eof) or end-start < 2-1e-7:
         raise StudioError('Выберите участок внутри видео длиной от 2 до 15 секунд.')
     offset = source['format_start']
     raw = run_media(['ffprobe.exe', '-v', 'error', '-select_streams', 'v:0', '-read_intervals',
-                     f'{max(0,start-1)+offset:.9f}%{min(source["video_duration"],end+1)+offset:.9f}',
+                     f'{max(0,start-1)+offset:.9f}%{min(video_end,end+1)+offset:.9f}',
                      '-show_frames', '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'csv=p=0', path], cancelled=cancelled)
     # Compare the probe's decimal timestamps exactly. A tolerance at the length
     # limits can otherwise admit a window shorter than 5s or longer than 15s.
     offset_time = Fraction(str(offset))
-    source_end = Fraction(str(source['video_duration']))
+    source_end = Fraction(str(video_end))
     requested_start, requested_end = Fraction(str(start)), Fraction(str(end))
     probe_start = max(0, requested_start-1)
     stamps = []
@@ -300,13 +309,22 @@ def select_range(path, source, start, end, *, cancelled=None):
         except ValueError:
             continue
     stamps.append(source_end)
-    # Retain the existing start-ceil compatibility for rounded ffprobe output.
-    actual_start = next((t for t in sorted(set(stamps)) if t >= requested_start-Fraction('0.00001')), None)
-    candidates = [t for t in stamps if actual_start is not None and 2 <= t-actual_start <= 15]
-    if not candidates:
-        raise StudioError('После привязки к кадрам участок выходит за 2–15 секунд. Немного передвиньте начало или конец.')
-    target_end = actual_start + (requested_end-requested_start)
-    actual_end = min(candidates, key=lambda t: (abs(t-target_end), t))
+    if at_eof:
+        # End is the actual sample endpoint, not the last frame's start.
+        # Choose a frame-aligned beginning under the real 2–15 second limits.
+        candidates = [t for t in stamps if 2 <= source_end-t <= 15]
+        if not candidates:
+            raise StudioError('После привязки к кадрам участок выходит за 2–15 секунд. Немного передвиньте начало или конец.')
+        actual_start = min(candidates, key=lambda t: (abs(t-requested_start), t))
+        actual_end = source_end
+    else:
+        # Retain the existing start-ceil compatibility for non-terminal edits.
+        actual_start = next((t for t in sorted(set(stamps)) if t >= requested_start-Fraction('0.00001')), None)
+        candidates = [t for t in stamps if actual_start is not None and 2 <= t-actual_start <= 15]
+        if not candidates:
+            raise StudioError('После привязки к кадрам участок выходит за 2–15 секунд. Немного передвиньте начало или конец.')
+        target_end = actual_start + (requested_end-requested_start)
+        actual_end = min(candidates, key=lambda t: (abs(t-target_end), t))
     duration = float(actual_end-actual_start)
     actual_start, actual_end = float(actual_start), float(actual_end)
     return {'requested_start': start, 'requested_end': end, 'start': actual_start, 'end': actual_end,
@@ -366,7 +384,9 @@ def extract_window(store, project, selection, *, cancelled=None, megapixels=None
         from .edit_boundary import prepare_contexts
         rect = {'x':x,'y':y,'width':cw,'height':ch}
         snapshot['_edit_source_reference'] = copy.deepcopy(snapshot['references'][0])
-        if selection['start'] <= 0.000001 and selection['end'] >= source['video_duration']-0.000001:
+        video_start = source.get('video_start', source['format_start'])-source['format_start']
+        if (selection['start'] <= max(0, video_start)+0.000001
+                and selection['end'] >= video_start+source['video_duration']-0.000001):
             snapshot['_edit_full_source'] = True
         else:
             snapshot['_edit_boundary_context'] = prepare_contexts(store,project,selection,path,(width,height),rect,
@@ -1132,7 +1152,12 @@ class ClipEditor:
                 from .media_inputs import input_contract
                 inputs = input_contract(snapshot, 0)
                 try:
-                    if snapshot.get('_edit_full_source') and state['snapshot'].get('_edit_boundary_context'):
+                    previous_context = state['snapshot'].get('_edit_boundary_context') or {}
+                    current_context = snapshot.get('_edit_boundary_context') or {}
+                    context_changed = previous_context.get('policy') != current_context.get('policy')
+                    if context_changed and not external_author:
+                        raise StudioError('Контекст правки изменился.',409)
+                    if context_changed:
                         validate_h3_prompt(prepared['prompt'], **{k:inputs[k] for k in ('picture_count','video_count','audio_count','h3_mode')})
                 except StudioError:
                     if external_author:

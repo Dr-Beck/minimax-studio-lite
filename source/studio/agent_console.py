@@ -70,6 +70,7 @@ RECIPES = {
               'alternative': 'If FL2VA is unavailable, update this scene keyframe_model=ref2va, read inputs and prepare a matching Ref2VA prompt. This uses a different model path and preserves the source.'},
     'outro': {'title': 'Продолжение исходного видео', 'mode': 'outro', 'inputs': ['source_video: видео до 256 МиБ'],
               'flow': 'create → import_media → read inputs → update screenplay and I2VA prompt → approve_plan → prepare → run; result returns composite',
+              'continuity': 'Ref2VA uses the source tail as frozen context and guides the first generated frame from the last source frame. If the same source is also a video reference, its tail is used. Picture 1 is the beginning of the frozen tail, not the last source frame. The writer may only have metadata and descriptions; do not assume it saw the video.',
               'alternative': 'If FL2VA is unavailable, update this scene keyframe_model=ref2va, read inputs and prepare a matching Ref2VA prompt. This uses a different model path and preserves the source.'},
     'edit_video': {'title': 'Изменить участок видео', 'inputs': ['source_path: исходник подключается по месту без копирования',
                         'range: начало/конец в секундах', 'reference: исходные фото с description роли'],
@@ -517,9 +518,14 @@ class AgentConsole:
         edit_context = None
         if p.get('_edit_boundary_context'):
             from .edit_boundary import frame_budget
-            edit_context = frame_budget(p['_take_edit']['frames'])
+            from .continuation_contract import video_tokens, audio_tokens
+            edit_context = frame_budget(p['_take_edit']['frames'], p['_edit_boundary_context']['policy'])
+            total_context = edit_context['sampled_frames']-edit_context['middle_frames']
             timing.update(sampled_frames=edit_context['sampled_frames'], sampled_seconds=edit_context['sampled_frames']/24,
                           last_sampled_frame_seconds=(edit_context['sampled_frames']-1)/24,
+                          video_tokens=video_tokens(edit_context['sampled_frames']),
+                          audio_tokens=audio_tokens(edit_context['sampled_frames']),
+                          context_frames=total_context, context_seconds=total_context/24,
                           delivered_frames=edit_context['middle_frames'], delivered_seconds=edit_context['middle_frames']/24)
         # The exact endpoint timestamp is also checked by the native graph builder.
         seconds = timing['last_sampled_frame_seconds']

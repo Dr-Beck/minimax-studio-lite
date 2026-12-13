@@ -740,7 +740,7 @@ class Engine:
                 rw,rh=max(32,round(rw*scale/32)*32),max(32,round(rh*scale/32)*32)
             add(key, "StudioReferenceMedia", project_id=project["id"], asset_id=ref["id"], width=rw, height=rh,
                 frames=min(362, legal_frames(min(15, float(ref.get('duration') or 15)))),
-                side="head", preserve_aspect=True, exact_context=False)
+                side="tail" if operation == 'outro' and ref.get('id') == (inputs.get('source_video') or {}).get('id') else "head", preserve_aspect=True, exact_context=False)
             graph["8"]["inputs"][f"ref_videos.ref_video_{i}"] = [key, 0]
             if ref.get("has_audio"):
                 graph["8"]["inputs"][f"ref_video_audios.ref_video_audio_{i}"] = [key, 1]
@@ -815,6 +815,15 @@ class Engine:
             add("9", "StudioSourceContext", conditioning=source_conditioned, latent=["8", 1], vae=["3", 0], audio_vae=["4", 0],
                 images=["30", 0], audio=["30", 1], side=operation, context_frames=context)
         conditioning_link=["9",0]
+        if ref_bookend and operation == 'outro':
+            # Context is frozen and cropped; anchor the first newly generated
+            # frame to the actual last source frame after filtering old guides.
+            add('181', 'ImageFromBatch', image=['30', 0], batch_index=context-1, length=1)
+            add('182', 'MiniMaxH3AddGuide', positive=conditioning_link, latent=['9', 1],
+                vae=['3', 0], image=['181', 0], frame_idx=context)
+            conditioning_link=['182', 0]
+            if graph['7']['class_type'] == 'H3SLAAttention':
+                graph['7']['inputs']['reference_protection'] = 'Heavy Enforcement'
         if profile.get('pipeline')!='deno_7_1':
             add('74','StudioUnloadTextEncoder',conditioning=conditioning_link,clip=['2',0],model=['7',0])
             conditioning_link=['74',0]

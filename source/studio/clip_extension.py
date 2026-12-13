@@ -107,7 +107,7 @@ def start(service, project_id, payload):
             raise StudioError('Исходник изменился во время копирования. Повторите открытие.', 409)
         roles = reference_roles(parent)
         if use_source:
-            child['references'].append(dict(source_asset, description='Source video: subject and motion reference.', reference_role='motion'))
+            child['references'].append(dict(source_asset, description=('Source video tail: subject and motion reference immediately before the new ending.' if side == 'outro' else 'Source video head: subject and motion reference immediately after the new beginning.'), reference_role='motion'))
         for ref in parent.get('references', []):
             if ref.get('kind') not in ('image', 'video'):
                 continue
