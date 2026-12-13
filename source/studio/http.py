@@ -855,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             from .quick_render import dispatch
             return self.send_json(dispatch(self.server.agent_console,
                 {'rerender': 'render', 'reroll': 'reroll', 'confirm-prompt': 'confirm_prompt'}[quick[3]],
-                quick[1], dict(payload, scene_index=int(quick[2]))), 200 if quick[3] == 'confirm-prompt' else 202)
+                quick[1], dict(payload, scene_index=int(quick[2]), **({'retake': True} if quick[3] in ('rerender', 'reroll') else {}))), 200 if quick[3] == 'confirm-prompt' else 202)
         match = re.fullmatch(r"/api/projects/([\w-]+)/scenes/(\d+)/(render|accept|rewrite|edit-take|refine-face|upscale|review|prepare-prompt)", path)
         if match and method == "POST":
             if match[3] == "render":

@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+import secrets
 import shutil
 import threading
 from pathlib import Path
@@ -279,18 +280,29 @@ class Exo2Ego:
             steps=payload.get('steps',8 if turbo else 20); seed=payload.get('seed',42)
             if type(steps) is not int or not 1<=steps<=10000 or type(seed) is not int or not 0<=seed<=2**32-1:
                 raise StudioError('Укажите от 1 до 10000 шагов и корректный seed.')
-            for previous in self._jobs(pid):
+            jobs = self._jobs(pid)
+            for previous in jobs:
                 if (previous.get('session_id')==sid and previous.get('status') in ACTIVE
                         and previous.get('turbo',True)==turbo and previous.get('steps')==steps
                         and previous.get('width',640)==width and previous.get('height',640)==height
-                        and previous.get('seed')==seed and previous.get('person')==person):
+                        and previous.get('requested_seed',previous.get('seed'))==seed and previous.get('person')==person):
                     return {'job_id':previous['id'],'status':previous['status'],'turbo':turbo,'steps':steps,**size}
+            requested_seed = seed
+            prior = [j for j in jobs if j.get('status') in ('failed','cancelled','interrupted','completed')]
+            used = {j['seed'] for j in prior if type(j.get('seed')) is int and 0 <= j['seed'] <= 2**32-1}
+            if prior and seed in used and (payload.get('retake') is True or prior[-1].get('status') in ('failed','cancelled','interrupted')):
+                excluded = sorted(used)
+                candidate = secrets.randbelow(2**32-len(excluded))
+                for old_seed in excluded:
+                    if candidate < old_seed: break
+                    candidate += 1
+                seed = candidate
             ready = threading.Event()
             def worker(job):
                 ready.wait()
                 jid=job['id']; folder=self.job_dir(pid,sid,jid); folder.mkdir(parents=True,exist_ok=True)
                 meta={'id':jid,'session_id':sid,'selection':selection,'revision':session['revision'],'created_at':now(),
-                      'status':'running','stage':'Подготовка', 'steps':steps,'seed':seed,'turbo':turbo,'person':copy.deepcopy(person),**size}
+                      'status':'running','stage':'Подготовка', 'steps':steps,'seed':seed,'requested_seed':requested_seed,'turbo':turbo,'person':copy.deepcopy(person),**size}
                 def save(): atomic_json(folder/'job.json',meta)
                 save(); cancel=self.service.cancel_events[jid]
                 def progress(data):
@@ -315,6 +327,17 @@ class Exo2Ego:
                     if cancel.is_set() or self.service.closing.is_set(): raise StudioError('Создание отменено.',409)
                     if not output.is_file() or not output.is_relative_to(self.session_dir(pid,sid).resolve()) or output.suffix.lower()!='.mp4' or output.stat().st_size<=0:
                         raise StudioError('Медиаслой не сохранил результат в рабочую папку.',409)
+                    from .auto_color import correct_video
+                    meta['stage']='Согласуем цвет нового ракурса'; save()
+                    from .media_inputs import MediaCancelled
+                    try:
+                        # The POV can start anywhere in the source. Its first frames
+                        # are a better anchor than the unrelated end of the source.
+                        meta['color_match']=correct_video(output, cancelled=cancel.is_set)
+                    except MediaCancelled:
+                        raise
+                    except Exception as exc:
+                        meta['color_match']={'status':'failed','reason':str(exc)}
                     from .media_inputs import probe
                     info = probe(output, cancelled=cancel.is_set)
                     streams = info.get('streams',[])
@@ -350,7 +373,7 @@ class Exo2Ego:
             if not (folder/'job.json').exists():
                 atomic_json(folder/'job.json',{'id':jid,'session_id':sid,'selection':selection,'revision':session['revision'],
                             'status':'queued','stage':'В очереди','created_at':now(),
-                            'turbo':turbo,'steps':steps,'seed':seed,'person':copy.deepcopy(person),**size})
+                            'turbo':turbo,'steps':steps,'seed':seed,'requested_seed':requested_seed,'person':copy.deepcopy(person),**size})
             ready.set()
             return {'job_id':jid,'status':launch.get('status','queued'),'turbo':turbo,'steps':steps,**size}
 
@@ -366,7 +389,7 @@ class Exo2Ego:
             row['error'] = 'Задание было прервано. Можно создать ракурс заново.'
             status = 'failed'
         if status in ACTIVE and live and live.get('status') in ACTIVE: status='running'
-        result={k:row[k] for k in ('selection','stage','progress','error','steps','person','revision','session_id') if k in row}
+        result={k:row[k] for k in ('selection','stage','progress','error','steps','person','revision','session_id','color_match') if k in row}
         result.update(status=status,job_id=jid,turbo=row.get('turbo',True),
                       width=row.get('width',640),height=row.get('height',640))
         if row.get('preview') and (self.job_dir(pid,row['session_id'],jid)/'preview.mp4').is_file():

@@ -20,8 +20,6 @@ def match_color(store,folder,original,material,replacement,*,rtx_rgb=False,rect=
     request=read_json(folder/'request.json',{})
     if request.get('config',{}).get('render_spec',{}).get('edit_region'):
         return {'status':'matched','reason':'Spatial edit preserves source pixels; global color changes would alter protected content.'},None
-    if not enabled(replacement.get('auto_color',False)):
-        return {'status':'disabled'},None
     check_media_cancel(cancelled)
     source=replacement['source'];selection=replacement['selection']
     spec={'schema':1,'source_sha256':source['sha256'],'patch_sha256':digest(material,cancelled=cancelled),

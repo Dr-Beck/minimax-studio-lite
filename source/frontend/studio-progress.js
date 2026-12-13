@@ -152,7 +152,7 @@ function placeDirectRecovery(){
 }
 if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',placeDirectRecovery,{once:true});else placeDirectRecovery();
 const forceButton=document.createElement('button');forceButton.id='studio-progress-force';forceButton.hidden=true;forceButton.textContent=(globalThis.studioEnglish?"Emergency stop engine":'Аварийно остановить движок');host.querySelector('.studio-progress-actions').append(forceButton);
-const $=id=>document.getElementById(id);let current=null,status={},pending='',problem='',choice='',signature='',autoColor=null,downloadStates={};
+const $=id=>document.getElementById(id);let current=null,status={},pending='',problem='',choice='',signature='',downloadStates={};
 const downloadHistory=new Map();
 function renderDownloads(activeVae){
   globalDownloads.replaceChildren();
@@ -184,9 +184,6 @@ function updateDownloads(values){
     downloadStates[key]=value;
   }
 }
-const colorSurface=()=>['/','/index.html','/clip-editor.html'].includes(location.pathname);
-async function refreshAutoColor(){try{const response=await fetch('/api/settings',{cache:'no-store'});if(!response.ok)return;const data=await response.json();autoColor=data.auto_color!==false;draw();}catch{}}
-document.addEventListener('studio:auto-color-setting',event=>{autoColor=event.detail===true;draw();});refreshAutoColor();
 function draw(){
   recoveryWarning.textContent=(status.startup_warnings||[]).join(' ');recoveryWarning.hidden=!recoveryWarning.textContent;
   const jobs=status.jobs||[],recent=status.recent_jobs||[];
@@ -209,8 +206,6 @@ function draw(){
   $('studio-progress-detail').textContent=override?'':view?.details||'';
   generationInfo.textContent=view?.generation||'';generationInfo.hidden=!!override||!view?.generation;
   const featureItems=override?[]:idle?[]:[...(view?.features||[])];
-  const showSetting=colorSurface()&&autoColor!==null&&!featureItems.some(item=>item.key==='color');
-  if(showSetting)featureItems.push({key:'color',label:autoColor?(globalThis.studioEnglish?"C-CORRECT · Auto color on":'C-CORRECT · Автоцвет включён'):(globalThis.studioEnglish?"C-CORRECT · Auto color off":'C-CORRECT · Автоцвет выключен'),state:autoColor?'active':'neutral',detail:autoColor?(globalThis.studioEnglish?"Setting enabled: Studio checks color during assembly where possible. The actual result appears after processing.":'Настройка включена: Studio проверит цвет при сборке, где это возможно. Фактический результат показывается после обработки.'):(globalThis.studioEnglish?"Setting disabled. Enable it in Studio Settings.":'Настройка выключена. Включить можно в Настройках Studio.')});
   host.classList.toggle('has-color-setting',showSetting&&idle);drawFeatures(featureItems);
   vaeDownload.hidden=!!override||!downloadJob;
   let downloadProgress=null;

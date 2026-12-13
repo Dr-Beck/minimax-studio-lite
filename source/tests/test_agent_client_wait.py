@@ -13,6 +13,25 @@ from studio.agent_wait import compact, wait_job
 
 
 class AgentClientWaitTests(unittest.TestCase):
+    def test_network_failure_distinguishes_reads_and_mutations(self):
+        import urllib.error
+        class Offline:
+            def open(self, request, timeout):
+                raise urllib.error.URLError('isolated')
+        with patch.object(agent, 'connection', return_value={'url': 'http://127.0.0.1:1234', 'secret': 'x' * 64}), patch('urllib.request.build_opener', return_value=Offline()):
+            for name in ('studio_read', 'studio_catalog'):
+                with self.assertRaises(agent.StudioError) as caught:
+                    agent.remote_call(name, {})
+                self.assertEqual(caught.exception.status, 503)
+                self.assertNotIn('request_id', str(caught.exception))
+                self.assertIn('изолировать', str(caught.exception))
+            with self.assertRaises(agent.StudioError) as caught:
+                agent.remote_call('studio_do', {'request_id': 'same'})
+            self.assertEqual(caught.exception.status, 503)
+            self.assertIn('неизвестен', str(caught.exception))
+            self.assertIn('тем же request_id', str(caught.exception))
+            self.assertIn('теми же аргументами', str(caught.exception))
+
     def test_wait_timeout_keeps_job_and_terminal_is_returned(self):
         value = wait_job(lambda _: {'job_id': 'j', 'status': 'running'}, 'j', .001)
         self.assertTrue(value['timed_out'])

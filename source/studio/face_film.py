@@ -184,6 +184,26 @@ def worker(service, job):
     service.persist_job(job)
     candidate = work/'film.mp4'
     verification = assemble(root, source, segments, candidate, work, info, cancelled)
+    from .auto_color import correct_video
+    job.update(phase='color_correction', stage='Автокоррекция цвета', message='Проверяем цвет и яркость', progress=None)
+    service.persist_job(job)
+    try:
+        color_result = correct_video(candidate, cancelled=cancelled)
+    except Exception as exc:
+        check_media_cancel(cancelled)
+        color_result = {'status': 'failed', 'reason': str(exc)[:1000]}
+    if color_result.get('status') == 'cancelled':
+        check_media_cancel(lambda: True)
+    if color_result.get('status') in ('failed', 'skipped'):
+        job.setdefault('warnings', []).append('Автокоррекция цвета не выполнена: ' + str(color_result.get('reason') or 'неизвестная ошибка'))
+    if color_result.get('status') == 'corrected':
+        after = video_info(candidate, cancelled)
+        if any(after[k] != info[k] for k in ('frames', 'fps', 'width', 'height', 'has_audio')):
+            raise StudioError('Коррекция цвета изменила параметры фильма; исходная версия сохранена.')
+        if info['has_audio'] and audio_hash(candidate, root, cancelled=cancelled) != verification['audio_sha256']:
+            raise StudioError('После коррекции цвета звук не совпал с исходным фильмом; исходная версия сохранена.')
+    job['color_correction'] = color_result
+    service.persist_job(job)
     if digest(source, cancelled=cancelled) != source_hash:
         raise StudioError('Исходный фильм изменился во время обработки; новая версия не опубликована.')
     check_media_cancel(cancelled)
@@ -191,6 +211,7 @@ def worker(service, job):
     candidate.replace(output)
     completed = sum(s['receipt'].get('status') == 'completed' for s in segments)
     record = {'id': job['id'], 'url': f"/media/{job['project_id']}/exports/{job['id']}.mp4",
+              'color_correction': color_result,
               'fps': float(Fraction(info['fps'])), 'stale': job['source_export'].get('stale', False),
               'take_ids': job['source_export'].get('take_ids', []), 'verification': verification,
               'face_refine': {'status': 'completed' if completed == len(segments) else 'partial' if completed else 'skipped',

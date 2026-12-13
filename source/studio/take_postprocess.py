@@ -24,8 +24,7 @@ def start(service,pid,payload,operation):
             raise StudioError('Дождитесь текущей операции проекта или отмените её.',409)
         if operation=='reassemble' and not take.get('config',{}).get('clip_replacement'):
             raise StudioError('Этот дубль не является правкой участка. Для сцен используйте повторный экспорт фильма.',409)
-        auto_color=payload.get('auto_color',service.settings.get().get('auto_color',True))
-        if type(auto_color) is not bool:raise StudioError('auto_color: включено или выключено.')
+        auto_color=True
         kind=payload.get('kind','all')
         if kind not in ('all','audio','frames','brightness'):raise StudioError('Анализ: all, audio, frames или brightness.')
         return service.launch(project,'prepare',lambda job:worker(service,job),extra={

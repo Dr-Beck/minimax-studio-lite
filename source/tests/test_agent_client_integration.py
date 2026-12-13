@@ -62,6 +62,16 @@ class AgentIntegrationTests(unittest.TestCase):
     def read(self, kind, **kwargs):
         return self.cli('studio_read', {'kind': kind, **kwargs})
 
+    def test_project_read_includes_face_refine_receipt(self):
+        console = self.server.agent_console
+        p = console.dispatch('create', None, {'recipe': 'text_video', 'scene_count': 1, 'scene_duration': 5})
+        stored = self.service.store.get(p['id'])
+        stored['scenes'][0]['takes'].append({'id': 'fixturetake', 'status': 'completed',
+                                            'face_refine': {'status': 'skipped'}})
+        self.service.store.save(stored, 'test_fixture')
+        project = console.read('project', project_id=p['id'])
+        self.assertEqual(project['scenes'][0]['takes'][0]['face_refine']['status'], 'skipped')
+
     def test_owner_workflow_and_event_wait(self):
         import urllib.request
         with urllib.request.urlopen(f'http://127.0.0.1:{self.server.server_port}/api/agent/setup', timeout=3) as response:

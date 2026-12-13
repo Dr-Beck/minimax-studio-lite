@@ -135,7 +135,7 @@ function render(){if(!project)return;window.studioScreenEditor?.render(project,!
   if(color?.temporal?.status==='corrected')$('result-info').textContent+=(globalThis.studioEnglish?" Brightness jumps corrected: ":" Скорректированы скачки яркости: ")+color.temporal.corrected_frames+(globalThis.studioEnglish?" frames.":" кадров.");
   if(color?.temporal?.status==='protected')$('result-info').textContent+=' '+(globalThis.studioMessage?.(color.temporal.reason)??color.temporal.reason);
   if(color?.temporal?.status==='skipped')$('result-info').textContent+=(globalThis.studioEnglish?" Frame-by-frame correction skipped: ":" Покадровая коррекция пропущена: ")+(globalThis.studioMessage?.(color.temporal.reason)??color.temporal.reason);
-  if(color?.status==='skipped')$('result-info').textContent+=(globalThis.studioEnglish?" Automatic color correction skipped: ":" Автокоррекция цвета пропущена: ")+(globalThis.studioMessage?.(color.reason)??color.reason);
+  if(['skipped','failed'].includes(color?.status))$('result-info').textContent+=(globalThis.studioEnglish?" Automatic color correction skipped: ":" Автокоррекция цвета пропущена: ")+(globalThis.studioMessage?.(color.reason)??color.reason);
   if(geometry?.status==='corrected')$('result-info').textContent+=(globalThis.studioEnglish?" Insert geometry aligned to the source.":" Геометрия вставки выровнена по исходнику.");
   if(geometry?.status==='uncertain')$('result-info').textContent+=(globalThis.studioEnglish?" Automatic geometry alignment failed: ":" Автоматически выровнять геометрию не удалось: ")+(globalThis.studioMessage?.(geometry.reason)??geometry.reason);
   renderReferences();drawControls();window.studioClipExtension?.render(project);

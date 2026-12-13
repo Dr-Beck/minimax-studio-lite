@@ -232,6 +232,7 @@ def start(service, pid, data):
                 atomic_json(receipt_path, receipt)
                 result = service.render(pid, index, {'revision': project['revision'],
                     'motion_full_steps': full_steps, 'motion_boundary_asset_id': boundary['id'], 'motion_boundary_prompt': prompt,
+                    **({'retake': True} if scene.get('takes') else {}),
                     **({'motion_target_take_id': effective['take_id']} if effective.get('take_id') else {}),
                     **({'scene_duration_override': duration} if duration is not None and duration != scene.get('duration') else {})})
                 job = service.jobs[result['job_id']]
@@ -245,6 +246,7 @@ def start(service, pid, data):
             # One scene can be rendered even if other scenes are not written.
             result = dispatch(AgentConsole(service), 'render', pid, {
                 'revision': project['revision'], 'scene_index': index, 'prompt': prompt, 'approve_plan': False, 'motion_full_steps': full_steps,
+                **({'retake': True} if scene.get('takes') else {}),
                 **({'motion_target_take_id': effective['take_id']} if effective.get('take_id') else {}),
                 **({'motion_duration': duration} if duration is not None and duration != scene.get('duration') else {})})
             job = service.jobs[result['job_id']]

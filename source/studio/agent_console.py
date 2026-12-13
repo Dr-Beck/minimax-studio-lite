@@ -89,6 +89,9 @@ RECIPES = {
 
 # Action-specific payload contracts are available on demand to keep tool lists small.
 ACTION_FIELDS = {
+    'workflow_start': ('plan dry_run', 'Validate and start a durable extension workflow.'),
+    'workflow_resume': ('workflow_id prompt', 'Resume a paused workflow without duplicating a submitted render.'),
+    'workflow_stop': ('workflow_id', 'Stop the workflow and cancel only its own active render.'),
     'exo_prepare': ('revision selection', 'Analyze the exact clip interval and return people and session_id; no render.'),
     'exo_create': ('revision selection session_id person audio_mode steps seed turbo width height', 'Render the full selection from the chosen subject’s perspective with original audio. Longer sections are joined automatically. Width and height default to 640 each. Turbo defaults to 8 steps, standard to 20. Explicit steps and seed are honored. Seed defaults to 42.'),
     'exo_job': ('job_id', 'Read an Exo2Ego job and its result URL.'),
@@ -132,10 +135,10 @@ ACTION_FIELDS = {
     'restore_take': ('revision take_id', 'Load the saved take prompt, screenplay, references and generation recipe into the editor. Does not generate or invoke a writer. Keeps the CURRENT selected GPU. Follow with render/reroll, or edit_apply for clip_edit.'),
     'lora_sweep': ('title loras prompts steps strength resolution_mp duration aspect_ratio seed seed_mode generation_mode keyframe_model generation source_project_id scene_index model turbo_model', 'Queue LoRA × prompt comparisons without a writer. Prompts: text or {prompt,label,source_project_id,scene_index,generation_mode,keyframe_model}. Source project supplies references/endpoints/RefMods. Plain text gets deterministic H3 sections; full H3 text remains exact. One seed across LoRAs by default. Preserves base model cache between items; failed cells recorded, uncertain submitted jobs pause batch. Read kind=lora_sweep.'),
     'reuse_input': ('revision input_id purpose scene_index description frame_fit video_edit', 'Attach an existing Input original without another upload/copy. Get input_id from studio_read(kind=input_library).'),
-    'render': ('revision scene_index prompt steps generation resolution_mp seed seed_mode duration confirm_prompt approve_plan fallback_take_id fallback_parent_take_id', 'One call: save supplied scene controls, keep the exact prompt, confirm it, approve the existing screenplay and queue rendering. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit render remains available. Explicit fallback_take_id runs a saved recipe; fallback_parent_take_id runs the current scene with its accepted predecessor generation profile. Neither changes current project inputs/settings. Starts engine in background. No LLM. Defaults confirm_prompt/approve_plan=true; no automatic second attempt.'),
+    'render': ('revision scene_index prompt steps generation resolution_mp seed seed_mode duration confirm_prompt approve_plan fallback_take_id fallback_parent_take_id retake reuse_seed', 'One call: save supplied scene controls, keep the exact prompt, confirm it, approve the existing screenplay and queue rendering. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit render remains available. Explicit fallback_take_id runs a saved recipe; fallback_parent_take_id runs the current scene with its accepted predecessor generation profile. Neither changes current project inputs/settings. Starts engine in background. No LLM. Defaults confirm_prompt/approve_plan=true; no automatic second attempt.'),
     'reroll': ('revision scene_index', 'Render the same saved scene with a new random seed. Same prompt, LoRA, references, resolution and GPU. No LLM. Returns job_id immediately.'),
     'confirm_prompt': ('revision scene_index prompt', 'Fast local binding of exact ready prompt, no LLM, no GPU, no rewrite. Omit prompt to retain current text.'),
-    'reassemble': ('revision take_id auto_color', 'Reassemble a completed clip edit into a NEW take using saved H3 material. CPU only, no new sampling. Original take and audio preserved. Returns job. Defaults to the Studio auto_color setting; an explicit auto_color overrides it.'),
+    'reassemble': ('revision take_id', 'Reassemble a completed clip edit into a NEW take using saved H3 material. CPU only, no new sampling. Original take and audio preserved; automatic color matching runs during assembly. Returns job.'),
     'analyze': ('revision take_id kind', 'CPU measurements of completed take: kind=all|audio|frames|brightness. Returns job; analysis_path holds full report. Does not prove subjective visual/audio quality.'),
     'refmod_create': ('name description width height', 'Create a global character draft without a video project. Default 768x1024; optional dimensions 320..2048, multiples of 32. Description is optional; appearance comes from user photos.'),
     'refmod_resize': ('revision width height', 'Resize an empty character draft. Source assignments must first be removed; originals remain.'),
@@ -146,6 +149,7 @@ ACTION_FIELDS = {
     'refmod_build': ('revision', 'Encode the draft character once with native VAE. Returns job; poll completed, then read refmods. No internal LLM. Do not retry a failed build automatically.'),
     'film_authorize': ('revision target_seconds user_instruction', 'Authorize agent-managed production of the written approved film, only when the user requests the whole film autonomously. Sum of scene durations must match target_seconds. No render starts. After a host restart or a material change, an explicit new authorization preserves the selected chain and recorded attempts; inspect film before selecting a completed take. Fresh scenes must have no takes.'),
     'film_run': ('revision authorization_id scene_index retry', 'Prepare and run the next authorized scene. For a confirmed failed/cancelled attempt, explicitly set retry=true with a new request_id; previous jobs and takes remain. No automatic retry. Inspect film/job/request after uncertainty.'),
+    'film_retake': ('revision authorization_id scene_index take_id reason prompt max_retakes', 'Reshoot the current completed unselected take. Inspect the concrete defect and ambiguities in the prompt; if useful, improve the same attempt by clarifying roles, counts and objects while preserving the user intent. If the prompt has no relevant problem, omit prompt and keep it. A new seed is chosen automatically unless the user explicitly selected another seed. Previous takes and the retake budget are retained; inspect film/job/request after uncertainty.'),
     'film_select': ('revision authorization_id scene_index take_id', 'Select a successful, non-stale take produced by an attempt owned by this authorization for this scene. Omit take_id to select the current attempt; provide take_id to choose another eligible recorded attempt. Never automatically substitute an alternative. Records delegated selection, not user review.'),
     'film_revise': ('revision authorization_id scene_index take_id reshoot_through user_instruction', 'Explicitly select a completed replacement as delegated and authorize reshooting subsequent scenes through the given inclusive index. Preserves previous takes and exports; no render starts. If boundary review is missing, the response offers review.'),
     'film_export': ('revision authorization_id retry fps interpolation rtx', 'Assemble the fully selected authorized film using project output_processing unless overridden with fps, interpolation or rtx. Retry a confirmed failed/cancelled export explicitly with retry=true and a new request_id; existing scenes and export jobs remain. No H3 rerender or automatic retry.'),
@@ -168,15 +172,15 @@ ACTION_FIELDS = {
     'video_reference': ('revision path asset_id start end crop role include_audio strict_motion strict_motion_mp long_motion description', 'Prepare and attach a local reference video, or re-edit an existing asset_id from its retained original (omit path): explicit start/end seconds, normalized crop {x,y,width,height} or crop=auto, role=motion|identity|camera|style|general. long_motion=true selects 2–60 seconds for segmented continuation; standard references are up to 15 seconds. strict_motion=true follows reference movement and camera; strict_motion_mp is 0.3–1.0 in steps of 0.1 (new default 0.5; older saved strict defaults 0.3). Original untouched. Audio off by default. Read inputs afterwards for actual Video label.'),
     'import_media': ('revision path purpose scene_index description frame_fit', 'Attach a local file ≤256 MiB. reference requires description and no scene_index, and is never cropped. Keyframes require scene_index. frame_fit=source preserves source aspect in an unused project; crop/pad are explicit choices for a fixed output format; reject refuses mismatch. pad is plain black borders, NOT generated expansion.'),
     'remove_media': ('revision asset_id scene_index slot', 'Remove an assignment, keeping files/history. Reference: asset_id. Scene media: scene_index + slot.'),
-    'prepare': ('revision scene_index kind options', 'Validate without rendering. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit prepare remains available. kind=scene(default)|edit. Returns prepared_id, exact prompt, input roles, native effective profile/config. For edit options: steps,resolution_mp,face_refine,auto_color,seed,seed_mode. Auto color follows the Studio setting unless explicitly overridden; geometric alignment runs automatically during assembly. Random seed is drawn at run, not preview.'),
-    'run': ('prepared_id', 'Queue exact preparation, auto-start engine in background. Reusing a submitted preparation returns its existing job, never another render. Failure before submission permits a deliberate new request with this same prepared_id. No LLM.'),
+    'prepare': ('revision scene_index kind options', 'Validate without rendering. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit prepare remains available. kind=scene(default)|edit. Returns prepared_id, exact prompt, input roles, native effective profile/config. For edit options: steps,resolution_mp,face_refine,seed,seed_mode. Color matching and geometric alignment run automatically during assembly. Random seed is drawn at run, not preview.'),
+    'run': ('prepared_id retake reuse_seed', 'Queue exact preparation, auto-start engine in background. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Reusing a submitted preparation returns its existing job, never another render. Failure before submission permits a deliberate new request with this same prepared_id. No LLM.'),
     'accept': ('revision scene_index take_id user_feedback', 'Only after explicit user acceptance. user_feedback is their acceptance text. Never automatically starts next scene.'),
     'export': ('revision fps interpolation rtx', 'Assemble accepted scenes. Inherits project output_processing unless overridden; fps=24,48,60,72,96; interpolation=none|rife; rtx=true|false.'),
     'append_scenes': ('revision scenes user_feedback', 'Append externally authored scenes after all prior takes are accepted. Each new row: title,description,duration(2..14),control_card(entry_anchor,exit_anchor). Needs user instruction in user_feedback.'),
     'open_video': ('path title', 'Link an existing local video in place, no full source copy. Returns clip project.'),
     'select_range': ('revision start end', 'Prepare edit interval. Wait for returned job before reading inputs or setting prompt.'),
     'edit_prompt': ('revision change prompt', 'Set complete ready H3 prompt from agent and change description for CURRENT prepared interval/roles/audio.'),
-    'edit_extend': ('revision side seconds description auto_color use_source_reference steps resolution_mp seed seed_mode', 'Prepare a linked beginning/end extension, copy source and references, and return the exact H3 input labels. No writer and no render. Use edit_extend_render with an authored prompt.'),
+    'edit_extend': ('revision side seconds description use_source_reference steps resolution_mp seed seed_mode', 'Prepare a linked beginning/end extension, copy source and references, and return the exact H3 input labels. No writer and no render. Use edit_extend_render with an authored prompt.'),
     'edit_extend_render': ('revision extension_project_id prompt retry_failed', 'Render a prepared extension with the exact agent-authored H3 prompt; no internal writer. Use the parent clip revision and labels returned by edit_extend. For a confirmed failed-before-submit job set retry_failed=true; submitted or checkpointed jobs require reconnect.'),
     'edit_lora': ('revision extra_lora extra_lora_strength extra_loras', 'Set clip-local ordinary LoRA(s), including extra_lora=empty to disable. Uses the native editor setting; does not change global GPU profiles. Invalidates prepared prompt; reread inputs.'),
     'edit_branch': ('revision take_id', 'Create a linked editor branch from a completed full version. Poll the job and read result_project_id.'),
@@ -216,9 +220,9 @@ TOOLS = [
     {'name': 'studio_close', 'description': 'Close an idle agent-started Studio and its owned processes. Refuses active jobs and desktop instances; call after saving/delivering results.',
      'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
     {'name': 'studio_catalog', 'description': 'Start with topic=quick for compact call templates; discover recipes, presets and exact action contracts. No images or generation.',
-     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
+     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation', 'workflow']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
     {'name': 'studio_read', 'description': 'Read current text state, exact prompt/roles, job or completed local result. Reading does not itself inspect the media.',
-     'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash']},
+     'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash', 'workflow']},
                       'project_id': {'type': 'string'}, 'scene_index': {'type': 'integer', 'minimum': 0}, 'job_id': {'type': 'string'},
                       'take_id': {'type': 'string'}, 'request_id': {'type': 'string'},'prompt_id':{'type':'string'}, 'summary': {'type':'boolean'}, 'wait': {'type':'boolean'}, 'timeout': {'type':'number','exclusiveMinimum':0}}, 'required': ['kind'], 'additionalProperties': False}},
     {'name': 'studio_do', 'description': 'Explicit native action. Before first video show megapixels, steps and aspect ratio; ask once for missing user choices and wait. Suggest at least 0.6 MP; 0.6 MP/4 steps is draft, offer 1 MP/8 steps for higher quality without guarantee. Honor explicit choices. Read studio_catalog(topic=quick). Every mutation needs a unique request_id; retry identically.',
@@ -248,6 +252,8 @@ class AgentConsole:
         self.lock = threading.RLock()
         self.inflight = {}
         self.private = self.store.data / 'private' / 'agent-console'
+        from .agent_workflow import WorkflowManager
+        self.workflow = WorkflowManager(self)
 
     def enabled(self):
         if self.service.settings.get().get('agent_control_enabled') is not True:
@@ -273,6 +279,8 @@ class AgentConsole:
                     raise StudioError('Обычное окно Studio закрывает пользователь; агент может закрыть только фоновый запуск.', 409)
                 if any(j['status'] in ('queued', 'running', 'cancelling') for j in self.service.jobs.values()):
                     raise StudioError('Есть активные задания. Дождитесь завершения или отмените своё задание.', 409)
+                if self.workflow.has_active():
+                    raise StudioError('Продолжение видео ещё выполняется. Дождитесь его завершения или остановите задание.', 409)
                 self.service.closing.set()
                 self.shutdown_callback()
                 return {'state': 'closing'}
@@ -298,7 +306,8 @@ class AgentConsole:
             self.enabled()
             # A queued writer must not wake just because external rendering
             # finished. A new explicit manual writer action can resume it.
-            self.service.settings.local_writer.automatic_paused_by_agent = True
+            if not (action == 'workflow_start' and payload.get('dry_run') is True):
+                self.service.settings.local_writer.automatic_paused_by_agent = True
             if self.service.closing.is_set():
                 raise StudioError('Studio завершает работу.', 409)
             old = read_json(path)
@@ -306,6 +315,8 @@ class AgentConsole:
                 if old['digest'] != digest:
                     raise StudioError('request_id уже использован с другими параметрами.', 409)
                 if old['state'] == 'completed':
+                    if action == 'workflow_start' and not payload.get('dry_run', False):
+                        return present(self.workflow.read(request_id))
                     return present(old['result'])
                 job=next((j for j in self.service.jobs.values() if j.get('agent_request_id')==request_id),None)
                 if job:
@@ -315,6 +326,12 @@ class AgentConsole:
                         result['writer_policy'] = 'director_scoped'
                     return present(result)
                 if old['state']=='dispatching' and request_id not in self.inflight:
+                    if action == 'workflow_start':
+                        saved = read_json(self.private/'workflows'/(request_id+'.json'))
+                        if saved:
+                            result = self.workflow.read(request_id)
+                            atomic_json(path, {**old, 'state':'completed', 'result':result})
+                            return present(result)
                     if action == 'project_clone':
                         from .project_clone import lookup
                         recovered = lookup(self.service, args.get('project_id'), payload, request_id)
@@ -339,7 +356,7 @@ class AgentConsole:
             result = self.dispatch(action, args.get('project_id'), copy.deepcopy(payload))
             if result is None:result = {'ok': True}
             target = (result.get('project_id') or result.get('id')) if action in ('project_clone', 'create') else args.get('project_id')
-            if target and action in ('create', 'update', 'approve_plan', 'film_run', 'film_export', 'film_stop', 'film_select', 'film_authorize', 'film_revise', 'project_clone'):
+            if target and action in ('create', 'update', 'approve_plan', 'film_run', 'film_retake', 'film_export', 'film_stop', 'film_select', 'film_authorize', 'film_revise', 'project_clone'):
                 current = self.store.get(target)
                 result['revision'] = current['revision']
                 if action in ('create', 'update') and not current.get('plan_approved') and current.get('plan', '').strip() and all(x.get('description', '').strip() for x in current['scenes']):
@@ -351,7 +368,7 @@ class AgentConsole:
                         result['next_action'] = film.get('next_action')
                 elif action == 'approve_plan':
                     result.setdefault('authorization_template', {'action': 'film_authorize', 'project_id': target, 'payload': {'revision': current['revision'], 'target_seconds': sum(x['duration'] for x in current['scenes']), 'user_instruction': ''}, 'note': 'Fill in the exact user instruction only when the user explicitly requested a complete agent-managed film; supply a fresh request_id.'})
-                elif action in ('film_run', 'film_export'):
+                elif action in ('film_run', 'film_retake', 'film_export'):
                     from .agent_film import view
                     result.setdefault('next_action', view(self.service, target).get('next_action'))
             atomic_json(path, {**receipt, 'state': 'completed', 'result': result})
@@ -367,6 +384,9 @@ class AgentConsole:
             with self.lock:self.inflight.pop(request_id,None)
 
     def catalog(self, topic='overview', name=None):
+        if topic == 'workflow':
+            from .agent_workflow import catalog
+            return catalog()
         if topic == 'quick':
             return {'schema': 'studio.agent.quick.v1',
                     'navigation': 'Follow returned next_action; use its current revision and request_id. Retry uncertain calls only with the identical request_id and payload. Authorization templates need the exact user instruction and a fresh request_id.',
@@ -383,6 +403,8 @@ class AgentConsole:
             return {'resolution_mp': 'Target megapixels for output dimensions; aspect ratio and 32-pixel rounding determine actual dimensions. More pixels generally increase memory and rendering cost.',
                     'steps': 'Sampling iterations, integer 1..10000; more steps generally cost more, without a guaranteed quality improvement. A scene steps override takes precedence over model/profile defaults; inspect project planned_scene_configs and completed take config.',
                     'user_choice': 'Before the first video, show the applied megapixels, steps and aspect ratio and ask once for missing user choices. Suggest at least 0.6 MP; 0.6 MP/4 steps is draft, and 1 MP/8 steps is an example for higher quality without guarantee. Respect explicit other values, including smaller resolutions. Offer 9:16 for Shorts or source aspect as appropriate; a preset is not consent.',
+                    'continuity': 'Scene continuity accepts none, guide, masked_av, extender. For a continuous film the usual default is none for the first scene and extender for the next, with context_frames=22 by default; inspect studio_read(kind=project) scenes and studio_read(kind=inputs, scene_index=...) before rendering. Inspect completed take config for actual continuity, context and previous_take_id.',
+                    'gpu_observation': 'status.renderer.actual_engine describes the current observation: live means reached now, verified means its reported CUDA identity was confirmed. A recorded snapshot has live=false and verified=false; verified_at_observation records whether the identity was verified at its observed_at time, not whether it is live now. A missing observed_at gives no observation time; read current status for a fresh observation.',
                     'baseline_profiles': [FILMMAKER_PROFILE, KEYFRAME_PROFILE, REF_KEYFRAME_PROFILE],
                     'priority': 'Scene explicit steps override effective model/turbo and baseline defaults. Model, turbo and scene generation/LoRA settings can alter the effective profile. topic=presets shows configured profiles; a completed take config records actual generation.'}
         if topic == 'motion':
@@ -536,7 +558,10 @@ class AgentConsole:
         feedback_pending = scene.get('feedback_pending') is True
         from .prompt_state import state as prompt_state
         readiness = prompt_state(p, index)
+        from .face_refine_estimate import estimate as face_refine_estimate
+        face_estimate = face_refine_estimate(self.service, p, scene, timing)
         return {'schema': 'studio.inputs.v2', 'project_id': pid, 'revision': revision, 'scene_index': index,
+                'face_refine_estimate': face_estimate,
                 'prompt_readiness': readiness,
                 'prompt_next': 'Inspect inputs and adapt the prompt; then update or confirm_prompt using this revision.' if readiness != 'ready' else 'Prompt is bound to the current inputs.',
                 'user_feedback': scene.get('continuity_guide') or scene.get('feedback') or '',
@@ -552,6 +577,8 @@ class AgentConsole:
     def read(self, kind, project_id=None, scene_index=0, job_id=None, take_id=None, request_id=None, prompt_id=None, summary=False, wait=False, timeout=600):
         if type(summary) is not bool or type(wait) is not bool:
             raise StudioError('summary и wait должны быть логическими значениями.')
+        if kind == 'workflow':
+            return self.workflow.read(request_id, wait=wait, timeout=timeout)
         if wait:
             if kind != 'job' or not job_id:
                 raise StudioError('wait доступен для kind=job с указанным job_id.')
@@ -732,7 +759,7 @@ class AgentConsole:
                 'review_path':str(review) if review.is_file() else None,
                 'audio_preservation':{key:receipt.get(key) for key in ('audio_policy','audio_encoding','original_audio_hash','output_audio_hash')},
                 'edit_region':t.get('config',{}).get('render_spec',{}).get('edit_region') if tid else None,
-                'quality_warnings':[str(receipt[key].get('reason') or key+' not verified') for key in ('geometry','color_match') if isinstance(receipt.get(key),dict) and receipt[key].get('status') in ('uncertain','skipped')],
+                'quality_warnings':[str(receipt[key].get('reason') or key+' not verified') for key in ('geometry','color_match') if isinstance(receipt.get(key),dict) and receipt[key].get('status') in ('uncertain','skipped','failed')],
                 **({'seed': t.get('seed'), 'postprocess': {key: t.get('clip_result', {}).get(key) for key in ('geometry', 'color_match')}} if tid else {}),
                 'user_accepted': human_reviewed, 'selected_for_film': bool(selected),
                 'visual_review_performed': False, 'next': 'Отправьте файл пользователю средствами вашего агента и дождитесь обратной связи.'}
@@ -772,13 +799,12 @@ class AgentConsole:
             from .generation_options import validate_options
             from .render_spec import FILMMAKER_PROFILE
             from .face_refine import enabled as face_enabled
-            from .color_match import enabled as color_enabled
             options = {'steps': options.get('steps', state.get('generation_steps', FILMMAKER_PROFILE['steps'])),
                        'seed': options.get('seed', p['scenes'][0]['seed']),
                        'seed_mode': options.get('seed_mode', p['scenes'][0].get('seed_mode', 'fixed')),
                        'resolution_mp': window_megapixels(state['source'], options.get('resolution_mp', state.get('resolution_mp'))),
                        'face_refine': face_enabled(options.get('face_refine', False)),
-                       'auto_color': color_enabled(options.get('auto_color', self.service.settings.get().get('auto_color', True)))}
+                       'auto_color': True}
             if type(options['steps']) is not int:
                 raise StudioError('Число шагов: целое число от 1 до 10000.')
             from .seed_options import validate as validate_seed
@@ -858,6 +884,11 @@ class AgentConsole:
 
     def dispatch(self, action, pid, d):
         s = self.service
+        if action.startswith('workflow_'):
+            from .author_context import request_id
+            if action == 'workflow_start':return self.workflow.start(request_id.get(), d)
+            if action == 'workflow_resume':return self.workflow.resume(d)
+            if action == 'workflow_stop':return self.workflow.stop(d)
         if action == 'project_clone':
             from .project_clone import clone
             from .author_context import request_id
@@ -1075,6 +1106,8 @@ class AgentConsole:
                     result = s.clip_editor.apply(pid, {'revision': revision, **prep['options']}, external_author=True)
                 else:
                     result = s.render(pid, prep['scene_index'], {'revision': revision,
+                        **({'retake': True} if d.get('retake') is True else {}),
+                        **({'reuse_seed': True} if d.get('reuse_seed') is True else {}),
                         **({'motion_full_steps': True} if prep.get('motion_full_steps') is True else {}),
                         **({'motion_target_take_id': prep['motion_target_take_id']} if prep.get('motion_target_take_id') else {}),
                         **({'scene_duration_override': prep['scene_duration_override']} if 'scene_duration_override' in prep else {})})

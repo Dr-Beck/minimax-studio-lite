@@ -723,7 +723,7 @@ class Service:
                     raise StudioError('Замечание должно быть текстом до 20000 символов.')
                 project = self.store.update(project_id, {'revision': project['revision'],
                     'scenes': [{'index': index, 'continuity_guide': feedback}]})
-            return self.launch(project, "prompt", self.prompt_worker, index, {"auto_render": bool(auto_render), 'reviewed_take_id': take_id})
+            return self.launch(project, "prompt", self.prompt_worker, index, {"auto_render": bool(auto_render), 'reviewed_take_id': take_id, 'reuse_seed': payload.get('reuse_seed') is True})
 
     @staticmethod
     def feedback_problem(result, feedback, previous_prompt):
@@ -814,7 +814,7 @@ class Service:
             if job.get("auto_render") and not unchanged and not self.cancel_events[job['id']].is_set() and not self.closing.is_set():
                 try:
                     project = self.store.get(job["project_id"])
-                    self.render(job["project_id"], job["scene_index"], {"revision": project["revision"]})
+                    self.render(job["project_id"], job["scene_index"], {"revision": project["revision"], 'reuse_seed': job.get('reuse_seed') is True})
                 except StudioError as exc:
                     with self.store.lock:
                         project = self.store.get(job["project_id"])
@@ -896,24 +896,28 @@ class Service:
                 if scene["prompt"] != previous_prompt:
                     bind_prompt(project, index, "manual")
                 bind_prompt(project,index,'manual')
-                from .seed_options import resolve
-                resolve(scene)
+                from .seed_options import resolve_video_attempt
+                resolve_video_attempt(scene, retake=payload.get('retake') is True,
+                                      reuse_seed=payload.get('reuse_seed') is True)
             take_id = uid()
             if fallback:
                 from .take_recipe import render_snapshot
                 render_project = render_snapshot(self, project, index, fallback)
             elif fallback_parent:
                 from .take_recipe import parent_profile_snapshot
-                from .seed_options import resolve
                 render_project = parent_profile_snapshot(self, project, index, fallback_parent)
-                resolve(render_project['scenes'][index])
             else:
                 from .take_dependencies import with_historical_parent
                 render_project = copy.deepcopy(with_historical_parent(project, index, payload.get('motion_target_take_id')))
             render_scene = render_project['scenes'][index]
+            if fallback or fallback_parent:
+                from .seed_options import resolve_saved_profile_seed
+                resolve_saved_profile_seed(render_scene, scene, retake=payload.get('retake') is True,
+                                           reuse_seed=payload.get('reuse_seed') is True, parent=bool(fallback_parent))
             if payload.get('motion_boundary_asset_id'):
-                from .seed_options import resolve
-                resolve(render_scene)
+                from .seed_options import resolve_video_attempt
+                resolve_video_attempt(render_scene, retake=payload.get('retake') is True,
+                                      reuse_seed=payload.get('reuse_seed') is True)
             if 'scene_duration_override' in payload:
                 if fallback or fallback_parent:
                     raise StudioError('Для сохранённого дубля используйте его исходную длительность.')
@@ -1132,8 +1136,9 @@ class Service:
             verify_source(self.store, job['project_id'], snapshot['_take_edit'])
             scene = snapshot['scenes'][index]
             scene['prompt'] = result['prompt']
-            from .seed_options import resolve
-            resolve(scene)
+            from .clip_edit import resolve_edit_seed
+            current = self.store.get(job['project_id'])
+            scene['seed'] = resolve_edit_seed(scene, current['scenes'][index], self.jobs.values(), job, index)
             take_id = uid()
             graph, config = self.engine.graph(snapshot, index, take_id)
             configure_graph(graph, config, snapshot)
@@ -1278,7 +1283,7 @@ class Service:
             if job.get('auto_render') and not unchanged and not self.cancel_events[job['id']].is_set():
                 try:
                     current = self.store.get(job['project_id'])
-                    self.render(job['project_id'], job['scene_index'], {'revision': current['revision']})
+                    self.render(job['project_id'], job['scene_index'], {'revision': current['revision'], 'retake': True})
                 except StudioError as exc:
                     current = self.store.get(job['project_id'])
                     current['notice'] = 'Исправление сохранено, но новый дубль не запущен: ' + str(exc)
@@ -1435,6 +1440,69 @@ class Service:
             except Exception as exc:
                 self.finish(job, 'interrupted', 'Основной дубль сохранён. FaceRefine не завершён: ' + str(exc))
                 return
+        from .post_render_color import correct_take
+        face_backup_error = None
+        def preserve_face_video():
+            before = folder / 'video-before-color.mp4'
+            if before.exists():
+                return
+            try:
+                os.link(folder / 'video.mp4', before)
+            except OSError:
+                import shutil
+                temporary = folder / ('video-before-color-' + uuid.uuid4().hex + '.partial')
+                try:
+                    shutil.copyfile(folder / 'video.mp4', temporary)
+                    os.replace(temporary, before)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        if (face_result and face_result.get('status') in ('completed', 'no_face', 'skipped')
+                and spec.get('generation_mode') == 'edit' and not request.get('config', {}).get('clip_replacement')
+                ):
+            try:
+                preserve_face_video()
+            except OSError as exc:
+                face_backup_error = str(exc)
+        def apply_color(*, direct_edit=False, masked=False):
+            if face_backup_error:
+                raise StudioError('Не удалось сохранить результат FaceRefine перед коррекцией: ' + face_backup_error)
+            if face_result and face_result.get('status') in ('completed', 'no_face', 'skipped'):
+                # Preserve the exact bytes referenced by FaceRefine's receipt;
+                # atomic replacement of video.mp4 then leaves this link intact.
+                preserve_face_video()
+            job.update(phase='color_correction', stage='Автокоррекция цвета', message='Проверяем цвет и яркость', progress=None)
+            self.persist_job(job)
+            if masked:
+                from .masked_color import correct_masked_take
+                result = correct_masked_take(self.store, folder, spec, cancelled=cancelled)
+            else:
+                result = correct_take(self, job, request, cancelled=cancelled, direct_edit=direct_edit)
+            if result:
+                if result.get('status') == 'cancelled':
+                    raise MediaCancelled()
+                job['color_correction'] = result
+                if result.get('status') in ('failed', 'skipped'):
+                    job.setdefault('warnings', []).append('Автокоррекция цвета не выполнена: ' + str(result.get('reason') or result.get('status')))
+                self.persist_job(job)
+            return result
+        def safely_apply_color(*, direct_edit=False, masked=False):
+            try:
+                return apply_color(direct_edit=direct_edit, masked=masked)
+            except MediaCancelled:
+                raise
+            except Exception as exc:
+                result = {'status': 'failed', 'reason': str(exc)[:1000]}
+                job['color_correction'] = result
+                job.setdefault('warnings', []).append('Автокоррекция цвета не выполнена: ' + result['reason'])
+                self.persist_job(job)
+                return result
+        color_result = None
+        if spec.get('generation_mode') != 'edit' and not request.get('config', {}).get('clip_replacement'):
+            try:
+                color_result = safely_apply_color()
+            except MediaCancelled:
+                self.finish(job, 'interrupted', 'Коррекция цвета остановлена. Дубль сохранён; можно продолжить обработку без новой генерации.')
+                return
         if finalizing:
             # The last GPU pass is complete. Release its cache before CPU-heavy
             # full-video assembly; the active job still prevents another render.
@@ -1455,6 +1523,10 @@ class Service:
                         job.update(message=text,stage=text,progress=None)
                         self.persist_job(job)
                     clip_result = compose_full(self.store, job['project_id'], job['take_id'], request['config']['clip_replacement'], cancelled=cancelled,progress=assembly_progress)
+                elif not spec.get('edit_region'):
+                    color_result = safely_apply_color(direct_edit=True)
+                else:
+                    color_result = safely_apply_color(direct_edit=True, masked=True)
             except MediaCancelled:
                 self.finish(job, 'interrupted', 'Сборка остановлена. Сгенерированный дубль сохранён; «Повторить сборку» продолжит без новой генерации.')
                 return
@@ -1499,6 +1571,8 @@ class Service:
                     take.pop('error', None)
                     if face_result:
                         take['face_refine'] = face_result
+                    if color_result:
+                        take['color_correction'] = color_result
                     if edit_audio:
                         take['edit_audio'] = edit_audio
                     if clip_result:

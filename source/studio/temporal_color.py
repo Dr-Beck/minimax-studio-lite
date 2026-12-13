@@ -8,7 +8,6 @@ from .media_inputs import probe,run_media,MediaCancelled,APP_ROOT
 from .take_edit import digest
 
 def stabilize(store,folder,original,material,replacement,*,cancelled=None):
-    if not replacement.get('auto_color'):return material,{'status':'disabled'}
     request=read_json(folder/'request.json',{})
     if request.get('config',{}).get('render_spec',{}).get('edit_region'):
         return material,{'status':'protected','reason':'Вне области правки используются исходные пиксели. Общая коррекция яркости к ним не применяется.'}

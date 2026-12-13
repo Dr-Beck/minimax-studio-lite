@@ -23,7 +23,7 @@ def filtergraph(*, width, height, fps, intro_duration, program_duration, play,
                 screen, occlusion=None, intro_audio=True, program_audio=True,
                 intro_gain=1, program_gain=1, occlusion_start=0, occlusion_end=None,
                 intro_width=None, intro_height=None, external_mask=False,
-                intro_audio_offset=0, program_audio_offset=0):
+                intro_audio_offset=0, program_audio_offset=0, corrected_screen=False):
     """Build one continuous output clock, with both source sounds preserved.
 
     The screen keys describe the actual video picture, not the phone bezel.
@@ -63,7 +63,7 @@ def filtergraph(*, width, height, fps, intro_duration, program_duration, play,
     background_geometry = f'scale={sw}:{sh},pad={width}:{height}:{px}:{py},setsar=1'
     stages = [
         f'[0:v]fps={fps},{background_geometry},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={duration}[background]',
-        f'[1:v]fps={fps},{geometry},setpts=PTS-STARTPTS,split=2[full0][screen0]',
+        (f'[1:v]fps={fps},{geometry},setpts=PTS-STARTPTS[full0];[3:v]fps={fps},{geometry},setpts=PTS-STARTPTS[screen0]' if corrected_screen else f'[1:v]fps={fps},{geometry},setpts=PTS-STARTPTS,split=2[full0][screen0]'),
         f'[screen0]trim=duration={intro_duration-play}'+('[warp0]' if external_mask else ',split=2[warp0][mask0]'),
         f'[warp0]{perspective_filter(screen, fps, play)},format=yuv420p[warp]',
         '[2:v]format=gray[alpha]' if external_mask else f'[mask0]{mask_filter(screen, occlusion, fps, play, occlusion_start, occlusion_end)}[alpha]',
@@ -134,8 +134,8 @@ def write_mask(path, options, cancelled=None):
     return count
 
 
-def render(root, intro, program, output, *, cancelled=None, **options):
-    graph, duration, has_audio = filtergraph(**options, external_mask=True)
+def render(root, intro, program, output, *, cancelled=None, screen_program=None, **options):
+    graph, duration, has_audio = filtergraph(**options, external_mask=True, corrected_screen=bool(screen_program))
     folder = Path(root) / 'runtime' / 'tmp'
     folder.mkdir(parents=True, exist_ok=True)
     graph_path = folder / ('screen-filter-' + uuid.uuid4().hex + '.txt')
@@ -145,8 +145,10 @@ def render(root, intro, program, output, *, cancelled=None, **options):
         graph_path.write_text(graph, encoding='utf-8')
         args = ['ffmpeg.exe', '-y', '-v', 'error', '-i', intro, '-i', program,
                 '-f','rawvideo','-pixel_format','gray','-video_size',f'{options["width"]}x{options["height"]}',
-                '-framerate',options['fps'],'-i',mask_path,
-                '-/filter_complex', graph_path, '-map', '[vout]']
+                '-framerate',options['fps'],'-i',mask_path]
+        if screen_program:
+            args += ['-i',screen_program]
+        args += ['-/filter_complex', graph_path, '-map', '[vout]']
         if has_audio:
             args += ['-map', '[aout]', '-c:a', 'aac', '-b:a', '192k']
         args += ['-t', str(duration), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18',

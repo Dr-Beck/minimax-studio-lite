@@ -173,15 +173,7 @@ def make_render_spec(project, index, encoder=None, model_paths=None, encoder_dev
         result['output_kind'] = 'audio'
         result['audio_draft'] = project.get('audio', {})
     if operation in ("intro", "outro"):
-        if '_bookend_auto_color' in scene:
-            if type(scene['_bookend_auto_color']) is not bool:
-                raise StudioError('Некорректная настройка автокоррекции цвета.')
-            result['bookend_auto_color'] = scene['_bookend_auto_color']
-        else:
-            color = (model_settings or {}).get('auto_color', True)
-            if type(color) is not bool:
-                raise StudioError('Некорректная настройка автокоррекции цвета.')
-            result['bookend_auto_color'] = color
+        result['bookend_auto_color'] = True
         result['source_context_policy'] = 'masked-rgb-av-v1'
         result['decode_policy'] = 'studio-source-crop-v1'
         wanted = round(scene["duration"] * 24)
@@ -270,7 +262,15 @@ def preflight_source_artifacts(store, project, index, spec):
             if not old or old != new:
                 raise StudioError('Исходный дубль использует другой VAE; нужен явный перевод его контекста в текущий кодек.', 409,
                                   code='source_vae_mismatch')
-        if complete.get("decode") != source.get("decode"):
+        complete_decode = complete.get("decode")
+        source_decode = source.get("decode")
+        # Earlier builds added post-render status only to the project copy.
+        if (isinstance(complete_decode, dict) and isinstance(source_decode, dict)
+                and "post_render_color_correction" not in complete_decode
+                and "post_render_color_correction" in source_decode):
+            source_decode = {key: value for key, value in source_decode.items()
+                             if key != "post_render_color_correction"}
+        if complete_decode != source_decode:
             raise StudioError("Принятая версия декодирования не совпадает с файлом исходного дубля.", 409)
     checkpoint = contained(folder, "context.safetensors")
     stats = checkpoint.stat()

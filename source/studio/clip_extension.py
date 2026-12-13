@@ -35,13 +35,13 @@ def copy_owner_alive(pid):
         kernel.CloseHandle(handle)
 
 
-def launch(service, child, author, prompt=None):
+def launch(service, child, author, prompt=None, *, reuse_seed=False):
     if child.pop('notice', None) is not None:
         service.store.save(child, 'clip_extension_retry')
     if author == 'writer':
         child['clip_extension_author'] = 'writer'
         service.store.save(child, 'clip_extension_writer')
-        return service.prepare_prompt(child['id'], 0, {'revision': child['revision']}, auto_render=True)
+        return service.prepare_prompt(child['id'], 0, {'revision': child['revision'], 'reuse_seed': reuse_seed}, auto_render=True)
     if author != 'manual' or not isinstance(prompt, str) or not prompt.strip():
         raise StudioError('Выберите сценариста или укажите полный ручной H3-промпт.')
     inputs = input_contract(child, 0)
@@ -50,7 +50,7 @@ def launch(service, child, author, prompt=None):
     child['scenes'][0]['prompt'] = prompt
     child['clip_extension_author'] = 'manual'
     service.store.save(child, 'clip_extension_manual_prompt')
-    return service.render(child['id'], 0, {'revision': child['revision']})
+    return service.render(child['id'], 0, {'revision': child['revision'], 'reuse_seed': reuse_seed})
 
 
 def start(service, project_id, payload):
@@ -67,9 +67,9 @@ def start(service, project_id, payload):
         raise StudioError('Опишите действие в новой части.')
     if author == 'manual' and (not isinstance(payload.get('prompt'), str) or not payload['prompt'].strip()):
         raise StudioError('Введите полный ручной H3-промпт.')
-    color, use_source = payload.get('auto_color', service.settings.get().get('auto_color', True)), payload.get('use_source_reference', True)
-    if type(color) is not bool or type(use_source) is not bool:
-        raise StudioError('Проверьте выбор автоцвета и исходного видеореференса.')
+    color, use_source = True, payload.get('use_source_reference', True)
+    if type(use_source) is not bool:
+        raise StudioError('Проверьте выбор исходного видеореференса.')
     with service.store.lock:
         parent = service.clip_editor.checked(project_id, payload)
         if parent.get('active_job_id'):
@@ -93,6 +93,8 @@ def start(service, project_id, payload):
         validate_options({'steps': steps, 'generation': selected_lora})
         child = service.store.create({'title': (parent['title'][:95] + (' — начало' if side == 'intro' else ' — конец')),
             'scene_count': 1, 'scene_duration': seconds, 'aspect_ratio': aspect, 'resolution_mp': mp})
+        from .author_context import request_id
+        if request_id.get():child['clip_extension_request_id'] = request_id.get()
         child['clip_extension_parent'] = {'project_id': project_id, 'source_sha256': source['sha256']}
         child['clip_extension_author'] = author
         child['clip_extension_side'] = side
@@ -101,6 +103,7 @@ def start(service, project_id, payload):
         service.store.save(child, 'clip_extension_created')
         parent['clip_editor'].setdefault('extensions', []).append(child['id'])
         service.store.save(parent, 'clip_extension_linked')
+        child['clip_extension_parent_revision'] = parent['revision']
     try:
         source_asset = import_asset(service.store, child, original, source['name'], 'source_video')
         if source_asset['sha256'] != source['sha256']:
@@ -171,7 +174,17 @@ def retry(service, project_id, payload):
                               409, job_id=recoverable['id'])
         if jobs and payload.get('retry_failed') is not True:
             raise StudioError('Предыдущее задание завершилось без результата. Для повторного запуска явно укажите retry_failed=true.', 409)
-        return launch(service, child, payload.get('author'), payload.get('prompt'))
+        retry_generation = bool(jobs or child.get('notice') or child.get('status') == 'error')
+        if retry_generation:
+            # Failures in preparation may precede take creation. Record the
+            # prior seed in a temporary history and choose once for this retry.
+            from .seed_options import resolve_video_attempt
+            scene = child['scenes'][0]
+            attempt = copy.deepcopy(scene)
+            attempt.setdefault('takes', []).append({'seed':scene['seed'],'status':'failed'})
+            scene['seed'] = resolve_video_attempt(attempt, retake=True)
+            service.store.save(child, 'clip_extension_retry_seed')
+        return launch(service, child, payload.get('author'), payload.get('prompt'), reuse_seed=retry_generation)
 
 
 def check_copy(service, project_id, payload):

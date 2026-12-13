@@ -14,6 +14,32 @@ def references(project, index):
             and asset.get('motion_scene_id') in (None, scene_id) and asset.get('reference_scene_id') in (None, scene_id)]
 
 
+def previous_seed_history(service, runs, index):
+    """Collect actual per-part attempts from prior chains; never touch their media."""
+    history = {}
+    for row in runs.values():
+        if row.get('scene_index') != index:
+            continue
+        for key, seeds in (row.get('seed_history') or {}).items():
+            history.setdefault(str(key), set()).update(seed for seed in seeds if type(seed) is int and 0 <= seed < 2**53)
+        child_id = row.get('child_project_id') or (row.get('recipe') or {}).get('project_id')
+        if not child_id:
+            continue
+        try:
+            child = service.store.get(child_id)
+        except StudioError as exc:
+            if exc.status != 404:
+                raise
+            continue
+        for i, scene in enumerate(child.get('scenes', [])):
+            seeds = [t.get('seed') for t in scene.get('takes', [])]
+            history.setdefault(str(i), set()).update(seed for seed in seeds if type(seed) is int and 0 <= seed < 2**53)
+            initial = row.get('initial_seed')
+            if seeds and type(initial) is int and 0 <= initial < 2**53:
+                history[str(i)].add(initial)
+    return {key: sorted(seeds) for key, seeds in history.items() if seeds}
+
+
 def start(service, pid, payload):
     with service.store.lock:
         project = service.store.get(pid)
@@ -38,7 +64,9 @@ def start(service, pid, payload):
             record = old
         else:
             record = {'run_id': uid(), 'asset_id': asset_id, 'scene_index': index,
-                      'render_options': {k: payload[k] for k in OPTIONS if k in payload}}
+                      'render_options': {k: payload[k] for k in OPTIONS if k in payload},
+                      'initial_seed': payload.get('seed', project['scenes'][index].get('seed')),
+                      'seed_history': previous_seed_history(service, runs, index)}
             runs[asset_id] = record
         record.update(status='queued', message='Готовится выбранный отрезок')
         result = service.launch(project, 'long_motion', lambda job: _work(service, job),
@@ -136,9 +164,19 @@ def _work(service, job):
         index = part['index']
         _check(service, job)
         _change(service, job, part_index=index, message=f'Часть {index + 1} из {len(parts)}')
+        seeds = row.get('seed_history', {}).get(str(index), [])
+        if seeds:
+            with service.store.lock:
+                project = service.store.get(child)
+                scene = project['scenes'][index]
+                if not scene.get('takes') and not scene.get('_retake_seed_history'):
+                    scene['_retake_seed_history'] = seeds
+                    service.store.save(project, 'long_motion_retake_seeds')
         sub = _step(service, job, child, f'render-{index}', lambda rev: service.render(child, index, {'revision': rev}))
         project = service.store.get(child)
         scene = project['scenes'][index]
+        if scene.pop('_retake_seed_history', None) is not None:
+            service.store.save(project, 'long_motion_retake_seeds_consumed')
         tid = sub.get('result_take_id') or sub['take_id']
         take = next((t for t in scene['takes'] if t['id'] == tid), None)
         if not take or take.get('stale') or take.get('status') != 'completed':

@@ -181,6 +181,8 @@ def view(service, project_id):
             'export_attempt': export_attempt, 'export_history': a.get('export_history', []),
             'next_action': next_command, 'prompt_readiness': prompt_readiness, 'generation_review': generation_review, 'attempt': attempt, 'eligible_takes': candidates, 'job_message': job.get('message'),
             'attempt_history': a.get('attempt_history', {}).get(str(index), []),
+            'retake_count': len(a.get('retake_history', {}).get(str(index), [])),
+            'retake_history': a.get('retake_history', {}).get(str(index), []),
             'user_reviewed': False, 'policy': 'explicit retry only; no automatic retry; no visual judgement', **films}
 
 
@@ -252,7 +254,8 @@ def authorize(console, pid, payload):
             'prefix': prior['prefix'] if resuming else prefix,
             'start_index': prior['start_index'] if resuming else len(prefix),
             'selected': prior['selected'] if resuming else [], 'attempts': prior['attempts'] if resuming else {},
-            'attempt_history': prior.get('attempt_history', {}) if resuming else {}}
+            'attempt_history': prior.get('attempt_history', {}) if resuming else {},
+            'retake_history': prior.get('retake_history', {}) if resuming else {}}
         if resuming:
             for key in ('export_attempted', 'export_attempt', 'export_job_id', 'export_history', 'revision_history', 'preserved_takes'):
                 if key in prior:
@@ -409,8 +412,36 @@ def dispatch(console, action, pid, payload):
         if index >= len(p['scenes']) or payload.get('scene_index') != index:
             raise StudioError('Разрешена только следующая сцена в порядке фильма.', 409)
         attempt = a['attempts'].get(str(index))
-        if action == 'film_run':
-            if attempt:
+        is_retake = action == 'film_retake'
+        if is_retake:
+            job = s.jobs.get((attempt or {}).get('job_id'), {})
+            scene = p['scenes'][index]
+            take_id = payload.get('take_id')
+            take = next((t for t in scene['takes'] if t['id'] == take_id), None)
+            if (not attempt or attempt.get('take_id') != take_id or job.get('take_id') != take_id
+                    or job.get('status') != 'completed' or not take or take.get('status') != 'completed'
+                    or take.get('stale') or scene.get('accepted_take_id')):
+                raise StudioError('Переснять можно только текущий готовый непринятый дубль автономной сцены.', 409)
+            prompt, reason, limit = payload.get('prompt', scene.get('prompt')), payload.get('reason'), payload.get('max_retakes')
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise StudioError('Для пересъёмки нужен непустой промпт.')
+            if not isinstance(reason, str) or not reason.strip() or len(reason) > 20000:
+                raise StudioError('Укажите причину пересъёмки до 20000 символов.')
+            if type(limit) is not int or limit < 0:
+                raise StudioError('max_retakes должен быть неотрицательным целым числом.')
+            history = a.setdefault('retake_history', {}).setdefault(str(index), [])
+            from .author_context import request_id
+            if request_id.get() and any(row.get('request_id') == request_id.get() for row in history):
+                raise StudioError('Пересъёмка с этим request_id уже записана. Проверьте film/job/request.', 409)
+            if len(history) >= limit:
+                raise StudioError('Достигнут указанный лимит пересъёмок сцены.', 409)
+            history.append({'take_id': take_id, 'reason': reason.strip(), 'prompt': prompt,
+                            'request_id': request_id.get(), 'created_at': now()})
+            s.store.save(p, 'agent_film_retake_reserved')
+            s.store.update(pid, {'revision': p['revision'], 'scenes': [{'index': index, 'prompt': prompt}]})
+            p = s.store.get(pid); a = p['agent_film']; attempt = a['attempts'][str(index)]
+        if action == 'film_run' or is_retake:
+            if attempt and not is_retake:
                 job = s.jobs.get(attempt.get('job_id'), {})
                 if payload.get('retry') is not True or not retryable(attempt, job):
                     raise StudioError('Проверьте film/job: завершённую ошибкой или отменённую попытку можно повторить через retry=true; активную, готовую или неизвестную не запускайте заново.', 409)
@@ -432,7 +463,7 @@ def dispatch(console, action, pid, payload):
             s.store.save(p, 'agent_film_render_attempt')
             known_takes = {take['id'] for take in p['scenes'][index]['takes']}
             try:
-                result = s.render(pid, index, {'revision': p['revision']})
+                result = s.render(pid, index, {'revision': p['revision'], **({'retake': True} if is_retake else {})})
             except Exception as exc:
                 p = s.store.get(pid)
                 failed = p['agent_film']['attempts'][str(index)]

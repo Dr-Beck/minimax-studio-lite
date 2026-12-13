@@ -688,10 +688,9 @@ q('[data-create]').onclick=async()=>{if(!installationReady){status(tx('Снач�
   if(!validRange(s)){status('Проверьте начало и конец участка.');return;}
   const owner=context;
   const repeat=!saveLink.hidden;
-  const seed=repeat?crypto.getRandomValues(new Uint32Array(1))[0]:42;
   busy(true);status('Подготавливаем ракурс…');
   try{
-    const data=await request(base()+'/create',{revision:context.revision,session_id:session,selection:s,person:person.id!=null?{id:person.id}:person,audio_mode:'original',width,height,steps:Number(q('[data-steps]').value),turbo:q('[data-turbo]').checked,seed});
+    const data=await request(base()+'/create',{revision:context.revision,session_id:session,selection:s,person:person.id!=null?{id:person.id}:person,audio_mode:'original',width,height,steps:Number(q('[data-steps]').value),turbo:q('[data-turbo]').checked,retake:repeat});
     if(owner!==context)return;
     job=data.job_id;
     observationOnly=!!data.observation_only;

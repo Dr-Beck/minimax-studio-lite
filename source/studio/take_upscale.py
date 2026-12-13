@@ -121,6 +121,27 @@ def run(service, job):
         service.persist_job(job)
     result = process_video(root, working, target, rtx=job.get('rtx_upscale', True), audio_source=source,
                            cancelled=cancelled, phase=phase, gpu_uuid=(execution or {}).get('primary_uuid'))
+    from .auto_color import correct_video
+    phase('Проверяем цвет и яркость', 'color_correction')
+    try:
+        color = correct_video(target, cancelled=cancelled)
+    except Exception as exc:
+        check_media_cancel(cancelled)
+        color = {'status': 'failed', 'reason': str(exc)[:1000]}
+    if color.get('status') == 'cancelled':
+        check_media_cancel(lambda: True)
+    if color.get('status') in ('failed', 'skipped'):
+        job.setdefault('warnings', []).append('Автокоррекция цвета не выполнена: ' + str(color.get('reason') or 'неизвестная ошибка'))
+    result['color_correction'] = color
+    job['color_correction'] = color
+    if color.get('status') == 'corrected':
+        if result.get('audio_sha256'):
+            from .clip_edit import all_audio_hash
+            if all_audio_hash(target, root, cancelled=cancelled) != result['audio_sha256']:
+                raise StudioError('После коррекции цвета звук обработанного видео не совпал с исходником. Исходник сохранён.')
+        # The processing receipt must describe the final published bytes.
+        result['output_sha256'] = file_sha(target)
+    atomic_json(target.with_suffix('.processing.json'), result)
     result.update(url=f"/media/{job['project_id']}/exports/{target.name}", source_take_id=job['source_take_id'],
                   interpolation=job.get('interpolation', 'none'))
     with service.store.lock:

@@ -138,6 +138,7 @@ def graph(service, project_id, take_id, info):
 
 def run(service, job):
     """Called only for a new, unaccepted take, after the primary scene is durable."""
+    timing_started = time.monotonic()
     target = service.store.project_dir(job['project_id'])/'takes'/job['take_id']
     request = read_json(target/'request.json',{})
     if not request.get('config',{}).get('face_refine'): return None
@@ -160,6 +161,7 @@ def run(service, job):
         check_media_cancel(cancelled)
     receipt_path = target/'face-refine.json'
     receipt = read_json(receipt_path,{})
+    timing_fresh = not receipt
     if receipt.get('status') in ('completed','no_face','skipped'):
         if not (target/'video.mp4').is_file():
             raise StudioError('Сохранённый результат faceRefine не найден.')
@@ -295,6 +297,13 @@ def run(service, job):
     atomic_json(receipt_path,receipt)
     os.rename(video,original)  # This new take's raw H3 output remains available forever.
     os.rename(ready,video)
+    # A resumed pass may include arbitrary downtime; never use it as a sample.
+    profile = receipt.get('execution_profile') or {}
+    frames = (receipt.get('report') or {}).get('frames')
+    if timing_fresh and profile.get('primary_uuid') and type(frames) is int:
+        receipt['timing_sample'] = {'seconds': round(time.monotonic()-timing_started, 3),
+                                    'gpu_uuid': profile['primary_uuid'], 'width': before.get('width'),
+                                    'height': before.get('height'), 'frames': frames}
     receipt['status'] = 'completed'; atomic_json(receipt_path,receipt)
     return receipt
 

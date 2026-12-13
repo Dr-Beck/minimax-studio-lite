@@ -120,6 +120,7 @@ def worker(service, job):
     folder.mkdir(parents=True, exist_ok=True)
     partial = folder / (result_id + '.partial.mp4')
     target = folder / (result_id + '.mp4')
+    screen_input = folder / (result_id + '.screen.partial.mp4')
     options = {key: config[key] for key in ('play', 'screen', 'width', 'height', 'fps')}
     options.update({key: config[key] for key in ('occlusion', 'occlusion_start', 'occlusion_end', 'intro_gain', 'program_gain') if key in config})
     options.update(intro_duration=intro['duration'], program_duration=program['duration'], intro_width=intro['width'], intro_height=intro['height'],
@@ -128,7 +129,29 @@ def worker(service, job):
     try:
         job.update(stage='Монтаж экрана', message='Собираем видео целиком; длинный эфир может обрабатываться долго.', progress=None)
         service.persist_job(job)
-        receipt = render(service.store.root, intro['path'], program['path'], partial, cancelled=cancelled, **options)
+        from .media_inputs import run_media, MediaCancelled
+        from .auto_color import correct_video
+        duration=min(program['duration'], intro['duration']-config['play'])
+        try:
+            try:
+                run_media(['ffmpeg.exe','-y','-v','error','-i',program['path'],'-t',str(duration),'-map','0:v:0','-an',
+                           '-c:v','copy',screen_input],root=service.store.root,timeout=max(300,duration*20),cancelled=cancelled)
+            except MediaCancelled:
+                raise
+            except StudioError:
+                # Some codecs cannot be remuxed into MP4; only the short screen
+                # interval is losslessly converted for analysis in that case.
+                run_media(['ffmpeg.exe','-y','-v','error','-i',program['path'],'-t',str(duration),'-an',
+                           '-c:v','libx264','-preset','fast','-crf','0','-fps_mode','passthrough',screen_input],
+                          root=service.store.root,timeout=max(300,duration*20),cancelled=cancelled)
+            color = correct_video(screen_input, reference=intro['path'], cancelled=cancelled)
+        except MediaCancelled:
+            raise
+        except Exception as exc:
+            color = {'status':'failed','reason':str(exc)}
+        receipt = render(service.store.root, intro['path'], program['path'], partial, cancelled=cancelled,
+                         screen_program=screen_input if color.get('status')=='corrected' else None, **options)
+        receipt['color_match']=color
         if cancelled():
             from .media_inputs import MediaCancelled
             raise MediaCancelled()
@@ -144,3 +167,4 @@ def worker(service, job):
         service.finish(job, 'completed', 'Видео с экраном готово; исходники сохранены.')
     finally:
         partial.unlink(missing_ok=True)
+        screen_input.unlink(missing_ok=True)

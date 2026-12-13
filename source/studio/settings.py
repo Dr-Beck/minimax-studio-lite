@@ -113,6 +113,8 @@ class Settings:
     def get(self):
         saved = read_json(self.path, {})
         result = DEFAULTS | saved
+        # Legacy on-disk false remains untouched until an ordinary settings save.
+        result['auto_color'] = True
         # Old installations saved the factory Q8 value without a separate
         # preference flag. Preserve non-default caches and manual profiles.
         if 'builtin_kv_auto' not in saved:
@@ -180,7 +182,7 @@ class Settings:
                 from .gpu_policy import prepare_profiles
                 current = prepare_profiles(self.store.root, current, patch)
             for key in DEFAULTS:
-                if key in patch and key != 'gpu_execution':
+                if key in patch and key not in ('gpu_execution', 'auto_color'):
                     current[key] = patch[key]
             if current['provider'] == 'openrouter':
                 from .openrouter import BASE_URL

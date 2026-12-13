@@ -73,6 +73,23 @@ def references_described_in_chat(project):
                 any(m.get('role') == 'user' and m.get('text', '').strip() for m in state.get('messages', [])))
 
 
+def resolve_edit_seed(scene, current_scene, jobs, job, index):
+    """Resolve once for a new edited take; leave existing receipts intact."""
+    from .seed_options import resolve_video_attempt
+    attempt = copy.deepcopy(scene)
+    attempt['takes'] = copy.deepcopy(current_scene.get('takes', []))
+    previous_jobs = sorted((j for j in jobs
+        if j.get('id') != job['id'] and j.get('project_id') == job['project_id']
+        and j.get('scene_index') == index and j.get('video_edit')
+        and j.get('status') in ('failed', 'cancelled', 'interrupted') and not j.get('take_id')),
+        key=lambda j:j.get('created_at', ''))
+    for previous in previous_jobs:
+        scenes = (previous.get('edit_snapshot') or {}).get('scenes') or []
+        if index < len(scenes) and type(scenes[index].get('seed')) is int:
+            attempt['takes'].append({'seed': scenes[index]['seed'], 'status': previous['status']})
+    return resolve_video_attempt(attempt, retake=True)
+
+
 def compose_edit_snapshot(project, source_snapshot, store=None):
     """Combine a source-only window with explicitly assigned, ordered photos."""
     snapshot = copy.deepcopy(source_snapshot)
@@ -534,11 +551,14 @@ def compose_smart_full(store, project_id, take_id, replacement, *, cancelled=Non
         resize['method'] = 'cpu_lanczos'
     from .color_match import match_color
     from .temporal_color import stabilize
-    if progress and replacement.get('auto_color'):progress('Проверяем покадровые скачки яркости')
+    from .masked_color import apply_masked_color
+    if progress:progress('Проверяем покадровые скачки яркости')
+    material, masked_color=apply_masked_color(store,folder,original,material,replacement,cancelled=cancelled)
     material,temporal=stabilize(store,folder,original,material,replacement,cancelled=cancelled)
-    if progress and replacement.get('auto_color'):progress('Подбираем цвет и яркость по исходнику')
+    if progress:progress('Подбираем цвет и яркость по исходнику')
     color_match,color_filter=match_color(store,folder,original,material,replacement,rtx_rgb=rtx_used,
                                        rect=None if rtx_needed else rect,cancelled=cancelled)
+    if masked_color is not None: color_match=masked_color
     color_match['temporal']=temporal
     if progress:progress(f'Кодируем только {plan["encoded_seconds"]:.2f} с вокруг вставки; остальное копируем')
     island = folder/'video-island.mp4'
@@ -638,10 +658,13 @@ def compose_full(store, project_id, take_id, replacement, *, cancelled=None, pro
     patch_video, resize = _prepare_patch_resize(store,folder,patch_video,rect,source,cancelled=cancelled,progress=progress)
     from .color_match import match_color
     from .temporal_color import stabilize
-    if progress and replacement.get('auto_color'):progress('Проверяем покадровые скачки яркости')
+    from .masked_color import apply_masked_color
+    if progress:progress('Проверяем покадровые скачки яркости')
+    patch_video, masked_color=apply_masked_color(store,folder,original,patch_video,replacement,cancelled=cancelled)
     patch_video,temporal=stabilize(store,folder,original,patch_video,replacement,cancelled=cancelled)
     color_match,color_filter=match_color(store,folder,original,patch_video,replacement,rtx_rgb=resize['rtx_used'],
                                          rect=None if resize['prepared'] else rect,cancelled=cancelled)
+    if masked_color is not None: color_match=masked_color
     color_match['temporal']=temporal
     if progress:progress('Собираем полный ролик с выбранным звуком')
     ratio = selection['duration']/patch_duration
@@ -743,6 +766,8 @@ class ClipEditor:
                       url=f'/api/clip-edits/{p["id"]}/source')
         if not parent:source['external_path']=str(path)
         p.update(workspace='clip_edit',plan_approved=True,plan='Правка выбранного участка внешнего видео.')
+        from .author_context import request_id
+        if not parent and request_id.get():p['clip_open_request_id'] = request_id.get()
         p['clip_editor']={'source':source,'selection':None,'messages':[],'agreement':None}
         if parent:p['clip_editor']['parent']=parent
         self.store.save(p,'clip_linked')
@@ -848,7 +873,7 @@ class ClipEditor:
         p=self.store.get(project_id)
         if p.get('workspace')!='clip_edit':raise StudioError('Проект правки не найден.',404)
         state=copy.deepcopy(p['clip_editor']);state.pop('snapshot',None);state.pop('content_rect',None);state.pop('selection_cache',None)
-        state['auto_color']=self.service.settings.get().get('auto_color',True)
+        state['auto_color']=True
         state['references'] = photo_references(p)
         state['refmods'] = copy.deepcopy(p['scenes'][0].get('refmods', []))
         state['video_references'] = video_references(p)
@@ -1119,8 +1144,7 @@ class ClipEditor:
             reference_update=False
             from .face_refine import enabled
             face_refine = enabled(payload.get('face_refine', False))
-            from .color_match import enabled as color_enabled
-            auto_color = color_enabled(payload.get('auto_color',self.service.settings.get().get('auto_color',True)))
+            auto_color = True
             steps = payload.get('steps',state.get('generation_steps',FILMMAKER_PROFILE['steps']))
             if type(steps) is not int:
                 raise StudioError('Число шагов: целое число от 1 до 10000.')

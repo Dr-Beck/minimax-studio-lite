@@ -72,7 +72,7 @@ def view(service, job):
         job = public_snapshot(job)
     fields = ('id project_id take_id result_take_id scene_index kind status message owned submitted engine_prompt_completed '
               'stage phase step steps node_id node_title progress_scope progress_updated_at created_at updated_at '
-              'submit_started_at engine_ready telemetry monitor_error error_details engine_error previous_attempt_errors warnings save_warning memory_release '
+              'submit_started_at engine_ready telemetry monitor_error error_details engine_error previous_attempt_errors warnings save_warning memory_release color_correction '
               'command command_result intent_review writer_waiting writer_started_at writer_timeout_seconds writer_stage writer_attempt '
               'writer_review_changed analysis_path execution_profile prepared_id sweep_id sweep_index generation_mode seam_result seam_side seam_frames seam_attempt source_take_id '
               'child_job_id target_seconds max_attempts until_accepted attempts reviews needs_review result_url result_project_id export_id user_reviewed '

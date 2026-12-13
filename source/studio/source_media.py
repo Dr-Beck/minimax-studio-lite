@@ -142,7 +142,7 @@ def compose_source(root, project_id, take_id, spec, *, cancelled=None):
         '-c:a', 'pcm_s16le', folder / 'generated-48k.wav'], root=root, cancelled=cancelled)
     generated_video = folder / 'video.mp4'
     color_result = None
-    if 'bookend_auto_color' in spec:
+    if spec.get('generation_mode') in ('intro', 'outro'):
         from .color_match import match_color
         from .media_inputs import asset_path
         original = asset_path(Store(root), project_id, source)
@@ -152,7 +152,7 @@ def compose_source(root, project_id, take_id, spec, *, cancelled=None):
         start = max(0, end - .5) if spec['generation_mode'] == 'outro' else 0
         selection = {'start': start, 'duration': min(.5, end - start)}
         color_result, color_filter = match_color(Store(root), folder, original, generated_video,
-            {'source': source, 'selection': selection, 'auto_color': spec['bookend_auto_color']}, cancelled=cancelled)
+            {'source': source, 'selection': selection, 'auto_color': True}, cancelled=cancelled)
         if color_filter:
             generated_video = folder / 'bookend-color.mp4'
             run_media(['ffmpeg.exe', '-y', '-v', 'error', '-i', folder / 'video.mp4', '-vf', color_filter,

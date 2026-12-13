@@ -13,7 +13,7 @@ def dispatch(console, action, pid, data):
             raise StudioError('Укажите существующую scene_index.')
         if action == 'render' and (data.get('fallback_take_id') or data.get('fallback_parent_take_id')):
             return service.render(pid, index, {'revision': project['revision'],
-                **{key: data[key] for key in ('fallback_take_id', 'fallback_parent_take_id') if key in data}})
+                **{key: data[key] for key in ('fallback_take_id', 'fallback_parent_take_id', 'retake', 'reuse_seed') if key in data}})
         if project.get('workspace') == 'clip_edit':
             if action == 'confirm_prompt':
                 editor = project['clip_editor']
@@ -52,5 +52,5 @@ def dispatch(console, action, pid, data):
                                      **({'motion_full_steps': True} if data.get('motion_full_steps') is True else {}),
                                      **({'motion_target_take_id': data['motion_target_take_id']} if data.get('motion_target_take_id') else {}),
                                      **({'scene_duration_override': data['motion_duration']} if 'motion_duration' in data else {})})
-        return {**console.dispatch('run', pid, {'prepared_id': prep['prepared_id']}),
+        return {**console.dispatch('run', pid, {'prepared_id': prep['prepared_id'], **({'retake': True} if data.get('retake') is True else {}), **({'reuse_seed': True} if data.get('reuse_seed') is True else {})}),
                 'prepared_id': prep['prepared_id'], 'writer_called': False}

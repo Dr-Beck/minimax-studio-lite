@@ -32,14 +32,28 @@ def features(job, take=None):
     # Report the frozen request/result for this job; global enablement alone is
     # not proof that the color correction was actually applied.
     color_enabled = replacement.get('auto_color') if 'auto_color' in replacement else spec.get('bookend_auto_color')
-    if type(color_enabled) is bool:
+    unified = take.get('color_correction') or job.get('color_correction')
+    if unified or (not replacement and spec.get('generation_mode') not in ('edit', 'intro', 'outro') and
+                   (job.get('kind') == 'render' or job.get('face_film') or job.get('source_relative'))):
+        status = (unified or {}).get('status')
+        state = ('done' if status in ('corrected', 'matched', 'applied', 'unchanged', 'already_applied') else
+                 'skipped' if status in ('failed', 'cancelled', 'skipped', 'protected') else
+                 'active' if running and job.get('phase') == 'color_correction' else 'pending' if running else 'unknown')
+        detail = {'corrected': 'Цвет и яркость скорректированы.', 'matched': 'Заметная поправка не требуется.',
+                  'applied': 'Цвет и яркость скорректированы.', 'already_applied': 'Ранее выполненная коррекция сохранена.',
+                  'unchanged': 'Заметная поправка не требуется.', 'failed': (unified or {}).get('reason') or 'Коррекция не выполнена.',
+                  'skipped': (unified or {}).get('reason') or 'Коррекция пропущена.',
+                  'protected': (unified or {}).get('reason') or 'Защищённые пиксели сохранены.',
+                  'cancelled': 'Коррекция остановлена.'}.get(status, 'Коррекция цвета выполняется.' if state == 'active' else 'Коррекция запланирована после генерации.' if state == 'pending' else 'Результат коррекции не подтверждён.')
+        add('color', 'C-CORRECT', state, detail)
+    elif type(color_enabled) is bool:
         color = clip_result.get('color_match') or (take.get('composite') or {}).get('color_match') or {}
         status = color.get('status')
         if not color_enabled:
             state, detail = 'neutral', 'Автоцвет выключен для этого задания.'
         else:
-            state = 'done' if status in ('corrected', 'matched') else 'skipped' if status in ('skipped', 'disabled', 'protected') else 'active' if running and 'цвет' in job.get('stage', '').lower() else 'pending' if running else 'unknown'
-            detail = {'corrected': 'Цвет и яркость согласованы с исходником.', 'matched': 'Цвет уже совпадает: поправка не нужна.', 'skipped': color.get('reason') or 'Коррекция цвета пропущена.', 'protected': color.get('reason') or 'Исходные пиксели вне маски сохранены.', 'disabled': 'Коррекция цвета выключена.'}.get(status, 'Автоцвет включён и выполняется.' if state == 'active' else 'Автоцвет включён и запланирован при сборке.' if state == 'pending' else 'Автоцвет был включён; результат коррекции не подтверждён.')
+            state = 'done' if status in ('corrected', 'matched') else 'skipped' if status in ('skipped', 'failed', 'disabled', 'protected') else 'active' if running and 'цвет' in job.get('stage', '').lower() else 'pending' if running else 'unknown'
+            detail = {'corrected': 'Цвет и яркость согласованы с исходником.', 'matched': 'Цвет уже совпадает: поправка не нужна.', 'skipped': color.get('reason') or 'Коррекция цвета пропущена.', 'failed': color.get('reason') or 'Коррекция цвета не выполнена.', 'protected': color.get('reason') or 'Исходные пиксели вне маски сохранены.', 'disabled': 'Коррекция цвета выключена.'}.get(status, 'Автоцвет включён и выполняется.' if state == 'active' else 'Автоцвет включён и запланирован при сборке.' if state == 'pending' else 'Автоцвет был включён; результат коррекции не подтверждён.')
         label = ('C-CORRECT · Автоцвет выключен' if not color_enabled else
                  'C-CORRECT · Цвет скорректирован' if status == 'corrected' else
                  'C-CORRECT · Цвет совпадает' if status == 'matched' else

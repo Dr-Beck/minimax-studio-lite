@@ -82,7 +82,14 @@ def remote_call(name, arguments, root=ROOT, *, timeout=300):
             details = {}
         raise StudioError(message, exc.code, **details) from None
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise StudioError('Studio недоступна или ответ задержался. Не создавайте новый request_id: проверьте состояние и повторите тот же запрос. Автоматический перезапуск отключён.', 503) from None
+        network = ('Studio недоступна или ответ задержался. Проверьте локальный сервер и доступ к 127.0.0.1: '
+                   'песочница агента или сетевые правила могут изолировать его от Studio. Автоматический перезапуск отключён. ')
+        if name in ('studio_read', 'studio_catalog'):
+            message = network + 'Повторите чтение после восстановления связи.'
+        else:
+            message = (network + 'Результат операции неизвестен: она могла выполниться. '
+                       'Проверьте состояние; повторяйте изменение только с тем же request_id и теми же аргументами.')
+        raise StudioError(message, 503) from None
 
 
 def open_studio(root):

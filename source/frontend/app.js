@@ -229,7 +229,7 @@ const jobAlternativeInfo=document.createElement('p');jobAlternativeInfo.classNam
 jobAlternative.onclick=()=>mutation(async()=>{
   const alternative=jobAlternative.alternative;
   if(!alternative || alternative.project_id!==state.project?.id)throw new Error((globalThis.studioEnglish?"Open the source job project.":"Откройте проект исходного задания."));
-  const fields={};for(const key of ['fallback_take_id','fallback_parent_take_id'])if(alternative[key])fields[key]=alternative[key];
+  const fields={retake:true};for(const key of ['fallback_take_id','fallback_parent_take_id'])if(alternative[key])fields[key]=alternative[key];
   await projectPost(`/scenes/${alternative.scene_index}/render`,fields);
 });
 const jobRecoveries=document.createElement('div');jobRecoveries.id='job-recoveries';$('job-message').after(jobRecoveries);
@@ -639,7 +639,7 @@ async function projectPost(suffix,body={},kind) {
     if(isRevisionConflict(error)&&kind)state.conflicts.add(draftKey(kind));
     const alternative=error.alternative;
     if(!alternative?.fallback_take_id||!suffix.endsWith('/render')||!window.confirm(error.message+'\n\n'+alternative.description+(globalThis.studioEnglish?"\n\nStart this take?":"\n\nЗапустить этот дубль?")))throw error;
-    result=await api(apiPath()+suffix,'POST',{revision:state.project.revision,fallback_take_id:alternative.fallback_take_id});
+    result=await api(apiPath()+suffix,'POST',{revision:state.project.revision,fallback_take_id:alternative.fallback_take_id,retake:true});
   }
   if(result.id && Array.isArray(result.scenes))state.project=result;
   else state.project=await api(apiPath());
