@@ -33,12 +33,25 @@ export function plan():PlanBuilder;
 export function batch(items:WorkflowPlan[]):BatchPlan;
 export interface FilmCharacter {id:string; name?:string; role?:string; clothing?:string}
 export interface FilmScene {description:string; prompt:string; duration?:number; steps?:number; face_refine?:boolean; [key:string]:unknown}
+export type FrameFit = 'crop'|'pad'|'source'|'reject';
+export type PromptMode = 't2va'|'i2va'|'l2va'|'fl2va'|'ref2va'|'audio';
+export interface ImageRenderOptions {
+  requestId:string; path:string; prompt:string; seconds:number; aspect_ratio:string; resolution_mp:number; steps:number;
+  frame_fit?:FrameFit; face_refine?:boolean; title?:string; plan?:string; description?:string; generation?:unknown;
+  seed?:number; seed_mode?:'fixed'|'random'; prepare_only?:boolean; soundscape?:string; music?:string;
+}
+export interface RunPrepared {action:'run'; project_id:string; request_id:string; payload:{prepared_id:string}}
+export type ImageResult = {project_id:string; prepared_id:string; revision:number; frame_geometry:Record<string,unknown>; generation_review:Record<string,unknown>} &
+  ({render_started:true; job_id:string} | {render_started:false; next_action:RunPrepared});
+export interface PromptCheck {prompt:string; mode?:PromptMode; seconds?:number; project_id?:string; scene_index?:number; picture_count?:number; video_count?:number; audio_count?:number}
+export interface PromptReport {ok:boolean; errors:Array<{code:string;message:string;[key:string]:unknown}>; warnings:Record<string,unknown>[]; prompt_template:string; normalized_prompt:string|null; alignment_prefix:string; expected_fields:string[]}
 export interface FilmPrepareOptions {
-  requestId:string; plan:string; scenes:FilmScene[]; approvePlan?:boolean; characters?:FilmCharacter[];
+  requestId:string; plan?:string; scenes:FilmScene[]; approvePlan?:boolean; characters?:FilmCharacter[];
   recipe?:string; title?:string; idea?:string; aspect_ratio?:string; resolution_mp?:number; steps?:number;
   generation?:unknown; face_refine?:boolean; seed?:number; seed_mode?:string; output_processing?:unknown;
   story_bible?:string; notes?:string;
-  references?:Array<{path:string;description:string}>;
+  references?:Array<{path:string;description:string;purpose?:'reference'} |
+    {path:string;purpose:'first_frame'|'last_frame';scene_index?:number;frame_fit?:FrameFit;description?:string}>;
 }
 export interface FilmPrepared {projectId:string; revision:number; project:Record<string,unknown>; inputs?:Record<string,unknown>[]}
 export type FilmReviewDecision = {sceneIndex:number; takeId:string; prompt?:string} & ({decision:'accept'|'reject'; reason?:string} | {decision:'retake'; reason:string});
@@ -51,6 +64,13 @@ export interface FilmClient {
   run(options:{projectId:string; authorizationId:string; requestId:string; selection:'current'|'manual'|'review'; reviewDecision?:FilmReviewDecision; reviewTake?:(review:FilmReview,options:{signal:AbortSignal})=>FilmReviewDecision|undefined|Promise<FilmReviewDecision|undefined>; maxRetakes?:number; retryJobId?:string; previousWarnings?:Array<{jobId:string;message:string}>; confirmPrompts:boolean; onProgress?:(progress:Record<string,unknown>)=>void|Promise<void>; signal?:AbortSignal; timeout?:number}):Promise<FilmRunResult>;
 }
 export interface Studio {
+  start():Promise<{choose_one:Record<string,unknown>[];version:string;next:string}>;
+  open():Promise<Record<string,unknown>>;
+  promptTemplate(mode:PromptMode):Promise<{template:string;example_prompt:string;fields:string[];rules:string}>;
+  promptCheck(input:PromptCheck):Promise<PromptReport>;
+  renderFromImage(options:ImageRenderOptions):Promise<ImageResult>;
+  runPrepared(next:RunPrepared):Promise<{job_id:string}>;
+  waitForJob(jobId:string,options?:{timeout?:number}):Promise<{status:string;timed_out?:boolean;[key:string]:unknown}>;
   film:FilmClient;
   plan():PlanBuilder;
   batch(items:WorkflowPlan[]):BatchPlan;

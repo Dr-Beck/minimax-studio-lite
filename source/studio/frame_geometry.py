@@ -40,14 +40,25 @@ def prepare_frame(root, content, filename, aspect, fit):
         geometry = {'version': 1, 'fit': fit, 'source_width': width, 'source_height': height,
                     'source_aspect': source_aspect, 'target_aspect': target, 'generated_background': False}
         if matched:
+            if fit == 'crop':
+                geometry['crop'] = dict(x=0.0, y=0.0, w=1.0, h=1.0)
             return pixels, target, geometry
         ratio = a / b
         w = min(width, height * ratio) if fit == 'crop' else max(width, height * ratio)
         h = w / ratio
         factor = min(1, 4096 / max(w, h))
         w, h = max(1, round(w * factor)), max(1, round(h * factor))
-        policy = (f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}' if fit == 'crop' else
-                  f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black')
+        if fit == 'crop':
+            # Match scale=increase rounding, then use the exact same pixel origin in the
+            # filter and in the receipt. Coordinates are relative to the oriented image.
+            sw = max(w, (h * width + height // 2) // height)
+            sh = max(h, (w * height + width // 2) // width)
+            left, top = (sw - w) // 2, (sh - h) // 2
+            geometry['crop'] = dict(x=left / sw, y=top / sh, w=w / sw, h=h / sh)
+            geometry.update(output_width=w, output_height=h)
+            policy = f'scale={sw}:{sh},crop={w}:{h}:{left}:{top}:exact=1'
+        else:
+            policy = f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black'
         prepared = folder / 'prepared.png'
         run_media(['ffmpeg.exe', '-v', 'error', '-nostdin', '-i', normalized, '-vf', policy + ',setsar=1',
                    '-frames:v', '1', '-update', '1', prepared], root=root)

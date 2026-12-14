@@ -136,7 +136,7 @@ def prepare(service, project_id, payload, *, cancelled=None):
                 source=store.get(project_id)
                 if payload.get('revision') != source['revision']:
                     from .storage import revision_error
-                    raise revision_error(source)
+                    raise revision_error(source, payload.get('revision'))
                 asset=next((a for a in source.get('references',[]) if a.get('id')==asset_id),None)
                 if not asset or asset.get('kind')!='video' or not (asset.get('video_reference') or {}).get('long_motion'):
                     raise StudioError('Выберите видеореференс с включённым длинным режимом.',409)

@@ -804,3 +804,18 @@ Both operations use the probed difference between the primary audio and video st
 `POST /api/projects/{id}/long-motion` и действие агента `long_motion_render` принимают `revision`, `asset_id`, `scene_index` и необязательное `resume: true`. Длительность определяет выбранный отрезок основного видео. Обычный render стандартной сцены с длинным референсом проходит тем же путём. Если референсов несколько, при обычном запуске длительность задаёт первый из них. Действие с явным `asset_id` позволяет выбрать другой основной референс.
 
 Ответ содержит `job_id`. В проекте `long_motion_runs[asset_id]` хранит состояние, индекс части с нуля, число частей и идентификатор связанного проекта. Части используют отдельные участки видео и штатное продолжение Extender с 22 кадрами прошлого дубля. В состав итогового MP4 входит только новая длительность каждой части. Готовое задание возвращает `download_url` и `result_project_id`. Остановка через штатный cancel сохраняет дубли. Явное продолжение использует исходные параметры прерванного запуска. Новый запуск использует текущие параметры.
+
+## Agent discovery and image animation
+
+Call **`studio_start {}`** through MCP or run **`runtime\python\python.exe -B agent.py studio_start`** from the installation directory. The guide works with Studio closed. Choose one route.
+
+- **New TypeScript SDK** for a full sequence in one script. `choose_one[0]` includes the installed module path, a JavaScript example and a Node.js 24 command.
+- **Classic MCP/CLI** for individual calls without Node.js. `choose_one[1]` includes a ready request and an example for waiting on a job.
+
+To animate an image, replace the example path and settings. After the user agrees to the settings, `prepare_only: false` queues the render directly. The default example uses `true` to create a draft. Submit its `next_action` to run it. After a lost reply repeat the original request unchanged with the same ID.
+
+Get H3 templates with `studio_catalog {"topic":"prompt","name":"i2va"}`. Modes include `t2va`, `ref2va`, `i2va`, `fl2va`, `l2va` and `audio`. After attaching media, use the exact `prompt_template` from `studio_read(kind="inputs")`. Check the draft via `studio_prompt_check` with `project_id` and `scene_index`. Checking never edits the project.
+
+If the installed version lacks `studio_start`, use `studio_catalog {"topic":"quick"}` to discover available calls.
+
+The local CLI and MCP expose studio_start before any server connection. studio_catalog topic=start returns the same choice on a running host. The server validates studio_prompt_check and supports studio_do actions prompt_check and render_from_image. See the [request and response examples](../integrations/studio-sdk/README.md). A full project read retains planned_scene_configs. For create, use generation_review.scenes. In single-scene image projects, update can seed an empty plan from a supplied description. Explicit plans take precedence. Errors include plan_incomplete with missing paths or revision_conflict with supplied_revision and current_revision.

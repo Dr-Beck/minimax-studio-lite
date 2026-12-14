@@ -17,9 +17,13 @@ from pathlib import Path
 from .storage import StudioError, atomic_json, contained, identifier, read_json, uid
 
 
-INSTRUCTIONS = ('You operate MiniMax Studio locally. For a user generation/editing request call studio_open first; '
+from .agent_start import WELCOME, START_TOOL, start
+from .agent_prompts import CHECK_TOOL, CHECK_FIELDS, MODES, guide as prompt_guide, template, check
+from .agent_image import IMAGE_FIELDS, render_from_image
+
+INSTRUCTIONS = WELCOME + ('You operate MiniMax Studio locally. For a user generation/editing request then call studio_open or SDK open(); '
                 'it starts a background host without a desktop. Never ask the user to open a window. '
-                'Start with studio_catalog(topic="quick") for compact calls and follow each returned next_action. '
+                'Use studio_catalog(topic="quick") for compact calls and follow each returned next_action. '
                 'Read studio_catalog(topic="program") for the installed runtime guide, then the relevant recipe and action contracts. '
                 'In ordinary work you author the screenplay and exact H3 prompt; render/reroll do not call a writer. '
                 'Use native presets and explicit reference roles; read the current revision before edits. '
@@ -61,7 +65,7 @@ RECIPES = {
                         'inputs': ['reference: до 9 фото, 3 видео, 3 аудио; каждому description с ролью'],
                         'flow': 'create → import_media → read inputs → update screenplay and Ref2VA prompt → approve_plan → prepare → run'},
     'image_video': {'title': 'Оживить первый кадр', 'mode': 'keyframes', 'inputs': ['first_frame: изображение'],
-                    'flow': 'create → import_media → read inputs → update prompt with exact alignment_prefix → approve_plan → prepare → run'},
+                    'flow': 'render_from_image (SDK renderFromImage) or create → import_media purpose=first_frame → read inputs → update plan and scenes together → render'},
     'keyframes': {'title': 'Первый и/или последний кадр', 'mode': 'keyframes',
                   'inputs': ['first_frame и/или last_frame, FL2VA по умолчанию. Можно выбрать keyframe_model=ref2va.'],
                   'flow': 'create → import_media → read inputs → update screenplay and aligned prompt → approve_plan → prepare → run'},
@@ -89,6 +93,8 @@ RECIPES = {
 
 # Action-specific payload contracts are available on demand to keep tool lists small.
 ACTION_FIELDS = {
+    'render_from_image': (IMAGE_FIELDS, 'New one-scene project from path, seconds, aspect_ratio, resolution_mp, steps and prompt (plain action or complete H3). Set frame_fit=crop or pad explicitly to change aspect, or use source for both. Optional face_refine, soundscape and music. prepare_only=true returns an unrendered draft and next_action. Otherwise returns job_id. No writer.'),
+    'prompt_check': (CHECK_FIELDS, 'Check without rendering. Prefer studio_prompt_check with project_id and scene_index, or pass mode and seconds. Use a fresh request_id to recheck via studio_do.'),
     'workflow_start': ('plan dry_run', 'Validate and start a durable extension workflow.'),
     'workflow_resume': ('workflow_id prompt', 'Resume a paused workflow without duplicating a submitted render.'),
     'workflow_stop': ('workflow_id', 'Stop the workflow and cancel only its own active render.'),
@@ -216,11 +222,11 @@ ACTION_FIELDS = {
     'gpu_settings': ('gpu_execution h3_memory_mode h3_encoder_device h3_ref2va_model h3_fl2va_model h3_video_vae h3_turbo_models text_encoder h3_extra_lora h3_extra_lora_strength', 'Background transactional GPU/model selection. Returns job_id; wait for completion and read command_result. Read status.renderer.actual_engine to identify the live engine; GPU utilization does not identify it. Re-selecting the same verified placement reuses the process. Read hardware first. h3_turbo_models maps normalized model filenames to true/false; omit a key for automatic Turbo detection. The map is global per model, not per GPU. Incoming requests remain queued while switching; changing only GPU preserves the current model and recipe.'),
 }
 
-TOOLS = [
+TOOLS = [START_TOOL, CHECK_TOOL,
     {'name': 'studio_close', 'description': 'Close an idle agent-started Studio and its owned processes. Refuses active jobs and desktop instances; call after saving/delivering results.',
      'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
-    {'name': 'studio_catalog', 'description': 'Start with topic=quick for compact call templates; discover recipes, presets and exact action contracts. No images or generation.',
-     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation', 'workflow']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
+    {'name': 'studio_catalog', 'description': 'Choose NEW TypeScript SDK or CLASSIC MCP/CLI via topic=start. Use topic=quick for compact call templates; discover recipes, presets and exact action contracts. No images or generation.',
+     'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['start', 'overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation', 'workflow']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
     {'name': 'studio_read', 'description': 'Read current text state, exact prompt/roles, job or completed local result. Reading does not itself inspect the media.',
      'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash', 'workflow']},
                       'project_id': {'type': 'string'}, 'scene_index': {'type': 'integer', 'minimum': 0}, 'job_id': {'type': 'string'},
@@ -242,7 +248,7 @@ def setup(root, enabled):
         'command': command, 'args': ['-B', str(root / 'agent.py'), '--mcp']}}},
         'cli': [command, '-B', str(root / 'agent.py')],
         'skill_path': str(root / 'integrations/openclaw/minimax-studio/SKILL.md'),
-        'instructions': INSTRUCTIONS}
+        'start': start(root), 'instructions': INSTRUCTIONS}
 
 
 class AgentConsole:
@@ -273,6 +279,10 @@ class AgentConsole:
             raise StudioError('Неизвестный инструмент или его параметры.')
         if any(k not in args for k in spec['inputSchema'].get('required', [])):
             raise StudioError('Не хватает обязательных параметров инструмента.')
+        if name == 'studio_start':
+            return start(self.store.root)
+        if name == 'studio_prompt_check':
+            return check(self, args.get('project_id'), args)
         if name == 'studio_close':
             with self.lock, self.store.lock:
                 if not getattr(self.service, 'agent_mode', False):
@@ -306,7 +316,7 @@ class AgentConsole:
             self.enabled()
             # A queued writer must not wake just because external rendering
             # finished. A new explicit manual writer action can resume it.
-            if not (action == 'workflow_start' and payload.get('dry_run') is True):
+            if action != 'prompt_check' and not (action == 'workflow_start' and payload.get('dry_run') is True):
                 self.service.settings.local_writer.automatic_paused_by_agent = True
             if self.service.closing.is_set():
                 raise StudioError('Studio завершает работу.', 409)
@@ -339,6 +349,8 @@ class AgentConsole:
                             atomic_json(path, {**old, 'state': 'completed', 'result': recovered})
                             return present(recovered)
                     raise StudioError('Backend завершился во время изменения данных. Прочитайте состояние проекта перед повтором этой операции.',409,request_id=request_id)
+                if action == 'render_from_image' and old['state'] == 'failed':
+                    raise StudioError(old['error'], old.get('status', 409), **old.get('error_details', {}))
             if getattr(self.service, 'cleanup_pending', False):
                 raise StudioError('Назначена очистка Studio.', 409)
             existing=self.inflight.get(request_id)
@@ -355,6 +367,10 @@ class AgentConsole:
         try:
             result = self.dispatch(action, args.get('project_id'), copy.deepcopy(payload))
             if result is None:result = {'ok': True}
+            if action == 'create' and 'generation_review' in result:
+                # The full project read retains the legacy alias for older clients.
+                result.pop('planned_scene_configs', None)
+                result.pop('planned_scene_configs_note', None)
             target = (result.get('project_id') or result.get('id')) if action in ('project_clone', 'create') else args.get('project_id')
             if target and action in ('create', 'update', 'approve_plan', 'film_run', 'film_retake', 'film_export', 'film_stop', 'film_select', 'film_authorize', 'film_revise', 'project_clone'):
                 current = self.store.get(target)
@@ -376,7 +392,7 @@ class AgentConsole:
             return present(result)
         except Exception as exc:
             pending.set_exception(exc)
-            atomic_json(path, {**receipt, 'state': 'failed', 'error': str(exc)[:2000], 'error_details': getattr(exc, 'details', {})})
+            atomic_json(path, {**receipt, 'state': 'failed', 'status': getattr(exc, 'status', 500), 'error': str(exc)[:2000], 'error_details': getattr(exc, 'details', {})})
             raise
         finally:
             external_author.reset(author_token)
@@ -384,13 +400,18 @@ class AgentConsole:
             with self.lock:self.inflight.pop(request_id,None)
 
     def catalog(self, topic='overview', name=None):
+        if topic == 'start':
+            return start(self.store.root)
         if topic == 'workflow':
             from .agent_workflow import catalog
             return catalog()
         if topic == 'quick':
-            return {'schema': 'studio.agent.quick.v1',
+            return {'schema': 'studio.agent.quick.v1', 'start': START_TOOL['description'],
                     'navigation': 'Follow returned next_action; use its current revision and request_id. Retry uncertain calls only with the identical request_id and payload. Authorization templates need the exact user instruction and a fresh request_id.',
                     'calls': {
+                        'start': {'tool': 'studio_start', 'arguments': {}},
+                        'image': {'tool': 'studio_catalog', 'arguments': {'topic': 'action', 'name': 'render_from_image'}},
+                        'check': {'tool': 'studio_prompt_check', 'arguments': {'project_id': 'PROJECT_ID', 'scene_index': 0, 'prompt': 'H3_PROMPT'}},
                         'project': {'tool': 'studio_read', 'arguments': {'kind': 'project', 'project_id': 'PROJECT_ID', 'summary': True}},
                         'film': {'tool': 'studio_read', 'arguments': {'kind': 'film', 'project_id': 'PROJECT_ID', 'summary': True}},
                         'wait': {'tool': 'studio_read', 'arguments': {'kind': 'job', 'job_id': 'JOB_ID', 'wait': True, 'timeout': 600, 'summary': True}},
@@ -425,17 +446,18 @@ class AgentConsole:
                     'version': version.read_text(encoding='utf-8').strip() if version.is_file() else None,
                     'guide': guide.read_text(encoding='utf-8'), 'engine_guide_url': '/studio/agent-guide'}
         if topic == 'geometry':
-            return {'source': 'image_video/keyframes without explicit aspect follow the first imported image. All numeric ratios from 1:4 to 4:1 are supported, including 3:4. Import response returns actual project aspect.',
+            return {'crop': 'asset.frame_geometry.crop contains normalized x, y, w, h after image orientation. Origin is top left.',
+                    'source': 'image_video/keyframes without explicit aspect follow the first imported image. All numeric ratios from 1:4 to 4:1 are supported, including 3:4. Import response returns actual project aspect.',
                     'fixed_format': 'For an explicit output aspect, mismatched endpoints are rejected. Choose frame_fit=crop or pad only when requested; source can adapt an unused project. Other assigned endpoints and existing takes protect against incompatible aspect changes.',
                     'pad': 'Uniform scale plus black borders. Not generative expansion; to expand scenery supply an independently prepared image.',
                     'references': 'reference_video preserves each reference image and uses role descriptions; output aspect may differ. Reference identity is not an exact first-frame promise.',
                     'rounding': 'H3 uses a 32-pixel grid. Endpoints are uniformly scaled/padded to the final grid, never stretched.'}
         if topic == 'overview':
-            return {'schema': 'studio.agent.v1', 'instructions': INSTRUCTIONS,
+            return {'schema': 'studio.agent.v1', 'start': START_TOOL['description'], 'instructions': INSTRUCTIONS,
                     'recipes': {k: v['title'] for k, v in RECIPES.items()},
                     'editor_capabilities': {'spatial_mask':True,'mask_tracking':'explicit interpolated polygon keyframes','source_video':'whole selected clip with edit_region; boundary contexts otherwise','audio_preservation':'original stream copy with hashes','clip_local_lora':True,'automatic_segmentation':False,'temporal_deflicker':True,'motion_reference_slot':True,'quality_acceptance':'technical completion is not visual acceptance'},
                     'actions': {k: v[1] for k, v in ACTION_FIELDS.items()},
-                    'discovery': 'Start with topic=quick for compact calls; read topic=program for the installed full runtime guide; topic=geometry before importing endpoints; recipe/action for contracts; presets/hardware for installed options; prompt name=base|ref2va|audio|gold_reference for authoring guidance.',
+                    'discovery': 'Choose your route with studio_start or topic=start. Use topic=quick for compact calls; read topic=program for the installed full runtime guide; topic=geometry before importing endpoints; recipe/action for contracts; presets/hardware for installed options; prompt name=t2va|i2va|l2va|fl2va|ref2va|audio|base|gold_reference for authoring guidance.',
                     'acceptance': 'technical_success != user_accepted; delegated film_select needs explicit film_authorize; director_start may visually review and retry only within an explicitly requested Studio-directed film and its attempt limit'}
         if topic == 'recipe' and name in RECIPES:
             return copy.deepcopy(RECIPES[name])
@@ -448,30 +470,32 @@ class AgentConsole:
                       'Use only supplied role descriptions; ask the user for missing essential reference details, without automatic vision calls.')
             from .writer_prompts import USER_INTENT_POLICY
             intent_rules = common + '\n\n' + USER_INTENT_POLICY
-            if name == 'base':
-                return {'fields': BASE_FIELDS, 'rules': intent_rules,
+            name = name.lower() if isinstance(name, str) else name
+            if name in ('base', 't2va', 'i2va', 'l2va', 'fl2va'):
+                return {**prompt_guide('t2va' if name == 'base' else name), 'modes': MODES, 'rules': intent_rules,
                         'keyframes': 'Use exact alignment_prefix_shot1 returned by inputs, then a blank line. I2VA starts from first_frame; L2VA converges to last_frame; FL2VA connects both. End timestamp is the last sampled frame, not nominal duration. Prefer one continuous shot for two keyframes.'}
             if name == 'ref2va':
                 from .writer_prompts import REF2VA_SUMMARY_POLICY
-                return {'fields': REFERENCE_FIELDS, 'rules': intent_rules + '\n' + REF2VA_SUMMARY_POLICY,
+                return {**prompt_guide(name), 'rules': intent_rules + '\n' + REF2VA_SUMMARY_POLICY,
                         'references': 'Define each Subject from the actual Picture/Video/Audio labels, with one stable semantic role. summary starts with [reference generation] or the actual editing/continuation task. retention_analysis states requested preservation per subject and shot, not measured fidelity. detailed_description is normally 350–500 purposeful English words; scale edits to their complexity. Reference identity is not a first/last-frame constraint.',
                         'example': 'topic=prompt,name=gold_reference returns the user-approved reference generation example. Never copy its story into the current request.'}
             if name == 'audio':
                 from .audio_workspace import AUDIO_WRITER_RULES
                 from .writer_prompts import REF2VA_SUMMARY_POLICY
-                return {'rules': AUDIO_WRITER_RULES + '\n' + REF2VA_SUMMARY_POLICY, 'default': 'audio_prepare builds the native deterministic template; these Studio audio rules override generic dialogue formatting.'}
+                return {**prompt_guide(name), 'rules': AUDIO_WRITER_RULES + '\n' + REF2VA_SUMMARY_POLICY, 'default': 'audio_prepare builds the native deterministic template; these Studio audio rules override generic dialogue formatting.'}
             if name == 'gold_reference':
                 from .multireference_example import MULTIREFERENCE_PROMPT
                 from .writer_prompts import REF2VA_SUMMARY_POLICY
                 return {'scope': 'Ref2VA role-mapping example, including references combined with continuation. Keep the actual endpoint and timing contract from inputs.',
                         'rules': common + '\n' + REF2VA_SUMMARY_POLICY, 'prompt': MULTIREFERENCE_PROMPT,
                         'note': 'Locally user-approved example with summary adapted to the current 2–4 word rule. The adapted prompt has not been rendered. Learn its role mapping and causal structure; use current labels/duration/preset and never inherit its characters or success claim.'}
-            raise StudioError('Выберите prompt: base, ref2va, audio или gold_reference.')
+            raise StudioError('Выберите base, t2va, i2va, l2va, fl2va, ref2va, audio или gold_reference.')
         if topic == 'action' and name in ACTION_FIELDS:
             from .storage import PROJECT_FIELDS, SCENE_FIELDS
             from .agent_generation_review import INSTRUCTION as GENERATION_REVIEW_INSTRUCTION
-            return {'action': name, 'payload_fields': ACTION_FIELDS[name][0].split(), 'description': ACTION_FIELDS[name][1],
-                    **({'generation_review_instruction': GENERATION_REVIEW_INSTRUCTION} if name in ('render', 'reroll', 'prepare', 'run', 'film_run', 'director_start', 'continuous_video') else {}),
+            return {**({'example': start(self.store.root)['choose_one'][1]['example']} if name == 'render_from_image' else {}),
+                    'action': name, 'payload_fields': ACTION_FIELDS[name][0].split(), 'description': ACTION_FIELDS[name][1],
+                    **({'generation_review_instruction': GENERATION_REVIEW_INSTRUCTION} if name in ('render_from_image', 'render', 'reroll', 'prepare', 'run', 'film_run', 'director_start', 'continuous_video') else {}),
                     'envelope': {'action': name, 'request_id': 'unique-safe-id', 'project_id': 'when action targets a project', 'payload': {}},
                     **({'project_fields': sorted(PROJECT_FIELDS), 'scene_fields': sorted(SCENE_FIELDS | {'index', 'id', 'confirm_prompt'})} if name == 'update' else {})}
         if topic == 'presets':
@@ -560,7 +584,10 @@ class AgentConsole:
         readiness = prompt_state(p, index)
         from .face_refine_estimate import estimate as face_refine_estimate
         face_estimate = face_refine_estimate(self.service, p, scene, timing)
-        return {'schema': 'studio.inputs.v2', 'project_id': pid, 'revision': revision, 'scene_index': index,
+        prefix = alignment_prefix(value['h3_mode'], seconds)
+        anchors = ref_keyframe_anchors(seconds, value.get('pictures', [])) if value.get('keyframe_model') == 'ref2va' else None
+        mode = 'audio' if p.get('workspace') == 'audio' and value['h3_mode'] == 't2va' else value['h3_mode']
+        return {'schema': 'studio.inputs.v2', 'prompt_template': template(mode, prefix, anchors), 'project_id': pid, 'revision': revision, 'scene_index': index,
                 'face_refine_estimate': face_estimate,
                 'prompt_readiness': readiness,
                 'prompt_next': 'Inspect inputs and adapt the prompt; then update or confirm_prompt using this revision.' if readiness != 'ready' else 'Prompt is bound to the current inputs.',
@@ -568,8 +595,8 @@ class AgentConsole:
                 'feedback_pending': feedback_pending, 'intent_review': review_summary,
                 'feedback_needs_review': feedback_pending or review.get('status') == 'conflict',
                 **({'active_lora': active, 'lora_prompt_rules': WRITER_RULES} if active else {}), **value, 'prompt_fields': REFERENCE_FIELDS if value['h3_mode'] == 'ref2va' else BASE_FIELDS,
-                'alignment_prefix_shot1': alignment_prefix(value['h3_mode'], seconds), 'timing': timing,
-                'ref_keyframe_anchors': ref_keyframe_anchors(seconds, value.get('pictures',[])) if value.get('keyframe_model') == 'ref2va' else None,
+                'alignment_prefix_shot1': prefix, 'timing': timing,
+                'ref_keyframe_anchors': anchors,
                 'edit_context': edit_context, 'edit_region': p.get('_edit_region'),
                 'edit_preservation': 'source pixels outside region; original audio when selected' if p.get('_edit_region') else 'generative full-frame replacement',
                 'notes': 'Use [Shot 1] without At. For multiple shots substitute the actual last shot number in the endpoint prefix. Roles here are authoritative. This input mapping does not inspect media; follow the user-requested visual review.'}
@@ -884,6 +911,12 @@ class AgentConsole:
 
     def dispatch(self, action, pid, d):
         s = self.service
+        if action == 'prompt_check':
+            return check(self, pid, d)
+        if action == 'render_from_image':
+            if pid is not None:
+                raise StudioError('Для существующего проекта используйте render.', code='existing_project')
+            return render_from_image(self, d)
         if action.startswith('workflow_'):
             from .author_context import request_id
             if action == 'workflow_start':return self.workflow.start(request_id.get(), d)
@@ -1017,6 +1050,15 @@ class AgentConsole:
             from .storage import SCENE_FIELDS
             if 'scenes' in d and (not isinstance(d['scenes'], list) or any(not isinstance(row, dict) or set(row) - (SCENE_FIELDS | {'index', 'id', 'confirm_prompt'}) for row in d['scenes'])):
                 raise StudioError('Неизвестные поля сцены; используйте контракт update.')
+            # A single endpoint scene already contains the entire requested story.
+            # Never infer a screenplay for a film or overwrite an explicit plan.
+            if 'plan' not in d and len(d.get('scenes', [])) == 1 and d.get('scene_count', 1) == 1:
+                description = d['scenes'][0].get('description')
+                if isinstance(description, str) and description.strip():
+                    original = s.checked(pid, d)
+                    if (original.get('_agent_recipe') in ('image_video', 'keyframes')
+                            and len(original['scenes']) == 1 and not original.get('plan', '').strip()):
+                        d = dict(d, plan=description)
             self.store.update(pid, d)
             return self.project(pid)
         if action == 'approve_plan':

@@ -109,6 +109,21 @@ export function createStudio(transport) {
   if (typeof transport !== 'function') throw new TypeError('transport must be a function');
   const call = async (name, args) => unwrap(await transport(name, args));
   return {
+    start: () => call('studio_start', {}),
+    open: () => call('studio_open', {}),
+    promptTemplate: mode => call('studio_catalog', {topic:'prompt', name:mode}),
+    promptCheck: input => call('studio_prompt_check', structuredClone(input)),
+    renderFromImage: ({requestId, ...payload}) => call('studio_do', {
+      action:'render_from_image', request_id:safeId(requestId,'requestId'), payload:structuredClone(payload)
+    }),
+    runPrepared: next => {
+      if (next?.action !== 'run' || !next.payload?.prepared_id) throw new TypeError('Expected a prepared run action');
+      safeId(next.request_id,'request_id'); safeId(next.project_id,'project_id');
+      return call('studio_do', structuredClone(next));
+    },
+    waitForJob: (jobId, {timeout = 600} = {}) => call('studio_read', {
+      kind:'job', job_id:safeId(jobId,'jobId'), wait:true, timeout:positive(timeout,'timeout'), summary:true
+    }),
     film: {...createFilmClient(call), prepare:createFilmPreparer(call)},
     plan,
     batch,

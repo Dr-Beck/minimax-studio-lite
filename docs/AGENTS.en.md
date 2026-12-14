@@ -2,6 +2,17 @@
 
 [Русский](AGENTS.md) · **English**
 
+Call **`studio_start {}`** through MCP or run **`runtime\python\python.exe -B agent.py studio_start`** from the installation directory. The guide works with Studio closed. Choose one route.
+
+- **New TypeScript SDK** for a full sequence in one script. `choose_one[0]` includes the installed module path, a JavaScript example and a Node.js 24 command.
+- **Classic MCP/CLI** for individual calls without Node.js. `choose_one[1]` includes a ready request and an example for waiting on a job.
+
+To animate an image, replace the example path and settings. After the user agrees to the settings, `prepare_only: false` queues the render directly. The default example uses `true` to create a draft. Submit its `next_action` to run it. After a lost reply repeat the original request unchanged with the same ID.
+
+Get H3 templates with `studio_catalog {"topic":"prompt","name":"i2va"}`. Modes include `t2va`, `ref2va`, `i2va`, `fl2va`, `l2va` and `audio`. After attaching media, use the exact `prompt_template` from `studio_read(kind="inputs")`. Check the draft via `studio_prompt_check` with `project_id` and `scene_index`. Checking never edits the project.
+
+If the installed version lacks `studio_start`, use `studio_catalog {"topic":"quick"}` to discover available calls.
+
 This guide helps an agent operate an installed copy of Studio at the user's request. Obtain the capabilities and exact fields of the installed version from its live catalog, which reflects the models available and the state of the application. For an overview see the [README](../README.en.md); for user instructions see the [user guide](GUIDE.en.md).
 
 Copy the [short agent instructions](AGENT_START.en.txt). They also work with 1.173. Available commands depend on the installed Studio version.

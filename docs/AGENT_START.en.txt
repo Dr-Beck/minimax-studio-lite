@@ -1,4 +1,4 @@
-Use the controls for my chosen MiniMax Studio installation. Check available commands with studio_catalog first. If security software blocked Studio, stop and tell me.
+Use my MiniMax Studio installation. First call studio_start {} over MCP or agent.py studio_start through the CLI. Choose the new TypeScript SDK for scripting or classic MCP/CLI for direct commands. The response includes both examples. Use studio_catalog on older versions. If security software blocked Studio, stop and tell me.
 
 Before the first render, show the effective settings. Ask in one message for my preferred aspect ratio, megapixels and step count. Ask only for missing choices and wait for my answer. Offer 16:9 for landscape, 9:16 for Shorts and 1:1 for square video. With source footage, check whether to preserve its framing.
 

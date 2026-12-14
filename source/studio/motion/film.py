@@ -142,7 +142,7 @@ def start(service, pid, data):
             return current
         if type(data.get('revision')) is not int or data['revision'] != project['revision']:
             from ..storage import revision_error
-            raise revision_error(project)
+            raise revision_error(project, data.get('revision'))
         motion_state = target.get('motion') or {}
         story, scene, preview = motion_state.get('story'), motion_state.get('scene'), motion_state.get('render') or {}
         if previous and previous.get('status') != 'completed':

@@ -266,7 +266,7 @@ class Service:
         project = self.store.get(project_id)
         if project["revision"] != payload.get("revision"):
             from .storage import revision_error
-            raise revision_error(project)
+            raise revision_error(project, payload.get('revision'))
         active = getattr(self, 'jobs', {}).get(project.get('active_job_id'), {})
         if active and active.get('status') not in ACTIVE:
             project['active_job_id'] = None
@@ -275,8 +275,14 @@ class Service:
     def approve(self, project_id, payload):
         with self.store.lock:
             project = self.checked(project_id, payload)
-            if not project["plan"].strip() or any(not scene["description"].strip() for scene in project["scenes"]):
-                raise StudioError("Заполните сценарий и описание каждой сцены перед утверждением.")
+            missing = [] if project["plan"].strip() else ["plan"]
+            missing.extend(f"scenes[{i}].description" for i, scene in enumerate(project["scenes"])
+                           if not scene["description"].strip())
+            if missing:
+                raise StudioError("Заполните недостающие поля сценария: " + ", ".join(missing),
+                                  code='plan_incomplete', missing=missing, current_revision=project['revision'],
+                                  project_id=project_id, next_action={'tool': 'studio_catalog',
+                                  'arguments': {'topic': 'action', 'name': 'update'}})
             project["plan_approved"] = True
             project.pop('pending_extension', None)
             project["status"] = "scenes"

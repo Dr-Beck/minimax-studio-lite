@@ -38,7 +38,7 @@ def clone(service, project_id, payload, *, console=None, request_id=None):
             return result
         original = store.get(project_id)
         if type(payload.get('revision')) is not int or payload['revision'] != original['revision']:
-            raise revision_error(original)
+            raise revision_error(original, payload.get('revision'))
         if original.get('workspace') in ('audio', 'clip_edit', 'refmod'):
             raise StudioError('Копирование доступно для видеопроектов.', 409)
         project = {k: copy.deepcopy(original[k]) for k in PROJECT_FIELDS if k in original}

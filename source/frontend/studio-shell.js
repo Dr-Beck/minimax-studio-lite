@@ -601,7 +601,20 @@ $('quick-effort').onchange=()=>saveInlineWriter();
     toggle.addEventListener('change',async()=>{toggle.disabled=true;try{const result=await request('/api/agent/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:toggle.checked})});toggle.checked=result.enabled;status.textContent=result.enabled?(globalThis.studioEnglish?"The agent can control Studio.":'Агент может управлять Studio.'):(globalThis.studioEnglish?"New agent commands are disabled.":'Новые команды агента запрещены.');}catch(e){toggle.checked=!toggle.checked;status.textContent=wrShellSystem(e.message);}finally{toggle.disabled=false;}});
     async function copy(text){try{await navigator.clipboard.writeText(text);status.textContent=(globalThis.studioEnglish?"Copied.":'Скопировано.');}catch{info.value=text;info.focus();info.select();status.textContent=(globalThis.studioEnglish?"You can copy the selected text manually.":'Выделенный текст можно скопировать вручную.');}}
     section.querySelector('#agent-copy-config').onclick=()=>{if(config)copy(JSON.stringify(config.mcp,null,2));};
-    section.querySelector('#agent-copy-instructions').onclick=()=>{if(config)copy('Управляй локальной MiniMax Studio. Прочитай инструкцию '+config.skill_path+'. Используй готовый пульт: '+JSON.stringify(config.cli)+'. Начни с studio_catalog. До первой генерации спроси недостающие разрешение, число шагов и формат кадра; согласованные параметры повторно не спрашивай. Предлагай разрешение от 0,6 Мп: 0,6 Мп и 4 шага как черновой вариант, для качества предложи 8 шагов, например 1 Мп и 8 шагов. Это рекомендации без гарантии результата; пользователь может выбрать и меньше 0,6 Мп. Предложение пресета не означает согласия пользователя. В обычной работе ты сам пишешь сценарий и промпты; не запускай автоматические пересъёмки без моего поручения. Если я прямо поручил Studio самой срежиссировать полный фильм, визуально проверить сцены и переснять их при необходимости, прочитай catalog для director_film и director_start, затем используй director_start с confirmed=true и согласованными параметрами. Следи за возвращённым job; выбор модели не означает моей приёмки. Верни мне результат и дождись обратной связи.');};
+    section.querySelector('#agent-copy-instructions').onclick=()=>{
+      if(!config)return;
+      const cli='& '+[...config.cli,'studio_start'].map(s=>"'"+s.replaceAll("'","''")+"'").join(' ');
+      const guide=globalThis.studioEnglish
+        ? ['Start with studio_start({}) over MCP, or run this in PowerShell',cli,
+           'Choose the new TypeScript SDK for one script or classic MCP/CLI for direct commands. Use the returned examples. Local guide: '+config.skill_path,
+           'Before generating, confirm only missing choices for aspect, megapixels and steps. Suggest 0.6 MP and 4 steps for drafts, 1 MP and 8 steps for higher quality. Honor explicit choices. Presets do not imply consent.',
+           'Write the screenplay and prompts yourself. Only use director_film and director_start with confirmed=true for explicitly delegated visual review and retakes. Watch the returned job, deliver the result and wait for feedback.']
+        : ['Сначала вызови studio_start({}) через MCP или выполни в PowerShell',cli,
+           'Выбери новый TypeScript SDK для одного скрипта или классический MCP/CLI для отдельных команд. Примеры придут в ответе. Инструкция '+config.skill_path,
+           'Перед генерацией уточни только недостающие формат кадра, мегапиксели и шаги. Для черновика предложи 0,6 Мп и 4 шага, для качества — 1 Мп и 8 шагов. Уважай мой выбор, включая меньшие разрешения. Пресет сам по себе не означает согласия.',
+           'Напиши сценарий и промпты сам. Только по прямому поручению на визуальную проверку и пересъёмки обратись к director_film и director_start с confirmed=true. Следи за заданием, покажи результат и дождись обратной связи.'];
+      copy(guide.join('\n'));
+    };
   }
   // The shared settings dialog is constructed later in this script.
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installAgentSettings,{once:true});

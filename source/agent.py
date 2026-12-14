@@ -35,11 +35,24 @@ def connection(root=ROOT):
     return value
 
 
+def agent_error(exc):
+    status = getattr(exc, 'status', 400)
+    fallback = {400:'invalid_request', 403:'access_denied', 404:'not_found',
+                409:'conflict', 415:'media_error', 503:'studio_unavailable'}
+    return {'error': str(exc), 'status': status, 'code': fallback.get(status, 'studio_error'),
+            **getattr(exc, 'details', {})}
+
+
 def call(name, arguments, root=ROOT):
+    if name == 'studio_start':
+        if arguments != {}:
+            raise StudioError('studio_start не принимает параметров.')
+        from studio.agent_start import start
+        return start(root)
     if name == 'studio_open':
         if arguments != {}:
             raise StudioError('studio_open не принимает параметров.')
-        return open_studio(root)
+        return {**open_studio(root), 'agent_guide': 'studio_start {} · NEW TypeScript SDK or CLASSIC MCP/CLI'}
     if name == 'studio_close':
         if arguments != {}:
             raise StudioError('studio_close не принимает параметров.')
@@ -183,7 +196,7 @@ def dispatch_rpc(request, root=ROOT):
                 value = call(name, args, root)
                 result = {'result': {'content': [{'type': 'text', 'text': json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2)}], 'structuredContent': value, 'isError': False}}
             except Exception as exc:
-                value = {'error': str(exc), 'status': getattr(exc, 'status', 400), **getattr(exc, 'details', {})}
+                value = agent_error(exc)
                 result = {'result': {'content': [{'type': 'text', 'text': json.dumps(value, ensure_ascii=False, indent=2)}], 'structuredContent': value, 'isError': True}}
     else:
         result = error(-32601, 'Method not found')
@@ -275,8 +288,9 @@ def main():
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8')
-    parser = argparse.ArgumentParser(description='Локальный пульт MiniMax Studio: MCP или один JSON-запрос.')
+    parser = argparse.ArgumentParser(description='MiniMax Studio · studio_start — новый TypeScript SDK или прямые команды MCP/CLI.')
     parser.add_argument('--mcp', action='store_true')
+    parser.add_argument('--start', action='store_true', help='Offline guide: choose TypeScript SDK or MCP/CLI.')
     parser.add_argument('--config', action='store_true')
     parser.add_argument('--root', help='Явный путь к установке Studio; по умолчанию папка этого agent.py.')
     parser.add_argument('--watch', action='store_true', help='После запуска получать события до завершения задания без опроса.')
@@ -290,6 +304,9 @@ def main():
     root = Path(args.root).resolve() if args.root else ROOT
     if args.input and args.template:
         parser.error('--input и --template несовместимы')
+    if args.start:
+        print(json.dumps(call('studio_start', {}, root), ensure_ascii=False, indent=2))
+        return
     if args.mcp:
         serve(root=root)
         return
@@ -348,7 +365,7 @@ def main():
             for job in stream(root, job_id, threading.Event()):
                 print(json.dumps(job, ensure_ascii=False, allow_nan=False, indent=2), flush=True)
     except Exception as exc:
-        print(json.dumps({'error': str(exc), 'status': getattr(exc, 'status', 400), **getattr(exc, 'details', {})}, ensure_ascii=False, indent=2))
+        print(json.dumps(agent_error(exc), ensure_ascii=False, indent=2))
         raise SystemExit(1)
 
 

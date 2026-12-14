@@ -30,7 +30,7 @@ def _scene(project, index):
 def _checked(store, pid, data):
     project = store.get(pid)
     if type(data.get('revision')) is not int or data['revision'] != project['revision']:
-        raise revision_error(project)
+        raise revision_error(project, data.get('revision'))
     index = data.get('scene_index', 0)
     scene = _scene(project, index)
     if 'scene_id' in data and data['scene_id'] != scene.get('id'):

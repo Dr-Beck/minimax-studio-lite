@@ -200,6 +200,8 @@ Setup first looks for GGUF models in common folders and checks for available ser
 
 ## OpenClaw and the built-in MCP server
 
+Call `studio_start {}` through MCP or run `agent.py studio_start` with Studio’s Python. Choose the [new TypeScript SDK](source/integrations/studio-sdk/README.md) for a script or [classic MCP/CLI](docs/AGENTS.en.md) for direct actions. The offline guide includes both examples.
+
 Copy the [short agent instructions](docs/AGENT_START.en.txt). They also work with 1.173. Available commands depend on the installed Studio version.
 
 **Prepare another cut with one command.** Ask your agent for a separate project with the same scenes, prompts and characters. The supplied instructions tell the agent to agree on framing, resolution and steps before rendering. The console shows scene settings, waits for a job and suggests the next command through final assembly. [OpenClaw, MCP and command-line examples](docs/AGENTS.en.md).

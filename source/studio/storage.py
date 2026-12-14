@@ -20,9 +20,12 @@ class StudioError(Exception):
         self.details = details
 
 
-def revision_error(project):
-    return StudioError(f"Проект изменился. Актуальная revision: {project['revision']}. Перечитайте проект и примените правку к текущим данным.",
-                       409, code='revision_conflict', project_id=project['id'], current_revision=project['revision'],
+def revision_error(project, supplied=None):
+    if type(supplied) is not int:
+        supplied = None
+    return StudioError(f"Проект изменился. Переданная revision: {supplied}. Актуальная revision: {project['revision']}. Перечитайте проект и примените правку к текущим данным.",
+                       409, code='revision_conflict', project_id=project['id'], supplied_revision=supplied, current_revision=project['revision'],
+                       expected_revision=supplied, actual_revision=project['revision'],
                        next_action={'tool': 'studio_read', 'arguments': {'kind': 'project', 'project_id': project['id']}})
 
 
@@ -446,7 +449,7 @@ class Store:
                 raise StudioError("Медиа назначаются только через загрузку и удаление назначения.")
             project = self.get(project_id)
             if payload.get("revision") != project["revision"]:
-                raise revision_error(project)
+                raise revision_error(project, payload.get('revision'))
             if 'notes' in payload:
                 from .prompt_state import upgrade_reference_bindings
                 upgrade_reference_bindings(project)
@@ -611,7 +614,7 @@ class Store:
         """Caller holds lock across validation, asset preparation and save."""
         project = self.get(project_id)
         if type(revision) is not int or revision != project["revision"]:
-            raise revision_error(project)
+            raise revision_error(project, revision)
         if project.get('workspace') == 'clip_edit' and project.get('trashed_at'):
             raise StudioError('Сначала восстановите ролик из корзины.', 409)
         from .prompt_state import upgrade_reference_bindings
