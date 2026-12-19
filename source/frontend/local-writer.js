@@ -8,7 +8,28 @@ dialog.innerHTML=`<div class="section-heading"><h2>${globalThis.studioEnglish?"W
  <div class="writer-source-row"><div class="writer-tabs" role="tablist" aria-label="${globalThis.studioEnglish?"Writer source":"Источник сценариста"}"><button type="button" role="tab" id="lw-tab-local" aria-selected="true">${globalThis.studioEnglish?"Local servers":"Локальные серверы"}</button><button type="button" role="tab" id="lw-tab-cloud" aria-selected="false">${globalThis.studioEnglish?"Cloud services":"Облачные сервисы"}</button><button type="button" role="tab" id="lw-tab-builtin" aria-selected="false">${globalThis.studioEnglish?"Built-in server":"Встроенный сервер"}</button></div>
  <studio-help label="${globalThis.studioEnglish?"How do I choose a writer source?":"Как выбрать источник сценариста?"}" text="${globalThis.studioEnglish?"Local servers are already running; Studio starts its built-in server; cloud services work over the internet.":"Локальные серверы уже запущены; встроенный сервер Studio запускает сама; облачные сервисы работают через интернет."}" example="${globalThis.studioEnglish?"for GGUF on this computer, choose Built-in server.":"для GGUF на этом компьютере выберите «Встроенный сервер»."}"></studio-help></div> <p id="lw-status" role="status"></p>
  <details id="lw-reasoning-controls" class="writer-reasoning-controls"><summary>${globalThis.studioEnglish?"Advanced · reasoning depth":"Дополнительно · глубина размышлений"}</summary><label>${globalThis.studioEnglish?"Depth":"Глубина"}<select id="lw-effort" aria-describedby="lw-effort-hint"></select></label><small id="lw-effort-hint"></small></details>
- <section id="lw-local" role="tabpanel" aria-labelledby="lw-tab-local"><p>${globalThis.studioEnglish?"Start LM Studio, vLLM or another compatible local server with an image-capable model. Then click Find servers.":"Запустите локальный сервер LM Studio, vLLM или другой совместимый сервер с моделью, поддерживающей изображения. Затем нажмите «Поиск серверов»."}</p><button type="button" id="lw-server-refresh">${globalThis.studioEnglish?"Find servers":"Поиск серверов"}</button><p id="lw-server-status" role="status"></p><div id="lw-servers" class="writer-models"></div><details id="lw-manual"><summary>${globalThis.studioEnglish?"Enter server address manually":"Указать адрес сервера вручную"}</summary><label>${globalThis.studioEnglish?"API address":"Адрес API"}<input id="lw-manual-url" type="url" placeholder="http://192.168.1.10:1234/v1" autocomplete="url"></label><label>${globalThis.studioEnglish?"Model name":"Имя модели"}<input id="lw-manual-model" placeholder="${globalThis.studioEnglish?"Model name from server settings":"Имя модели из настроек сервера"}" autocomplete="off"></label><label>${globalThis.studioEnglish?"API key · if required":"Ключ API · если требуется"}<input id="lw-manual-key" type="password" autocomplete="new-password"></label><p class="muted">${globalThis.studioEnglish?"Get the model name and address from server settings.":"Имя модели и адрес возьмите из настроек сервера."}</p><button type="button" id="lw-manual-save">${globalThis.studioEnglish?"Use server":"Использовать сервер"}</button><p id="lw-manual-status" role="status"></p></details></section>
+ <section id="lw-local" role="tabpanel" aria-labelledby="lw-tab-local">
+  <div id="lw-selected" hidden>
+   <strong id="lw-selected-name"></strong>
+   <span id="lw-selected-address"></span>
+   <p role="status" id="lw-selected-status"></p>
+   <div class="lw-actions">
+    <button type="button" id="lw-server-check">${globalThis.studioEnglish?"Check connection":"Проверить подключение"}</button>
+    <button type="button" id="lw-server-settings">${globalThis.studioEnglish?"Settings":"Настройки"}</button>
+   </div>
+  </div>
+  <div class="lw-search-actions">
+   <button type="button" id="lw-server-refresh">${globalThis.studioEnglish?"Find on this computer":"Найти на этом компьютере"}</button>
+   <button type="button" id="lw-server-lan">${globalThis.studioEnglish?"Search the local network":"Поиск серверов в локальной сети"}</button>
+  </div>
+  <div class="lw-actions">
+   <p id="lw-server-status" role="status"></p>
+   <button type="button" id="lw-server-reload" hidden>${globalThis.studioEnglish?"Refresh status":"Обновить статус"}</button>
+   <button type="button" id="lw-server-cancel" hidden>${globalThis.studioEnglish?"Cancel search":"Отменить поиск"}</button>
+  </div>
+  <progress id="lw-server-progress" aria-labelledby="lw-server-status" hidden></progress>
+  <div id="lw-servers" class="writer-models"></div>
+  <details id="lw-manual"><summary>${globalThis.studioEnglish?"Enter server address manually":"Указать адрес сервера вручную"}</summary><label>${globalThis.studioEnglish?"API address":"Адрес API"}<input id="lw-manual-url" type="url" placeholder="http://192.168.1.10:1234/v1" autocomplete="url"></label><label>${globalThis.studioEnglish?"Model name":"Имя модели"}<input id="lw-manual-model" placeholder="${globalThis.studioEnglish?"Model name from server settings":"Имя модели из настроек сервера"}" autocomplete="off"></label><label>${globalThis.studioEnglish?"API key · if required":"Ключ API · если требуется"}<input id="lw-manual-key" type="password" autocomplete="new-password"></label><p class="muted">${globalThis.studioEnglish?"Get the model name and address from server settings.":"Имя модели и адрес возьмите из настроек сервера."}</p><button type="button" id="lw-manual-save">${globalThis.studioEnglish?"Use server":"Использовать сервер"}</button><p id="lw-manual-status" role="status"></p></details></section>
  <section id="lw-cloud" role="tabpanel" aria-labelledby="lw-tab-cloud" hidden></section>
  <section id="lw-builtin" role="tabpanel" aria-labelledby="lw-tab-builtin" hidden><p id="lw-loaded-status" role="status"></p><p>${globalThis.studioEnglish?"Studio starts the selected GGUF model when a writer is needed.":"Studio сама запустит выбранную GGUF-модель, когда понадобится сценарист."}</p><button type="button" id="lw-browse" class="primary">${globalThis.studioEnglish?"Choose a model on this computer…":"Выбрать модель на компьютере…"}</button><p id="lw-folder-status" role="status"></p>
  <div id="lw-device-main"><div id="lw-device-controls"><label>${globalThis.studioEnglish?"Where to run":"Где запускать"}<select id="lw-device"><option value="auto">${globalThis.studioEnglish?"Auto · most free memory":"Автоматически · больше свободной памяти"}</option><option value="cpu">${globalThis.studioEnglish?"CPU · no GPU":"Процессор · без видеокарты"}</option><option value="choose">${globalThis.studioEnglish?"Multiple GPUs…":"Несколько видеокарт…"}</option></select></label><div id="lw-gpus" hidden></div></div></div>
@@ -50,7 +71,7 @@ const liveProgress=document.createElement('p');liveProgress.id='lw-progress';liv
 const header=document.createElement('button');header.id='local-writer-choice';header.type='button';header.textContent=(globalThis.studioEnglish?"Choose a writer":'Выбрать сценариста');$('quick-model')?.parentElement.prepend(header);
 const headerEffort=document.createElement('select');headerEffort.id='writer-reasoning';headerEffort.setAttribute('aria-label',(globalThis.studioEnglish?"Writer reasoning depth":'Глубина размышлений сценариста'));header.after(headerEffort);
 let catalog={models:[],gpus:[],presets:[]},snapshot=null,loading=false,choosing=false,optionsSaving=false,pendingSave=false,repoPlan=null,polling=false,actionError=null;
-let source='local',servers=[],serverPolling=false,serverSignature='',lastServerPoll=0,serversLoaded=false,serverError='';
+let source='local',servers=[],serverSignature='';
 let reasoningSaving=false,awaitingSelection=false;
 function paintEffort(control,builtin){
  const s=snapshot?.settings||{},m=builtin?selected():null,levels=m&&!m.reasoning?['none']:m&&!m.reasoning_effort?['none','on']:['none','low','medium','xhigh'];
@@ -85,18 +106,180 @@ for(const option of $('provider').options)if(['local','builtin'].includes(option
 const chooseCloud=new Option((globalThis.studioEnglish?"Choose a cloud writer":'Выберите облачного сценариста'),'');
 chooseCloud.disabled=true;$('provider').prepend(chooseCloud);
 const openApi=$('settings-open').onclick;
-async function setSource(next){source=next;placeCloudForm(next==='cloud');for(const key of ['local','cloud','builtin']){$('lw-'+key).hidden=key!==next;$('lw-tab-'+key).setAttribute('aria-selected',String(key===next));}drawReasoning();if(next==='cloud'){await openApi();if(!['chatgpt','openai','deepseek','openrouter','compatible'].includes($('provider').value)){$('provider').value='';$('provider').onchange();}}else if(next==='local')await refreshServers();}
+async function setSource(next){source=next;showSearchBadge();placeCloudForm(next==='cloud');for(const key of ['local','cloud','builtin']){$('lw-'+key).hidden=key!==next;$('lw-tab-'+key).setAttribute('aria-selected',String(key===next));}drawReasoning();if(next==='cloud'){await openApi();if(!['chatgpt','openai','deepseek','openrouter','compatible'].includes($('provider').value)){$('provider').value='';$('provider').onchange();}}else if(next==='local'){updateServerStatus();await readServerSnapshot();}else if(next==='builtin')await refresh();}
 for(const key of ['local','cloud','builtin'])$('lw-tab-'+key).onclick=()=>setSource(key);
-function updateServerStatus(){
- const cfg=snapshot?.settings;
- if(serverError){$('lw-server-status').textContent=(globalThis.studioEnglish?"Could not find servers: ":'Не удалось найти серверы: ')+wrWriterSystem(serverError)+(globalThis.studioEnglish?". You can enter an address below.":'. Можно указать адрес ниже.');return;}
- if(serverPolling&&!serversLoaded){$('lw-server-status').textContent=(globalThis.studioEnglish?"Searching for servers…":'Ищем серверы…');return;}
- if(cfg?.provider==='local'&&cfg.model){$('lw-server-status').textContent=(globalThis.studioEnglish?"Selected model: ":'Выбрана модель: ')+cfg.model+(globalThis.studioEnglish?". Availability will be checked when used.":'. Доступность проверится при обращении.');return;}
- $('lw-server-status').textContent=servers.some(server=>server.models?.length)?(globalThis.studioEnglish?"Select a model from the list.":'Выберите модель из списка.'):(globalThis.studioEnglish?"No servers found. Enter an address below or retry.":'Серверы не найдены. Укажите адрес ниже или повторите поиск.');
+// The writer picker only reads snapshots until the user explicitly starts a search.
+const serverText=(ru,en)=>globalThis.studioEnglish?en:ru;
+let serverSnapshot={},searchTimer=null,searchPending='',searchError='',readGeneration=0;
+let checkPending=false,selectionKey='',checkedSelection=null;
+const localVisible=()=>dialog.open&&source==='local'&&!document.hidden;
+const searchResumeKey='minimax:writer-search';
+const searchBadge=document.createElement('button');
+searchBadge.type='button';searchBadge.id='lw-search-return';searchBadge.hidden=true;
+document.body.append(searchBadge);
+function showSearchBadge(){
+  const active=!!(searchPending||serverSnapshot.searching);
+  searchBadge.hidden=!active||localVisible();
+  if(searchBadge.hidden)return;
+  const parent=dialog.open?dialog:$('connections-dialog')?.open?$('connections-dialog'):document.body;
+  if(searchBadge.parentElement!==parent)parent.append(searchBadge);
+  const {checked,total}=serverSnapshot;
+  const count=total>0&&searchPending!=='search'?' · '+checked+' / '+total:'';
+  const label=searchError&&!searchPending?serverText('Уточнить статус поиска','Check search status'):serverText('Поиск серверов','Server search')+count;
+  searchBadge.textContent=label+serverText(' · открыть',' · open');
 }
-async function refreshServers(force=false){if(serverPolling)return;serverPolling=true;serverError='';lastServerPoll=Date.now();if(force)serversLoaded=false;updateServerStatus();try{const response=await fetch('/api/setup/servers'+(force?'?refresh=1':''));const result=await response.json();if(!response.ok)throw Error(result.error);servers=result.servers||[];serversLoaded=true;drawServers();}catch(e){serverError=e.message;}finally{serverPolling=false;updateServerStatus();}}
-function drawServers(){const sig=JSON.stringify([servers,snapshot?.settings,choosing]);if(sig===serverSignature)return;serverSignature=sig;const root=$('lw-servers');root.replaceChildren();for(const server of servers){const title=document.createElement('h3');title.textContent=server.name+' · '+new URL(server.base_url).hostname;root.append(title);if(!server.models.length){const empty=document.createElement('p');empty.textContent=wrWriterSystem(server.message);root.append(empty);}for(const model of server.models){const row=document.createElement('label');row.className='writer-model';const radio=document.createElement('input');radio.type='radio';radio.name='writer-server';radio.checked=snapshot?.settings.provider==='local'&&snapshot.settings.base_url===server.base_url&&snapshot.settings.model===model.id;radio.disabled=choosing;const text=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=model.name;meta.textContent=model.vision===true?(globalThis.studioEnglish?"Text and images":'Текст и картинки'):model.vision===false?(globalThis.studioEnglish?"Text only":'Только текст'):(globalThis.studioEnglish?"Text · server did not report image support":'Текст · поддержку картинок сервер не сообщил');text.append(name,meta);row.append(radio,text);radio.onchange=async()=>{if(choosing)return;window.studioSettingsInvalidate?.();choosing=true;root.querySelectorAll('input').forEach(x=>x.disabled=true);message((globalThis.studioEnglish?"Connecting ":'Подключаем ')+model.name+'…');try{const response=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_url:server.base_url,model:model.id})});const result=await response.json();if(!response.ok)throw Error(result.error);if(snapshot)snapshot.settings=result;await poll();message((globalThis.studioEnglish?"Connected ":'Подключена ')+model.name);window.studioShell?.refreshSettings();document.dispatchEvent(new Event('studio:writer-changed'));if(awaitingSelection&&dialog.open)dialog.close();}catch(e){error(e);}finally{choosing=false;drawServers();}};root.append(row);}}}
-$('lw-server-refresh').onclick=()=>refreshServers(true);
+searchBadge.onclick=async()=>{
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  await setSource('local');
+  if(!$('lw-server-cancel').hidden)$('lw-server-cancel').focus();
+};
+const selectedServer=()=>{
+  const cfg=snapshot?.settings;
+  return cfg?.provider==='local'&&cfg.model&&cfg.base_url?cfg:null;
+};
+const serverKey=cfg=>cfg?JSON.stringify([cfg.base_url,cfg.model]):'';
+async function serverRequest(action='',body){
+  const options={cache:'no-store',signal:AbortSignal.timeout(15000)};
+  if(action)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch('/api/setup/servers'+action,options);
+  const result=await response.json();
+  if(!response.ok)throw Object.assign(Error(result.error||response.statusText),{status:response.status});
+  return result;
+}
+function updateServerStatus(){
+  showSearchBadge();
+  const cfg=selectedServer(),key=serverKey(cfg);
+  if(selectionKey!==key){selectionKey=key;checkedSelection=null;}
+  const active=!!serverSnapshot.searching,busy=active||!!searchPending||checkPending||choosing;
+  $('lw-selected').hidden=!cfg;
+  if(cfg){
+    $('lw-selected-name').textContent=cfg.model;
+    $('lw-selected-address').textContent=cfg.base_url;
+    const text=checkPending?serverText('Проверяем подключение…','Checking connection…'):checkedSelection?.message||'';
+    if($('lw-selected-status').textContent!==text)$('lw-selected-status').textContent=text;
+    $('lw-selected-status').classList.toggle('writer-error',checkedSelection?.failed===true);
+    $('lw-server-check').textContent=checkedSelection?.failed?serverText('Повторить','Retry'):serverText('Проверить подключение','Check connection');
+    $('lw-server-check').disabled=busy;
+  }
+  $('lw-server-refresh').disabled=$('lw-server-lan').disabled=busy;
+  $('lw-server-cancel').hidden=!active;
+  $('lw-server-cancel').disabled=!!searchPending||!serverSnapshot.id;
+  $('lw-server-reload').hidden=!searchError||!!searchPending;
+  const {scope,checked=0,total=0,cancelled}=serverSnapshot;
+  const progress=$('lw-server-progress');
+  progress.hidden=!active;
+  if(total>0){progress.max=total;progress.value=checked;}else progress.removeAttribute('value');
+  const area=scope==='lan'?serverText('Локальная сеть','Local network'):serverText('Этот компьютер','This computer');
+  const count=total>0?' · '+checked+' / '+total:'';
+  const empty=serverText('Сохранённых серверов нет. Можно указать адрес вручную.','No saved servers. You can enter an address manually.');
+  const summary=servers.length?serverText('Серверов в списке: ','Servers listed: ')+servers.length:empty;
+  const status=searchPending==='cancel'?serverText('Останавливаем поиск…','Stopping search…'):
+    searchPending==='search'?serverText('Запускаем поиск…','Starting search…'):
+    searchError|| (active?area+serverText(' · идёт поиск',' · searching')+count:
+    cancelled?serverText('Поиск отменён. ','Search cancelled. ')+summary:
+    scope?area+' · '+(wrWriterSystem(serverSnapshot.message)||summary):
+    servers.length?serverText('Ранее найденные серверы','Previously found servers'):cfg?'':empty);
+  if($('lw-server-status').textContent!==status)$('lw-server-status').textContent=status;
+}
+function stopServerPolling(){
+  clearTimeout(searchTimer);
+  searchTimer=null;
+  readGeneration++;
+}
+function scheduleServerPoll(){
+  clearTimeout(searchTimer);
+  if(!document.hidden&&serverSnapshot.searching&&!searchPending&&!searchError)
+    searchTimer=setTimeout(readServerSnapshot,1000);
+}
+function displayServerSnapshot(result){
+  serverSnapshot=result;
+  servers=result.servers||[];
+  searchError='';
+  try{
+    if(result.searching)sessionStorage.setItem(searchResumeKey,result.id);
+    else sessionStorage.removeItem(searchResumeKey);
+  }catch{}
+  if(localVisible())drawServers();
+}
+async function readServerSnapshot(){
+  if(document.hidden||searchPending||(!localVisible()&&!serverSnapshot.searching))return;
+  stopServerPolling();
+  const generation=readGeneration;
+  try{
+    const result=await serverRequest();
+    if(generation===readGeneration)displayServerSnapshot(result);
+  }catch(e){
+    if(generation===readGeneration)searchError=wrWriterSystem(e.message);
+  }finally{
+    if(generation===readGeneration){updateServerStatus();scheduleServerPoll();}
+  }
+}
+async function runServerAction(action,body){
+  if(searchPending||!localVisible())return;
+  if(action==='search'&&(serverSnapshot.searching||checkPending||choosing))return;
+  if(action==='cancel'&&(!serverSnapshot.searching||!body.id))return;
+  stopServerPolling();
+  searchPending=action;
+  if(action==='search')try{sessionStorage.setItem(searchResumeKey,'starting');}catch{}
+  updateServerStatus();
+  try{
+    displayServerSnapshot(await serverRequest('/'+action,body));
+  }catch(e){
+    searchError=wrWriterSystem(e.message);
+    // A lost response can hide an accepted start. Reconcile once, never repeat a POST.
+    try{
+      const latest=await serverRequest();
+      if(latest.searching||action==='cancel')displayServerSnapshot(latest);
+      else try{sessionStorage.removeItem(searchResumeKey);}catch{}
+    }catch{}
+  }finally{
+    searchPending='';
+    updateServerStatus();
+    scheduleServerPoll();
+  }
+}
+async function checkSelectedServer(){
+  const key=serverKey(selectedServer());
+  if(!localVisible()||!key||checkPending||choosing||searchPending||serverSnapshot.searching)return;
+  checkPending=true;
+  updateServerStatus();
+  let result;
+  try{
+    const check=await serverRequest('/check',{});
+    const failed=!check.available||check.model_available===false;
+    result={failed,message:wrWriterSystem(check.message)||(failed?serverText('Сервер или модель недоступны','Server or model unavailable'):serverText('Сервер доступен','Server available'))};
+  }catch(e){result={failed:true,message:wrWriterSystem(e.message)};}
+  finally{
+    checkPending=false;
+    if(key===serverKey(selectedServer()))checkedSelection=result;
+    updateServerStatus();
+  }
+}
+$('lw-server-refresh').onclick=()=>runServerAction('search',{scope:'local'});
+$('lw-server-reload').onclick=readServerSnapshot;
+$('lw-server-lan').onclick=()=>runServerAction('search',{scope:'lan'});
+$('lw-server-cancel').onclick=()=>runServerAction('cancel',{id:serverSnapshot.id});
+$('lw-server-check').onclick=checkSelectedServer;
+$('lw-server-settings').onclick=()=>{
+  const cfg=selectedServer();
+  if(!cfg)return;
+  $('lw-manual').open=true;
+  $('lw-manual-url').value=cfg.base_url;
+  $('lw-manual-model').value=cfg.model;
+  $('lw-manual-key').value='';
+  $('lw-manual-url').focus();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopServerPolling();else readServerSnapshot();});
+dialog.addEventListener('close',()=>{showSearchBadge();scheduleServerPoll();});
+$('connections-dialog')?.addEventListener('close',showSearchBadge);
+try{
+  if(sessionStorage.getItem(searchResumeKey)){
+    serverSnapshot.searching=true;
+    readServerSnapshot();
+  }
+}catch{}
+function drawServers(){const sig=JSON.stringify([servers,snapshot?.settings,choosing]);if(sig===serverSignature)return;serverSignature=sig;const root=$('lw-servers');root.replaceChildren();for(const server of servers){const title=document.createElement('h3');title.textContent=server.name+' · '+new URL(server.base_url).host;root.append(title);if(!server.models.length){const empty=document.createElement('p');empty.textContent=wrWriterSystem(server.message);root.append(empty);}for(const model of server.models){const row=document.createElement('label');row.className='writer-model';const radio=document.createElement('input');radio.type='radio';radio.name='writer-server';radio.checked=snapshot?.settings.provider==='local'&&snapshot.settings.base_url===server.base_url&&snapshot.settings.model===model.id;radio.disabled=choosing;const text=document.createElement('span'),name=document.createElement('strong'),meta=document.createElement('small');name.textContent=model.name||model.id;meta.textContent=model.vision===true?(globalThis.studioEnglish?"Text and images":'Текст и картинки'):model.vision===false?(globalThis.studioEnglish?"Text only":'Только текст'):(globalThis.studioEnglish?"Text · server did not report image support":'Текст · поддержку картинок сервер не сообщил');text.append(name,meta);row.append(radio,text);radio.onchange=async()=>{if(choosing)return;window.studioSettingsInvalidate?.();choosing=true;root.querySelectorAll('input').forEach(x=>x.disabled=true);message((globalThis.studioEnglish?"Connecting ":'Подключаем ')+model.name+'…');try{const response=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_url:server.base_url,model:model.id})});const result=await response.json();if(!response.ok)throw Error(result.error);checkedSelection=null;if(snapshot)snapshot.settings=result;await poll();message((globalThis.studioEnglish?"Connected ":'Подключена ')+model.name);window.studioShell?.refreshSettings();document.dispatchEvent(new Event('studio:writer-changed'));if(awaitingSelection&&dialog.open)dialog.close();}catch(e){error(e);}finally{choosing=false;serverSignature='';drawServers();updateServerStatus();}};root.append(row);}}}
 $('lw-manual-save').onclick=async()=>{
  if(choosing)return;
  const base_url=$('lw-manual-url').value.trim(),model=$('lw-manual-model').value.trim(),key=$('lw-manual-key').value;
@@ -106,11 +289,11 @@ $('lw-manual-save').onclick=async()=>{
   const body={base_url,model,manual:true};if(key)body.api_key=key;
   const response=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const result=await response.json();if(!response.ok)throw Error(result.error||(globalThis.studioEnglish?"Could not save selection.":'Не удалось сохранить выбор.'));
-  if(snapshot)snapshot.settings=result;await poll();drawServers();window.studioShell?.refreshSettings();
-  $('lw-manual-status').textContent=(globalThis.studioEnglish?"Saved.":'Сохранено.');updateServerStatus();
+  checkedSelection=null;if(snapshot)snapshot.settings=result;await poll();drawServers();window.studioShell?.refreshSettings();
+  $('lw-manual-status').textContent=(globalThis.studioEnglish?"Saved.":'Сохранено.');
   document.dispatchEvent(new Event('studio:writer-changed'));if(awaitingSelection&&dialog.open)dialog.close();
  }catch(e){$('lw-manual-status').textContent=e.name==='TimeoutError'?(globalThis.studioEnglish?"No response. Check the selection before retrying.":'Нет ответа. Проверьте выбор перед повтором.'):e.message;}
- finally{$('lw-manual-key').value='';choosing=false;$('lw-manual-save').disabled=false;drawServers();}
+ finally{$('lw-manual-key').value='';choosing=false;$('lw-manual-save').disabled=false;drawServers();updateServerStatus();}
 };
 const error=e=>{actionError=e.message;$('lw-status').textContent=wrWriterSystem(e.message);$('lw-status').classList.add('writer-error');};
 const message=text=>{actionError=null;$('lw-status').textContent=wrWriterSystem(text);$('lw-status').classList.remove('writer-error');};
@@ -173,7 +356,7 @@ async function poll(){
  try{const before=snapshot;snapshot=await api('status');const s=snapshot.status;
   if(snapshot.settings.provider==='builtin'&&snapshot.settings.builtin_model){const name=s.name||selected()?.name||(globalThis.studioEnglish?"Local model":'Локальная модель');header.textContent=(globalThis.studioEnglish?"Writer · ":'Сценарист · ')+name;header.title=name;header.dataset.status=s.status;header.classList.add('active-writer');$('quick-model').hidden=true;$('quick-effort').hidden=true;
    if(dialog.open&&!actionError)message(s.status==='ready'?(s.busy?(globalThis.studioEnglish?"Writing script":'Пишет сценарий'):(globalThis.studioEnglish?"Ready":'Готова')+(s.mtp?(globalThis.studioEnglish?" · MTP enabled":' · MTP включён'):'')):s.status==='loading'?(globalThis.studioEnglish?"Loading…":'Загружается…'):s.status==='error'?s.message:(globalThis.studioEnglish?"Selected · will load when needed":'Выбрана · загрузится, когда понадобится'));
-  }else{const cfg=snapshot.settings,configured=cfg.provider==='chatgpt'?!!cfg.codex_model:cfg.provider!=='builtin'&&!!cfg.model;header.textContent=configured?(globalThis.studioEnglish?"Writer · ":'Сценарист · ')+(cfg.provider==='chatgpt'?'ChatGPT':cfg.model):(globalThis.studioEnglish?"Choose a writer":'Выбрать сценариста');header.title=configured?(globalThis.studioEnglish?"Selected: ":'Выбран: ')+(cfg.provider==='chatgpt'?'ChatGPT':cfg.model)+(globalThis.studioEnglish?" · availability checked when used":' · доступность проверяется при обращении'):(globalThis.studioEnglish?"Choose a writer":'Выберите сценариста');header.classList.toggle('active-writer',configured);const available=cfg.provider==='local'&&servers.some(x=>x.base_url===cfg.base_url&&x.models.some(m=>m.id===cfg.model));header.dataset.status=available?'ready':configured?'selected':'offline';$('quick-model').hidden=cfg.provider!=='chatgpt';$('quick-effort').hidden=cfg.provider!=='chatgpt';}
+  }else{const cfg=snapshot.settings,configured=cfg.provider==='chatgpt'?!!cfg.codex_model:cfg.provider!=='builtin'&&!!cfg.model;header.textContent=configured?(globalThis.studioEnglish?"Writer · ":'Сценарист · ')+(cfg.provider==='chatgpt'?'ChatGPT':cfg.model):(globalThis.studioEnglish?"Choose a writer":'Выбрать сценариста');header.title=configured?(globalThis.studioEnglish?"Selected: ":'Выбран: ')+(cfg.provider==='chatgpt'?'ChatGPT':cfg.model)+(globalThis.studioEnglish?" · availability checked when used":' · доступность проверяется при обращении'):(globalThis.studioEnglish?"Choose a writer":'Выберите сценариста');header.classList.toggle('active-writer',configured);header.dataset.status=configured?'selected':'offline';$('quick-model').hidden=cfg.provider!=='chatgpt';$('quick-effort').hidden=cfg.provider!=='chatgpt';}
   if(dialog.open&&(before?.settings.builtin_model!==snapshot.settings.builtin_model||before?.status.status!==s.status||before?.status.model_id!==s.model_id||before?.status.pending_selection?.model!==s.pending_selection?.model))draw();
   const loaded=$('lw-loaded-status');loaded.dataset.status=s.status;const actual=s.actual_gpus?.length?s.actual_gpus.join(', '):s.gpus?.join(', ')||(globalThis.studioEnglish?"CPU":'процессор');const unverified=s.status==='ready'&&s.device_verified===false?(globalThis.studioEnglish?" · GPU unconfirmed":' · карта не подтверждена'):'';const stopped=s.status==='offline'&&s.last_stop_reason?' · '+wrWriterSystem(s.last_stop_reason):'';loaded.textContent=s.status==='ready'?(globalThis.studioEnglish?"✓ Model loaded":'✓ Модель загружена')+(s.busy?(globalThis.studioEnglish?" · running":' · работает'):(globalThis.studioEnglish?" · ready":' · готова к работе'))+' — '+(s.name||selected()?.name||'')+' · '+actual+(s.auto_selected?(globalThis.studioEnglish?" · auto":' · авто'):'')+unverified:s.status==='loading'?(globalThis.studioEnglish?"◉ Loading — ":'◉ Загружается — ')+(s.name||selected()?.name||'')+' · '+actual+(s.auto_selected?(globalThis.studioEnglish?" · auto":' · авто'):''):s.status==='error'?(globalThis.studioEnglish?"Loading error: ":'Ошибка загрузки: ')+wrWriterSystem(s.message):(globalThis.studioEnglish?"Model unloaded":'Модель выгружена')+stopped+(selected()?(globalThis.studioEnglish?" · will load on request":' · загрузится при обращении'):(globalThis.studioEnglish?" · select a model":' · выберите модель'));
   if(s.pending_selection){loaded.textContent+=(globalThis.studioEnglish?" · Selected ":' · Выбрана ')+s.pending_selection.name+(globalThis.studioEnglish?"; will load when the writer and a suitable GPU are free.":'; загрузится, когда освободится сценарист и подходящая карта.');}
@@ -197,10 +380,10 @@ async function poll(){
   for(const cancel of $('lw-models').querySelectorAll('.writer-vision-cancel'))cancel.hidden=!active||cancel.dataset.model!==d.vision_model_id;
   for(const status of $('lw-models').querySelectorAll('.writer-vision-progress'))status.textContent=status.dataset.model===d.vision_model_id&&d.status!=='idle'?wrWriterSystem(d.message||'')+(d.total_bytes?' · '+Math.round(d.bytes/d.total_bytes*100)+'%':'')+(d.bytes_per_second>0?' · '+(d.bytes_per_second/1e6).toFixed(1)+(globalThis.studioEnglish?" MB/s":' МБ/с'):''):'';
   if(['completed','error','cancelled'].includes(d.status)&&before?.downloads.status!==d.status&&dialog.open)queueMicrotask(refresh);
-  drawReasoning();drawRuntime();paintDisabled();updateServerStatus();size();
+  drawReasoning();drawRuntime();paintDisabled();if(localVisible()){updateServerStatus();drawServers();}size();
  }catch(e){if(dialog.open)error(e);}finally{polling=false;}
 }
-async function open(){window.dispatchEvent(new Event('studio:check-transfers'));if(!dialog.open){const cfg=snapshot?.settings;if(cfg?.provider==='local'){$('lw-manual-url').value=cfg.base_url||'';$('lw-manual-model').value=cfg.model||'';}$('lw-manual-status').textContent='';dialog.showModal();}dialog.scrollTop=0;const cfg=snapshot?.settings,cloud=['chatgpt','openai','deepseek','openrouter','compatible'].includes(cfg?.provider)&&(cfg.provider==='chatgpt'?!!cfg.codex_model:!!cfg.model);await setSource(cfg?.provider==='builtin'?'builtin':cloud?'cloud':'local');await refresh();}
+async function open(){window.dispatchEvent(new Event('studio:check-transfers'));if(!snapshot)await poll();if(!dialog.open){const cfg=snapshot?.settings;if(cfg?.provider==='local'){$('lw-manual-url').value=cfg.base_url||'';$('lw-manual-model').value=cfg.model||'';}$('lw-manual-status').textContent='';dialog.showModal();}dialog.scrollTop=0;const cfg=snapshot?.settings,cloud=['chatgpt','openai','deepseek','openrouter','compatible'].includes(cfg?.provider)&&(cfg.provider==='chatgpt'?!!cfg.codex_model:!!cfg.model);await setSource(cfg?.provider==='builtin'?'builtin':cloud?'cloud':'local');if(source==='local'&&!cfg?.model)await refresh();}
 header.onclick=open;$('lw-close').onclick=()=>{dialog.close();document.dispatchEvent(new Event('studio:writer-changed'));};dialog.addEventListener('close',()=>{placeCloudForm(false);$('lw-manual-key').value='';});$('lw-refresh').onclick=refresh;$('lw-search').oninput=draw;
 $('lw-unload').onclick=async()=>{try{await api('unload',{});await poll();}catch(e){error(e);}};
 $('lw-load').onclick=async()=>{try{await api('load',{});await poll();}catch(e){error(e);}};
@@ -319,8 +502,7 @@ $('lw-download').onclick=async()=>{
  }catch(e){error(e);size();}
 };
 $('lw-download-cancel').onclick=async()=>{try{await api('download-cancel',{});await poll();}catch(e){error(e);}};
-const existing=$('local-server-list');if(existing)existing.closest('section').hidden=true;
 const providerChange=$('provider').onchange;$('provider').onchange=()=>{providerChange();if($('provider').value==='builtin'){$('settings-dialog').close();open();}};
 window.localWriter={visionStatus(){const cfg=snapshot?.settings;if(cfg?.provider==='local')return servers.find(s=>s.base_url===cfg.base_url)?.models.find(m=>m.id===cfg.model)?.vision;return undefined;},async ensure(){const configured=cfg=>(cfg.provider==='builtin'&&cfg.builtin_model)||(cfg.provider==='chatgpt'&&cfg.codex_model)||(!['builtin','chatgpt'].includes(cfg.provider)&&cfg.model);if(snapshot?.settings&&configured(snapshot.settings))return;const r=await (window.studioSettingsRead?.()||fetch('/api/settings'));if(!r.ok)throw Error((globalThis.studioEnglish?"Could not read writer settings.":'Не удалось прочитать настройки сценариста.'));if(configured(await r.json()))return;window.studioShell?.setWriterSelectionPending(true);awaitingSelection=true;try{const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));await open();await closed;const latest=await (window.studioSettingsRead?.()||fetch('/api/settings'));if(!latest.ok||!configured(await latest.json()))throw Error((globalThis.studioEnglish?"Choose a writer and retry. Your text was saved.":'Выберите сценариста и повторите действие. Ваш текст сохранён.'));}finally{awaitingSelection=false;window.studioShell?.setWriterSelectionPending(false);}},open,settingsPatch:patch,cloudOpen:()=>dialog.open&&source==='cloud',close:()=>{dialog.close();document.dispatchEvent(new Event('studio:writer-changed'));}};
-async function tick(){if(!document.hidden){await poll();if(dialog.open&&source==='local'&&Date.now()-lastServerPoll>5000)await refreshServers();}setTimeout(tick,1500);}tick();
+async function tick(){if(!document.hidden)await poll();setTimeout(tick,1500);}tick();
 })();

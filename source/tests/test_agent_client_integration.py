@@ -1,4 +1,4 @@
-"""Real local HTTP/CLI/MCP, isolated data; only render/export are CPU fixtures.
+"""Real local HTTP/CLI/MCP, isolated data and a simulated engine without live telemetry.
 
 Set MINIMAX_AGENT_SOURCE to test another installed source tree. Run under run_qa.py.
 """
@@ -12,7 +12,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SOURCE = Path(os.environ.get('MINIMAX_AGENT_SOURCE', Path(__file__).resolve().parents[1])).resolve()
 sys.path.insert(0, str(SOURCE))
@@ -27,7 +27,13 @@ class AgentIntegrationTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / 'VERSION').write_text((SOURCE / 'VERSION').read_text(encoding='utf-8'), encoding='utf-8')
         atomic_json(self.root / 'data/settings.json', {'agent_control_enabled': True})
-        self.service = Service(self.root)
+        # Service captures the WebSocket listener when it constructs the
+        # progress thread. The fixture has no ComfyUI endpoint to monitor.
+        with patch('studio.progress.listen', new=lambda service: None):
+            self.service = Service(self.root)
+        # These tests use an isolated loopback Studio fixture only. Do not
+        # discover real writers even when run outside the QA supervisor.
+        self.service.disable_writer_discovery = True
         self.service.engine.status = Mock(return_value={'status': 'offline', 'owned': False})
         self.server = StudioHTTPServer(('127.0.0.1', 0), self.service)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

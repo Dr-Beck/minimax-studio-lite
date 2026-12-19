@@ -25,7 +25,7 @@ Python, ComfyUI, Turbo REF и FL, видео-VAE INT8 и аудио-VAE уже �
 Скорость зависит от соединения и HF; 16 потоков не гарантируют ускорение.
 Базовый план включает два режима H3, энкодер, VAE и Turbo LoRA; уже имеющиеся файлы не скачиваются повторно.
 Дополнительные LoRA скачиваются отдельно. Детектор лиц (~52 МБ), FaceRefine,
-его библиотеки и RIFE (~23 МБ) уже включены. Модели анализа позы для видеореференсов (~18 МБ) также входят в комплект. FaceRefine использует установленные H3/VAE.
+его библиотеки, RIFE (~23 МБ) и декодер превью TAEH3 (~23 МБ) уже включены. Модели анализа позы для видеореференсов (~18 МБ) также входят в комплект. FaceRefine использует установленные H3/VAE.
 Экспорт по умолчанию 24 fps; 48–96 fps включаются в панели «RTX и RIFE». При ручной установке используйте engine/models:
 diffusion_models — H3, text_encoders — энкодер, vae — VAE, loras — LoRA,
 latent_upscale_models — латентный апскейлер 7+1. Папки уже созданы.
@@ -82,7 +82,7 @@ class ModelFreeBundle(FullBundle):
         else:
             runtime_dirs = tuple(d for d in DIRECTORIES if d not in CODE_DIRECTORIES)
             entries = [(p, n) for p, n in distribution_files(self.resource_root, directories=runtime_dirs) if n not in FILES]
-            entries.extend(distribution_files(self.source_root, directories=CODE_DIRECTORIES))
+            entries.extend(distribution_files(self.source_root, directories=CODE_DIRECTORIES, resource_root=self.resource_root))
         from .writer_runtime import distribution_entries
         writer_files = distribution_entries(self.source_root, self.resource_root)
         if writer_files:

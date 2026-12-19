@@ -7,13 +7,13 @@
   const button = $('connections-open'), openConnections = button.onclick;
   const originalVideo = $('installation-path').closest('section');
   const originalWriter = originalVideo.nextElementSibling;
+  originalWriter.hidden=true; // The guided section already has the writer settings button.
   const css = document.createElement('link');
   css.rel='stylesheet'; css.href='/setup-guided.css'; document.head.append(css);
   dialog.querySelector('.section-heading h2').textContent='MiniMax Studio';
   const intro = dialog.querySelector(':scope>p');
   if (intro) intro.hidden=true;
   $('connections-scan').hidden=true;
-  $('connections-auto').closest('label').hidden=true;
 
   const panel=document.createElement('section');
   panel.className='guide';
@@ -219,7 +219,7 @@
     note(b.id,pending.has(id)?t('Подождите…','Please wait…'):label);
   }
   let searchId=0,searching=false,searched=false,showDownloads=false,found=[],searchFailed=false;
-  function searchWriters(){
+  function loadSavedWriters(){
     const id=++searchId;
     searching=true;searched=true;searchFailed=false;found=[];showDownloads=false;
     const collect=async(url,map)=>{
@@ -245,7 +245,7 @@
   function existingWriters(offer){
     $('guide-existing').hidden=!offer;
     if(!offer)return false;
-    if(!searched)searchWriters();
+    if(!searched)loadSavedWriters();
     const list=$('guide-existing-list'),more=$('guide-more-writers');
     const key=JSON.stringify(found);
     if(list.dataset.key!==key){
@@ -286,10 +286,10 @@
       }
     }
     for(const el of list.children)el.disabled=pending.has('guide-writer');
-    note('guide-existing-status',searching?t('Ищем установленные модели и запущенные серверы…','Looking for installed models and running servers…'):
-      found.length?t('Уже доступны · ','Already available · ')+found.length:
-      searchFailed?t('Поиск завершён не полностью. Другие папки можно открыть в настройках сценариста.','Search was incomplete. Check other folders in writer settings.'):
-      t('Готовых сценаристов в известных папках и на серверах нет.','No writers found in known folders or on local servers.'));
+    note('guide-existing-status',searching?t('Читаем список GGUF и сохранённых серверов…','Reading GGUF files and saved servers…'):
+      found.length?t('Моделей в списке · ','Models listed · ')+found.length:
+      searchFailed?t('Не удалось прочитать весь список. Откройте настройки сценариста.','Could not read the full list. Open writer settings.'):
+      t('Нет GGUF и сохранённых серверов. Поиск доступен в настройках сценариста.','No GGUF files or saved servers. Open writer settings to search.'));
     const preferLocal=found.some(m=>m.mtp!==false);
     more.hidden=!preferLocal||searching;
     more.textContent=showDownloads?t('Скрыть загрузки','Hide downloads'):t('Скачать другую модель','Download another model');

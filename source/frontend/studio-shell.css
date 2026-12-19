@@ -271,3 +271,144 @@ body>.engine-notice { margin:10px auto; width:min(1050px,calc(100% - 24px)); }
 #studio-progress.progress-running:not(.progress-slim) #studio-progress-technical[open] {flex-basis:100%}
 #studio-progress.progress-running:not(.progress-slim) #studio-progress-downloads:not(:empty) {flex-basis:100%}
 #studio-progress.progress-running:not(.progress-slim) .studio-progress-copy > :empty:not(progress) {display:none}
+
+#studio-preview-panel {
+  --preview-width: min(clamp(736px,108dvh,1152px),calc(100vw - 32px));
+  --preview-half: calc(var(--preview-width) / 2);
+  --preview-ceiling: var(--preview-safe-top,150px);
+  position: fixed;
+  z-index: 10001;
+  left: clamp(calc(12px + var(--preview-half)),var(--preview-center-x,50vw),calc(100vw - 12px - var(--preview-half)));
+  top: calc((100dvh + var(--preview-ceiling)) / 2);
+  transform: translate(-50%,-50%);
+  width: var(--preview-width);
+  max-height: calc(100dvh - var(--preview-ceiling) - 16px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel,var(--surface));
+  color: var(--ink);
+  box-shadow: 0 12px 36px #0003,0 0 0 100vmax #1611212b;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#studio-preview-panel[hidden],#studio-preview-panel [hidden],
+#studio-preview-panel [data-error]:empty,
+.studio-preview-body:not(:has(video:not([hidden]),.studio-preview-editor:not([hidden]))) {display:none}
+#studio-preview-panel:has(.studio-preview-editor:not([hidden])) {
+  --preview-width: min(clamp(864px,128dvh,1320px),calc(100vw - 32px));
+}
+#studio-preview-panel:not(:has(video:not([hidden]),.studio-preview-editor:not([hidden]))) {
+  --preview-width: min(580px,calc(100vw - 32px));
+}
+#studio-preview-panel p {margin:0;line-height:1.35;overflow-wrap:anywhere}
+#studio-preview-panel > :not(.studio-preview-body) {flex:none}
+.studio-preview-heading,.studio-preview-buttons {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.studio-preview-heading {justify-content:space-between;font-size:16px}
+#studio-preview-panel .studio-preview-heading strong {font-weight:600}
+#studio-preview-panel [data-close] {font-size:13px;min-height:32px;padding:4px 12px}
+#studio-preview-panel [data-status] {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+#studio-preview-panel [data-context] {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 144px}
+#studio-preview-panel [data-phase] {font-weight:600;font-variant-numeric:tabular-nums}
+#studio-preview-panel [data-preview-note] {font-size:13px;color:var(--muted)}
+.studio-preview-body {
+  display:flex;
+  gap:16px;
+  height:min(62dvh,660px);
+  min-height:0;
+  min-width:0;
+}
+#studio-preview-panel video {
+  display:block;
+  min-width:0;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  border-radius:8px;
+  background:#111;
+}
+.studio-preview-body:has(.studio-preview-editor:not([hidden])) {height:clamp(380px,52dvh,560px)}
+.studio-preview-body:not(:has(video:not([hidden]))) {height:auto}
+#studio-preview-panel .studio-preview-editor {
+  display:flex;
+  flex:1 0 42%;
+  flex-direction:column;
+  min-width:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:4px;
+  gap:8px;
+}
+#studio-preview-panel .studio-preview-editor label {
+  display:grid;
+  min-width:0;
+  margin:0;
+  gap:4px;
+  font-size:13px;
+}
+#studio-preview-panel .studio-preview-editor :is(input,select,textarea) {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:8px;
+  font-size:14px;
+  line-height:1.4;
+}
+#studio-preview-panel .studio-preview-editor :is([data-feedback-label],[data-prompt-label]) {
+  flex:1 0 auto;
+  grid-template-rows:auto 1fr;
+}
+#studio-preview-panel .studio-preview-editor textarea {resize:vertical;min-height:128px}
+#studio-preview-panel [data-current-seed] {font-size:13px;font-variant-numeric:tabular-nums}
+#studio-preview-panel .studio-preview-editor small {font-size:12px;line-height:1.4;color:var(--muted)}
+#studio-preview-panel [data-error]:not(:empty) {
+  max-height: min(108px,15dvh);
+  overflow:auto;
+  padding:6px 12px;
+  border-inline-start:3px solid var(--danger,var(--accent));
+  color:var(--ink);
+  background:var(--surface);
+}
+#studio-preview-panel .studio-preview-buttons {align-items:stretch;justify-content:flex-end}
+#studio-preview-panel .studio-preview-buttons button {min-width:0;white-space:normal;line-height:1.25;font-size:14px}
+#studio-preview-panel .studio-preview-main-actions :is([data-approve],[data-regenerate],[data-stale]) {flex:1 1 0}
+#studio-preview-panel .studio-preview-main-actions [data-regenerate] {border-color:var(--accent);font-weight:600}
+#studio-preview-panel .studio-preview-main-actions :is([data-revise],[data-cancel]) {flex:0 1 auto}
+:root body #studio-progress.progress-slim #studio-preview-reopen {min-height:30px;padding:2px 8px;font-size:13px;white-space:nowrap}
+@media (max-height:680px) {
+  #studio-preview-panel {gap:4px;padding:8px 12px}
+  #studio-preview-panel .studio-preview-editor {gap:4px}
+  #studio-preview-panel .studio-preview-editor textarea {min-height:80px}
+  #studio-preview-panel .studio-preview-editor :is(input,select,textarea) {padding:4px 8px}
+}
+@media (min-width:741px) and (max-height:680px) {
+  #studio-preview-panel .studio-preview-editor label:has(select) {
+    grid-template-columns:auto minmax(0,1fr);
+    align-items:center;
+    gap:8px;
+  }
+  #studio-preview-panel .studio-preview-editor label:has(textarea) {min-height:84px;flex:1 1 0}
+  #studio-preview-panel .studio-preview-editor textarea {min-height:60px;height:100%}
+  #studio-preview-panel .studio-preview-editor [data-current-seed] {margin-bottom:0}
+}
+@media (max-width:740px) {
+  #studio-preview-panel .studio-preview-main-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #studio-preview-panel .studio-preview-main-actions button {padding:6px;font-size:13px;overflow-wrap:anywhere}
+  .studio-preview-body:has(.studio-preview-editor:not([hidden])) {height:64dvh;flex-direction:column;gap:8px}
+  .studio-preview-body:has(.studio-preview-editor:not([hidden])) video {height:36%;min-height:0}
+  #studio-preview-panel .studio-preview-editor {flex:1 1 auto;min-height:0}
+}
+@media (max-width:480px) {
+  #studio-preview-panel {padding:8px;gap:4px}
+  #studio-progress.progress-slim #progress-brief span:first-child {min-width:0}
+}

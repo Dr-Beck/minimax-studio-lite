@@ -184,9 +184,319 @@ function updateDownloads(values){
     downloadStates[key]=value;
   }
 }
+// Preview state comes from the same status feed as the progress strip, including after reload.
+const previewPanel=document.createElement('section');
+const label=(ru,en)=>globalThis.studioEnglish?en:ru;
+previewPanel.id='studio-preview-panel';
+previewPanel.hidden=true;
+previewPanel.setAttribute('aria-label',label('Превью генерации','Generation preview'));
+previewPanel.innerHTML=`
+  <div class="studio-preview-heading"><strong>${label('Превью генерации','Generation preview')}</strong><button type="button" data-close>${label('Свернуть','Minimize')}</button></div>
+  <p data-status role="status"><span data-context></span><span data-phase></span></p>
+  <p data-preview-note hidden></p>
+  <div class="studio-preview-body">
+    <video data-video muted loop playsinline controls hidden></video>
+    <section class="studio-preview-editor" aria-label="${label('Правка превью','Edit preview')}" hidden>
+      <label>${label('Способ правки','Edit method')}<select data-edit-mode>
+        <option value="writer">${label('Сценаристу','Tell the writer')}</option>
+        <option value="prompt">${label('Промпт','Prompt')}</option>
+        <option value="seed">${label('Только сид','Seed only')}</option>
+      </select></label>
+      <label data-feedback-label>${label('Что изменить?','What should change?')}<textarea data-feedback rows="3"></textarea></label>
+      <label data-prompt-label hidden>${label('Промпт','Prompt')}<textarea data-prompt rows="5"></textarea></label>
+      <p data-current-seed></p>
+      <label>${label('Новый сид','New seed')}<input data-seed type="text" inputmode="numeric" autocomplete="off" placeholder="${label('Оставьте пустым для случайного сида','Leave blank for a random seed')}"></label>
+    </section>
+  </div>
+  <p data-error role="alert"></p>
+  <div class="studio-preview-buttons studio-preview-edit-actions" hidden>
+    <button type="button" class="primary" data-submit-revise>${label('Новое превью','New preview')}</button>
+    <button type="button" data-back>${label('Назад','Back')}</button>
+  </div>
+  <div class="studio-preview-buttons studio-preview-main-actions">
+    <button type="button" class="primary" data-approve>${label('Сгенерировать полное видео','Generate full video')}</button>
+    <button type="button" data-regenerate>${label('Перегенерировать превью','Regenerate preview')}</button>
+    <button type="button" data-revise>${label('Правка','Edit')}</button>
+    <button type="button" data-stale hidden>${label('Продолжить с прежними настройками','Continue previous settings')}</button>
+    <button type="button" data-cancel>${label('Отменить','Cancel')}</button>
+    <button type="button" data-retake-close hidden>${label('Закрыть','Close')}</button>
+  </div>`;
+const previewReopen=document.createElement('button');
+previewReopen.type='button';previewReopen.id='studio-preview-reopen';previewReopen.textContent=label('Открыть превью','Open preview');previewReopen.hidden=true;
+host.querySelector('.studio-progress-actions').append(previewReopen);document.body.append(previewPanel);
+const field=name=>previewPanel.querySelector('[data-'+name+']');
+const previewVideo=field('video'),previewError=field('error'),previewNote=field('preview-note'),previewEditor=previewPanel.querySelector('.studio-preview-editor');
+const editMode=field('edit-mode'),editFeedback=field('feedback'),editPrompt=field('prompt'),editSeed=field('seed'),editSubmit=field('submit-revise'),editBack=field('back');
+const previewApprove=field('approve'),previewCancel=field('cancel'),previewStaleButton=field('stale'),previewRegenerate=field('regenerate'),previewRetakeClose=field('retake-close'),previewRevise=field('revise');
+const editActions=previewPanel.querySelector('.studio-preview-edit-actions'),mainActions=previewPanel.querySelector('.studio-preview-main-actions');
+let previewJob=null,previewClosed=false,previewBusy=false,previewStale=false,previewEditing=false,quickRetake=false;
+let previewKey=null,editKey=null,generation=0,retakeAccepted=false,retakeFailed=false,retryable=false,attempt=0,previewNumber=1;
+const draftPrefix='studio:preview-edit:v2:';
+const pendingKey=draftPrefix+'pending';
+function stored(key){try{return JSON.parse(window.sessionStorage?.getItem(key)||'null');}catch{return null;}}
+function storePreview(key,value){try{if(value==null)window.sessionStorage?.removeItem(key);else window.sessionStorage?.setItem(key,JSON.stringify(value));}catch{}}
+function jobKey(j){
+  return j?.id&&j.project_id&&Number.isInteger(j.scene_index)&&j.take_id?JSON.stringify([j.id,j.project_id,j.scene_index,j.take_id]):null;
+}
+function saveEditDraft(){
+  if(!editKey||editKey!==previewKey)return;
+  storePreview(draftPrefix+editKey,{mode:editMode.value,feedback:editFeedback.value,prompt:editPrompt.value,seed:editSeed.value,current:field('current-seed').textContent});
+}
+function restoreEditDraft(d){
+  editKey=previewKey;editMode.value=['writer','prompt','seed'].includes(d.mode)?d.mode:'writer';
+  editFeedback.value=d.feedback||'';editPrompt.value=d.prompt||'';editSeed.value=d.seed||'';
+  field('current-seed').textContent=d.current||'';drawEditMode();
+}
+function drawEditMode(){field('feedback-label').hidden=editMode.value!=='writer';field('prompt-label').hidden=editMode.value!=='prompt';}
+editMode.onchange=()=>{drawEditMode();saveEditDraft();};
+editFeedback.oninput=editPrompt.oninput=editSeed.oninput=saveEditDraft;
+function clearVideo(){
+  if(previewVideo.getAttribute('src')){previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load?.();}
+  previewVideo.hidden=true;
+}
+function resetPreview(){
+  // Invalidate pending editor, writer and status responses, including A → B → A.
+  generation++;clearVideo();
+  previewJob=previewKey=editKey=null;
+  previewBusy=previewEditing=previewClosed=previewStale=quickRetake=false;
+  retakeAccepted=retakeFailed=retryable=false;attempt=0;previewNumber=1;
+  editMode.value='writer';editFeedback.value=editPrompt.value=editSeed.value='';
+  field('current-seed').textContent=previewError.textContent='';
+  previewPanel.hidden=previewReopen.hidden=true;
+}
+function backToPreview(){
+  if(previewBusy)return;
+  saveEditDraft();
+  if(retakeFailed){trackRetake(null);resetPreview();draw();return;}
+  if(retakeAccepted){field('close').onclick();return;}
+  previewEditing=false;previewError.textContent='';draw();if(!previewRevise.hidden)previewRevise.focus();
+}
+editBack.onclick=previewRetakeClose.onclick=backToPreview;
+field('close').onclick=()=>{previewClosed=true;previewVideo.pause();previewPanel.hidden=true;previewReopen.hidden=false;draw();previewReopen.focus();};
+previewReopen.onclick=()=>{previewClosed=false;previewPanel.hidden=false;previewReopen.hidden=true;draw();if(!previewVideo.hidden)previewVideo.play().catch(()=>{});field('close').focus();};
+function positionPreview(){
+  const width=window.innerWidth,height=window.innerHeight;if(!width||!height)return;
+  const viewer=document.querySelector('.viewer')?.getBoundingClientRect(),bar=host.getBoundingClientRect();
+  const center=width<=650||!viewer||viewer.right<=0||viewer.left>=width?width/2:(Math.max(0,viewer.left)+Math.min(width,viewer.right))/2;
+  previewPanel.style.setProperty('--preview-center-x',center+'px');
+  previewPanel.style.setProperty('--preview-safe-top',Math.max(8,Math.min(height-80,bar.bottom+8))+'px');
+}
+window.addEventListener?.('resize',positionPreview);window.addEventListener?.('scroll',positionPreview,{passive:true});
+function isLivePreview(j){return j&&['running','queued'].includes(j.status)&&['preparing','ready'].includes(j.preview?.state)&&!j.preview_retake;}
+const awaitingDecision=j=>isLivePreview(j)&&j.preview.state==='ready';
+window.studioPausedPreview=(projectId,sceneIndex)=>(status.jobs||[]).find(j=>j.project_id===projectId&&(sceneIndex==null||j.scene_index===sceneIndex)&&awaitingDecision(j))?.preview;
+let pausedSignature='';
+function stepText(p){
+  return Number.isFinite(p?.step)&&Number.isFinite(p.steps)?label(` · шаг ${p.step} из ${p.steps}`,` · step ${p.step} of ${p.steps}`):'';
+}
+window.studioPausedPreviewLabel=p=>label('Ждём решения','Waiting for your decision')+stepText(p);
+function previewContext(job){
+  const scene=Number.isInteger(job.scene_index)?label('Сцена ','Scene ')+(job.scene_index+1):'';
+  return [job.project_title,scene,label('Превью ','Preview ')+previewNumber].filter(Boolean).join(' · ');
+}
+let submitted=stored(pendingKey),lastHeartbeat=0,decisionPending=false;
+function trackRetake(value){submitted=value;storePreview(pendingKey,value);}
+function previewUrl(job){return '/api/jobs/'+encodeURIComponent(job.id)+'/preview';}
+function heartbeat(){
+  if(!isLivePreview(previewJob)||previewJob.preview.state!=='ready'||submitted||decisionPending||Date.now()-lastHeartbeat<25000)return;
+  lastHeartbeat=Date.now();
+  fetch(previewUrl(previewJob),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'keepalive'})}).catch(()=>{});
+}
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)heartbeat();});
+function retakeStatus(source,all){
+  const info=source.preview_retake;
+  if(!info||info.attempt<submitted.attempt){
+    // Let the first poll catch up with the POST. If it never reached the
+    // service, return to the confirmed draft or earlier failed attempt.
+    if(Date.now()-submitted.since<15000)return {};
+    if(!info)return null;
+    if(info.state==='failed'&&submitted.confirmed)return {error:label('Не удалось подтвердить повтор. Проверьте состояние сцены.','Retry status is unknown. Check the scene.')};
+    trackRetake({...submitted,attempt:info.attempt,confirmed:true});
+  }
+  const ids=[info.writer_job_id,info.render_job_id,info.job_id].filter(Boolean);
+  const related=all.filter(j=>ids.includes(j.id));
+  const failed=related.find(j=>['failed','interrupted','cancelled'].includes(j.status));
+  if(info.state==='failed'||failed){
+    return {error:info.error||failed?.message||label('Проверьте параметры сцены.','Check the scene settings.'),retryable:info.state==='failed'&&info.retryable===true,attempt:info.attempt};
+  }
+  if(related.some(j=>active(j)))return {};
+  if(info.state==='started'&&info.render_job_id&&related.some(j=>j.id===info.render_job_id&&j.status==='completed'))return null;
+  // A missing child is transient while the service starts a render. Do not
+  // keep an abandoned parent in the foreground indefinitely after a restart.
+  if(Date.now()-submitted.since>125000)return {error:label('Нет активного задания. Запустите превью из сцены.','No active job. Start a preview from the scene.')};
+  return {};
+}
+function drawPreview(jobs,recent=[]){
+  const all=[...jobs,...recent],source=submitted&&all.find(j=>jobKey(j)===submitted.key);
+  const live=jobs.filter(isLivePreview);
+  const next=source&&source.preview_retake?.attempt>=submitted.attempt&&live.find(j=>j.id===source.preview_retake.render_job_id&&j.project_id===source.project_id&&j.scene_index===source.scene_index);
+  const follow=source&&!next?retakeStatus(source,all):null;
+  const job=next||live.find(j=>jobKey(j)===previewKey)||live[0]||(follow?source:null);
+  if(!job){
+    if(submitted&&Array.isArray(status.jobs))trackRetake(null);
+    if(previewJob)resetPreview();return;
+  }
+  const key=jobKey(job),following=!!follow&&job===source;
+  const number=next?submitted.number+1:following?submitted.number:null;
+  if(submitted&&!following){
+    if(next)storePreview(draftPrefix+submitted.key,null);
+    trackRetake(null);
+    retakeAccepted=retakeFailed=retryable=false;
+  }
+  if(!previewJob||previewJob.id!==job.id||previewKey!==key){
+    resetPreview();previewKey=key;lastHeartbeat=-Infinity;decisionPending=false;
+    previewNumber=number||stored(draftPrefix+'number:'+key)||1;
+    if(number&&key)storePreview(draftPrefix+'number:'+key,number);
+    if(following){
+      quickRetake=submitted.quick;
+      const draft=stored(draftPrefix+key);
+      if(!quickRetake&&draft){restoreEditDraft(draft);previewEditing=true;}
+    }
+  }
+  previewJob=job;
+  if(following){
+    if(follow.error&&(!retakeFailed||attempt!==follow.attempt)){
+      previewError.textContent=label('Прежняя генерация остановлена. ','The previous generation stopped. ')+wrProgressSystem(follow.error);
+    }
+    attempt=follow.attempt||submitted.attempt;
+    if(attempt>submitted.attempt)trackRetake({...submitted,attempt,confirmed:true});
+    retakeFailed=!!follow.error;retakeAccepted=!retakeFailed;
+    retryable=!!follow.retryable&&(quickRetake||editKey===key);
+  }
+  const p=job.preview||{},ready=!following&&isLivePreview(job)&&p.state==='ready';
+  positionPreview();previewPanel.hidden=previewClosed;previewReopen.hidden=!previewClosed;
+  field('context').textContent=previewContext(job);
+  field('context').title=field('context').textContent;
+  field('phase').textContent=retakeFailed?label('Не удалось запустить превью','Preview failed'):
+    retakeAccepted?label('Запускаем новое превью…','Starting a new preview…'):
+    ready?window.studioPausedPreviewLabel(p):label('Готовим превью…','Preparing preview…')+stepText(p);
+  previewNote.hidden=!ready;
+  previewNote.textContent=previewEditing?
+    label('Новое превью заменит текущее. Сид изменится автоматически, если не указать свой.','The new preview replaces this one. A new seed is chosen unless you enter one.'):
+    label('Черновик без звука. Полное видео продолжит этот дубль. Перегенерация заменит его с тем же промптом и новым сидом.','Silent draft. Full video continues this take. Regeneration replaces it using the same prompt and a new seed.');
+  if(ready)previewNote.textContent+=label(' GPU занят. Без связи со Studio расчёт остановится через 10 минут.',' GPU in use. Generation stops after 10 minutes without a connection to Studio.');
+  previewEditor.hidden=!previewEditing;
+  editActions.hidden=!previewEditing;mainActions.hidden=previewEditing;
+  previewRevise.hidden=previewRegenerate.hidden=!ready||previewEditing;
+  previewRevise.disabled=previewRegenerate.disabled=previewBusy;
+  previewRetakeClose.hidden=previewEditing||!following;
+  previewRetakeClose.textContent=retakeAccepted?label('Скрыть ожидание','Hide waiting'):label('Закрыть','Close');
+  previewRetakeClose.disabled=previewBusy;
+  previewApprove.hidden=previewEditing||following||previewStale;
+  previewStaleButton.hidden=!previewStale||previewEditing||following;
+  previewStaleButton.disabled=previewBusy;previewApprove.disabled=!ready||previewBusy;
+  previewCancel.hidden=previewEditing||following;previewCancel.disabled=previewBusy;
+  editSubmit.hidden=retakeFailed&&!retryable;
+  editSubmit.disabled=previewBusy||retakeAccepted||(!ready&&!retryable);
+  editSubmit.textContent=retakeFailed?label('Повторить с этими правками','Retry with these edits'):label('Новое превью','New preview');
+  editBack.disabled=previewBusy;
+  editBack.textContent=retakeAccepted?label('Скрыть ожидание','Hide waiting'):retakeFailed?label('Закрыть','Close'):label('Назад','Back');
+  editMode.disabled=editFeedback.disabled=editPrompt.disabled=editSeed.disabled=previewBusy||retakeAccepted;
+  if(!ready){clearVideo();return;}
+  previewVideo.hidden=false;
+  const url=previewUrl(job);
+  if(previewVideo.getAttribute('src')!==url){previewVideo.src=url;if(!previewClosed)previewVideo.play().catch(()=>{});}
+  heartbeat();
+}
+async function refreshPreview(epoch){
+  const previous=status;
+  const response=await fetch('/api/status',{cache:'no-store'});
+  if(!response.ok)throw Error(label('Не удалось обновить состояние задания','Could not refresh job status'));
+  const update=await response.json();
+  if(epoch===generation&&previous===status)status=update;
+}
+async function previewAction(action,confirmStale=false){
+  if(!isLivePreview(previewJob)||previewBusy||retakeFailed||retakeAccepted)return;
+  if(action==='approve'&&!confirmStale&&window.studioPreviewHasDraft?.(previewJob.project_id)){
+    previewStale=true;previewError.textContent=label('Несохранённые изменения не войдут в этот расчёт. Продолжение использует прежние настройки и материалы.','Unsaved changes are not included. Continuing will use the earlier settings and materials.');draw();return;
+  }
+  const epoch=generation;
+  previewBusy=true;decisionPending=true;previewError.textContent='';draw();
+  try{
+    const response=await fetch(previewUrl(previewJob),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(confirmStale?{action,confirm_stale:true}:{action})});
+    const data=await response.json();if(epoch!==generation)return;
+    if(!response.ok&&data.code==='preview_stale'){
+      previewStale=true;previewError.textContent=label('Проект изменился после запуска превью. Продолжение использует прежние настройки и материалы.','The project changed after this preview started. Continuing will use the earlier settings and materials.');return;
+    }
+    if(!response.ok)throw Error(data.error||label('Не удалось выполнить действие','Action failed'));
+    await refreshPreview(epoch);
+  }catch(error){if(epoch===generation)previewError.textContent=wrProgressSystem(error.message);}
+  finally{if(epoch===generation){previewBusy=false;decisionPending=false;draw();}}
+}
+async function openPreviewEditor(){
+  if(!isLivePreview(previewJob)||previewJob.preview.state!=='ready'||previewBusy||retakeAccepted)return;
+  const epoch=generation,id=previewJob.id;
+  previewBusy=true;previewError.textContent='';draw();
+  try{
+    const response=await fetch(previewUrl(previewJob)+'/edit',{cache:'no-store'});
+    const data=await response.json();if(epoch!==generation)return;
+    if(!response.ok)throw Error(data.error||label('Не удалось получить настройки превью.','Could not load preview settings.'));
+    if(!previewKey||jobKey({...data,id:data.job_id||id})!==previewKey||!isLivePreview(previewJob)||previewJob.preview.state!=='ready'){
+      throw Error(label('Превью изменилось. Откройте правку заново.','Preview changed. Open the editor again.'));
+    }
+    restoreEditDraft(stored(draftPrefix+previewKey)||{prompt:data.prompt});
+    field('current-seed').textContent=label('Текущий сид: ','Current seed: ')+String(data.seed??'—');
+    saveEditDraft();previewEditing=true;
+  }catch(error){if(epoch===generation)previewError.textContent=wrProgressSystem(error.message);}
+  finally{
+    if(epoch===generation){
+      previewBusy=false;draw();
+      if(previewEditing&&!previewClosed)(editMode.value==='prompt'?editPrompt:editMode.value==='seed'?editSeed:editFeedback).focus();
+    }
+  }
+}
+async function submitPreviewEdit(quick=false){
+  if(!previewJob||previewBusy||retakeAccepted||(!quick&&!previewEditing))return;
+  const epoch=generation,key=previewKey,retrying=retakeFailed,expectedAttempt=attempt;
+  function canSend(){
+    if(!key||key!==jobKey(previewJob)||(!quick&&editKey!==key))return false;
+    if(retrying)return retakeFailed&&retryable&&attempt===expectedAttempt;
+    return isLivePreview(previewJob)&&previewJob.preview.state==='ready';
+  }
+  if(!canSend()){previewError.textContent=label('Проверьте выбранное превью и откройте правку заново.','Check the selected preview and reopen the editor.');return;}
+  const mode=quick?'seed':editMode.value,seedText=quick?'':editSeed.value.trim(),feedback=editFeedback.value.trim(),prompt=editPrompt.value;
+  if(!['writer','prompt','seed'].includes(mode)){previewError.textContent=label('Выберите способ правки.','Choose an edit mode.');return;}
+  if(mode==='writer'&&!feedback){previewError.textContent=label('Напишите, что изменить.','Describe what to change.');editFeedback.focus();return;}
+  if(mode==='prompt'&&!prompt.trim()){previewError.textContent=label('Введите промпт.','Enter a prompt.');editPrompt.focus();return;}
+  if(seedText&&(!/^\d+$/.test(seedText)||!Number.isSafeInteger(Number(seedText)))){
+    previewError.textContent=label('Введите целый сид от 0 до 9007199254740991 или оставьте поле пустым.','Enter a whole seed from 0 to 9007199254740991, or leave it blank.');editSeed.focus();return;
+  }
+  const payload={action:'revise',mode,...(mode==='writer'?{feedback}:mode==='prompt'?{prompt}:{}),...(seedText?{seed:Number(seedText)}:{})};
+  if(retrying)Object.assign(payload,{retry:true,attempt:expectedAttempt});
+  previewBusy=true;previewError.textContent='';saveEditDraft();draw();
+  try{
+    if(mode==='writer'){
+      if(!window.localWriter?.ensure)throw Error(label('Настройки сценариста недоступны. Откройте раздел видео и повторите.','Writer settings are unavailable. Open the video workspace and try again.'));
+      await window.localWriter.ensure();
+    }
+    if(epoch!==generation||!canSend())return;
+    // The status poll (or a reload) can observe cancellation of the old
+    // render before the POST response arrives. Bind the request first.
+    const previous=submitted;
+    trackRetake({key,quick,attempt:expectedAttempt+1,number:previewNumber,since:Date.now()});
+    const response=await fetch(previewUrl(previewJob),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await response.json();if(epoch!==generation)return;
+    if(!response.ok){
+      trackRetake(previous);
+      retakeAccepted=false;retakeFailed=retrying;attempt=expectedAttempt;
+      throw Error(data.error||label('Не удалось запустить новое превью.','Could not start a new preview.'));
+    }
+    if(data.job_id!==previewJob.id||data.attempt<attempt)return;
+    attempt=data.attempt||1;
+    trackRetake({key,quick,attempt,number:previewNumber,since:Date.now(),confirmed:true});
+    retakeFailed=data.status==='failed';retakeAccepted=!retakeFailed;
+    quickRetake=quick;retryable=retakeFailed&&data.retryable;
+    previewError.textContent=retakeFailed?wrProgressSystem(data.error):'';
+    try{await refreshPreview(epoch);}
+    catch{if(epoch===generation)previewError.textContent=label('Запрос принят. Ждём обновления состояния задания.','Request accepted. Waiting to reconnect to job status.');}
+  }catch(error){if(epoch===generation)previewError.textContent=wrProgressSystem(error.message);}
+  finally{if(epoch===generation){previewBusy=false;draw();}}
+}
+previewRevise.onclick=openPreviewEditor;editSubmit.onclick=()=>submitPreviewEdit();previewRegenerate.onclick=()=>submitPreviewEdit(true);
+previewApprove.onclick=()=>previewAction('approve');previewStaleButton.onclick=()=>previewAction('approve',true);previewCancel.onclick=()=>previewAction('cancel');
 function draw(){
   recoveryWarning.textContent=(status.startup_warnings||[]).join(' ');recoveryWarning.hidden=!recoveryWarning.textContent;
-  const jobs=status.jobs||[],recent=status.recent_jobs||[];
+  const jobs=status.jobs||[],recent=status.recent_jobs||[];drawPreview(jobs,recent);
   current=jobs.find(j=>j.id===choice)||jobs.find(j=>j.kind==='continuous_video'&&active(j))||jobs[0]||recent[0]||null;
   if(current){const summary=recent.find(j=>j.id===current.id);if(summary)current={...current,...summary};}
   const sig=JSON.stringify(jobs.map(j=>[j.id,j.project_title,j.message]));
@@ -197,15 +507,24 @@ function draw(){
   if(view&&child&&child.stage!=='download_vae'){const part=[wrProgressSystem(child.message),wrProgressSystem(child.stage),Number.isFinite(child.step)&&Number.isFinite(child.steps)&&child.steps>0?`${globalThis.studioEnglish?"Step ":"Шаг "}${child.step}${globalThis.studioEnglish?" of ":" из "}${child.steps}`:''].filter(Boolean).join(' · ');if(part)view.details=[view.details,part].filter(Boolean).join(' · ');}
   const downloadJob=[child,current].find(job=>active(job)&&job?.stage==='download_vae'&&job.download_vae);
   // Engine recovery has its own shared controls. Keep this strip for jobs.
-  const idle=!override&&!view?.active&&!view?.failed&&!current?.warnings?.length&&status.renderer?.status!=='starting';
+  const paused=awaitingDecision(current)?current.preview:null;
+  const expired=!!current?.preview?.expired&&!view?.active;
+  const idle=!expired&&!previewJob&&!override&&!view?.active&&!view?.failed&&!current?.warnings?.length&&status.renderer?.status!=='starting';
   host.classList.toggle('is-idle',idle);
   $('studio-progress-title').textContent=override?(problem?(globalThis.studioEnglish?"Could not complete the action":'Не удалось выполнить действие'):(globalThis.studioEnglish?"Preparation":'Подготовка')):view?(idle?(globalThis.studioEnglish?"Last job: ":'Последнее задание: '):'')+view.title:(status.renderer?.status==='starting'?(globalThis.studioEnglish?"MiniMax is starting…":'MiniMax запускается…'):status.engine_online?(globalThis.studioEnglish?"MiniMax ready":'MiniMax готов'):(globalThis.studioEnglish?"Ready to start automatically":'Готов к автоматическому запуску'));
   if(!override&&!view&&status.renderer?.status==='error')
     $('studio-progress-title').textContent=globalThis.studioEnglish?'Video engine unavailable':'Видеодвижок недоступен';
   $('studio-progress-message').textContent=override||(downloadJob===current?'':view?.message)||(downloadJob===current?'':(globalThis.studioEnglish?"No active jobs. Progress will appear here.":'Активных заданий нет. Здесь появится ход выполнения.'));
-  $('studio-progress-detail').textContent=override?'':view?.details||'';
-  generationInfo.textContent=view?.generation||'';generationInfo.hidden=!!override||!view?.generation;
-  const featureItems=override?[]:idle?[]:[...(view?.features||[])];
+  if(!override&&paused){
+    $('studio-progress-title').textContent=window.studioPausedPreviewLabel(paused);
+    $('studio-progress-message').textContent=previewContext(current)+(previewClosed?label(' · Откройте превью, чтобы продолжить или отменить.',' · Open the preview to continue or cancel.'):'');
+  }else if(!override&&expired){
+    $('studio-progress-title').textContent=label('Пауза завершена · GPU освобождён','Preview expired · GPU released');
+    $('studio-progress-message').textContent=label('После 10 минут без связи со Studio расчёт остановлен. Запустите превью заново из сцены.','Generation stopped after 10 minutes without a connection to Studio. Start a new preview from the scene.');
+  }
+  $('studio-progress-detail').textContent=override||expired||paused?'':view?.details||'';
+  generationInfo.textContent=view?.generation||'';generationInfo.hidden=!!override||expired||!view?.generation;
+  const featureItems=override||expired||idle?[]:[...(view?.features||[])];
   drawFeatures(featureItems);
   vaeDownload.hidden=!!override||!downloadJob;
   let downloadProgress=null;
@@ -224,8 +543,8 @@ function draw(){
   renderDownloads(downloadJob?.download_vae);
   host.classList.toggle('error',!!problem||(!override&&!!view?.failed));
   const bar=$('studio-progress-bar');bar.hidden=!pending&&!view?.active;
-  if(!override&&downloadJob&&downloadProgress!==null)bar.value=downloadProgress;else if(!override&&!downloadJob&&view?.progress!=null)bar.value=view.progress;else bar.removeAttribute('value');
-  const tech=$('studio-progress-technical');tech.hidden=!!override||(!view?.technical&&!view?.generation);tech.querySelector('span').textContent=view?.technical||'';
+  if(paused&&paused.steps>0)bar.value=paused.step/paused.steps;else if(!override&&downloadJob&&downloadProgress!==null)bar.value=downloadProgress;else if(!override&&!downloadJob&&view?.progress!=null)bar.value=view.progress;else bar.removeAttribute('value');
+  const tech=$('studio-progress-technical');tech.hidden=!!override||expired||(!view?.technical&&!view?.generation);tech.querySelector('span').textContent=view?.technical||'';
   $('studio-progress-cancel').hidden=!!override||!view?.active||!current?.owned;
   $('studio-progress-cancel').disabled=current?.status==='cancelling';
   $('studio-progress-recover').hidden=!!override||!view?.recover||jobs.length>0;
@@ -236,9 +555,10 @@ function draw(){
   $('studio-progress-title').title=$('studio-progress-title').textContent;
   host.classList.toggle('progress-running',!!view?.active&&!override&&!view.forceStop&&!current.warnings?.length);
   compactView(!!view?.active&&!override&&!view.forceStop&&!current.warnings?.length);
+  if(previewJob&&!previewClosed)positionPreview();
   if(!brief.hidden){
     const job=child&&active(child)?child:current,writer=job.writer_progress;
-    phase.textContent=job.writer_waiting?(globalThis.studioEnglish?'Writer':'Сценарист'):
+    phase.textContent=paused?window.studioPausedPreviewLabel(paused):job.writer_waiting?(globalThis.studioEnglish?'Writer':'Сценарист'):
       wrProgressSystem(job.message||job.stage||view.message);
     const bits=[];
     if(job.writer_waiting&&writer){
@@ -248,19 +568,32 @@ function draw(){
       if(writer.context)bits.push((globalThis.studioEnglish?'ctx ':'контекст ')+writer.context.toLocaleString(globalThis.studioEnglish?'en-US':'ru-RU'));
       if(Number.isFinite(writer.tokens_per_second))bits.push(writer.tokens_per_second.toFixed(1)+(globalThis.studioEnglish?' tok/s':' ток/с'));
     }
-    if(!job.writer_waiting&&Number.isFinite(job.step)&&job.steps>0)bits.push(job.step+'/'+job.steps);
-    if(bar.hasAttribute('value'))bits.push(Math.floor(bar.value*100)+'%');
+    if(!paused&&!job.writer_waiting&&Number.isFinite(job.step)&&job.steps>0)bits.push(job.step+'/'+job.steps);
+    if(!paused&&bar.hasAttribute('value'))bits.push(Math.floor(bar.value*100)+'%');
     const sec=Math.max(0,Math.floor((Date.now()-Date.parse(current.created_at))/1000));
-    if(Number.isFinite(sec)&&sec>=0)bits.push(Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
+    if(!paused&&Number.isFinite(sec)&&sec>=0)bits.push(Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
+    if(paused)bits.push(current.project_title||'');
     stats.textContent=bits.join(' · ');
     brief.title=[view.title,phase.textContent,view.details].filter(Boolean).join(' · ');
     fold.title=fold.getAttribute('aria-label')+' · '+view.title;
   }
+  const waiting=jobs.filter(awaitingDecision).map(jobKey).join('|');
+  if(pausedSignature!==waiting){
+    pausedSignature=waiting;
+    window.studioPreviewStatusChanged?.();
+  }
 }
 async function action(suffix){
   if(!current)return;const id=current.id,button=$('studio-progress-'+(suffix==='cancel'?'cancel':suffix==='save-output'?'save':suffix==='force-stop'?'force':'recover'));button.disabled=true;
-  try{const response=await fetch('/api/jobs/'+encodeURIComponent(id)+'/'+suffix,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(suffix==='force-stop'?{confirmed:true}:{})});const data=await response.json();if(!response.ok)throw Error(data.error||(globalThis.studioEnglish?"Action failed":'Действие не выполнено'));problem='';status=await (await fetch('/api/status')).json();draw();}
-  catch(e){problem=e.message;draw();}finally{button.disabled=false;}
+  const epoch=generation;
+  try{
+    const response=await fetch('/api/jobs/'+encodeURIComponent(id)+'/'+suffix,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(suffix==='force-stop'?{confirmed:true}:{})});
+    const data=await response.json();
+    if(epoch!==generation||id!==current?.id)return;
+    if(!response.ok)throw Error(data.error||label('Действие не выполнено','Action failed'));
+    problem='';await refreshPreview(epoch);draw();
+  }catch(e){if(epoch===generation&&id===current?.id){problem=e.message;draw();}}
+  finally{if(epoch===generation&&id===current?.id)button.disabled=false;}
 }
 $('studio-progress-cancel').onclick=()=>action('cancel');$('studio-progress-recover').onclick=()=>{
   if(current?.partial_sampler_recovery?.length&&!current.engine_prompt_completed&&!current.sample_recovery_available){rawButton.click();return;}

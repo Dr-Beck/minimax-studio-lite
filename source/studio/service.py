@@ -150,7 +150,11 @@ class Service:
         job["updated_at"] = now()
         atomic_json(self.store.data / "jobs" / (job["id"] + ".json"), job)
         if hasattr(self, 'events'):
-            self.events.publish(job)
+            if isinstance(job.get('preview_retake'), dict):
+                from .render_preview import public_job
+                self.events.publish(public_job(job))
+            else:
+                self.events.publish(job)
 
     def project(self, project_id):
         project = self.store.get(project_id)
@@ -178,6 +182,10 @@ class Service:
         from .job_attempt_errors import public_snapshot
         project["jobs"] = sorted([public_snapshot(job) for job in self.jobs.values() if job["project_id"] == project_id], key=lambda j: j["created_at"])
         for job in project["jobs"]:
+            job.pop('preview_settings', None)
+            if isinstance(job.get('preview_retake'), dict):
+                from .render_preview import public_retake
+                job['preview_retake'] = public_retake(job['preview_retake'])
             recoverable = job.get('status') in ('failed', 'cancelled', 'interrupted')
             job['sample_recovery_available'] = recoverable and self.sample_recovery_available(job)
             job['partial_sampler_recovery'] = self.partial_sampler_recovery(job) if recoverable else []
@@ -214,16 +222,20 @@ class Service:
                 'node_title','node_id','progress_scope','download_vae','created_at','updated_at','owned',
                 'sample_recovery_available','engine_ready','result_take_id','analysis_path','analysis','postprocess_operation','submitted','engine_prompt_completed','scene_index','clip_chat','clip_prepare','clip_replacement','save_warning',
                 'writer_waiting','writer_started_at','writer_timeout_seconds','writer_progress','writer_stage','writer_attempt','writer_review_changed','progress_updated_at',
-                'submit_started_at','cancel_requested_at','engine_error','error_details','warnings','memory_release','intent_review')
+                'submit_started_at','cancel_requested_at','engine_error','error_details','warnings','memory_release','intent_review','preview','preview_retake','preview_requested','take_id')
         writer_progress=self.settings.local_writer.status().get('progress')
         with self.store.lock:
             recent=sorted(self.jobs.values(),key=lambda j:j.get('updated_at',j.get('created_at','')),reverse=True)
             summaries=[]
+            titles = {}
             for job in recent:
                 from .job_attempt_errors import public_snapshot
                 snapshot_fields = (*fields, 'prompt_id', 'engine_error_at', 'previous_attempt_errors')
                 shown = public_snapshot({k: job[k] for k in snapshot_fields if k in job})
                 row={k:shown[k] for k in fields if k in shown and k!='clip_replacement'}
+                if isinstance(row.get('preview_retake'), dict):
+                    from .render_preview import public_retake
+                    row['preview_retake'] = public_retake(row['preview_retake'])
                 if 'previous_attempt_errors' in shown:
                     row['previous_attempt_errors'] = shown['previous_attempt_errors']
                 row['sample_recovery_available'] = self.sample_recovery_available(job)
@@ -233,6 +245,7 @@ class Service:
                 except StudioError:continue
                 if project.get('trashed_at') and job['status'] not in ACTIVE:continue
                 row.update(project_title=project.get('title','Проект'),workspace=project.get('workspace','video'))
+                titles[job['project_id']] = row['project_title']
                 take = next((t for s in project.get('scenes', []) for t in s.get('takes', []) if t['id'] == job.get('take_id')), None)
                 profile = (take or {}).get('config', {}).get('render_spec', {}).get('generation_profile', {})
                 if profile and job.get('kind') == 'render':
@@ -249,6 +262,17 @@ class Service:
                         row['single_film']=available_single_film(project,self.store.project_dir(project['id']),take.get('id'))
                 summaries.append(row)
                 if len(summaries)>=8:break
+            from .render_preview import public_job
+            active_jobs = [public_job(j) for j in self.jobs.values() if j["status"] in ACTIVE]
+            for active in active_jobs:
+                if active.get('preview'):
+                    pid = active['project_id']
+                    if pid not in titles:
+                        try:
+                            titles[pid] = self.store.get(pid).get('title', 'Проект')
+                        except StudioError:
+                            titles[pid] = 'Проект'
+                    active['project_title'] = titles[pid]
         from .build_metadata import metadata
         version, build = metadata(self.store.root)
         def download_status(manager):
@@ -260,7 +284,7 @@ class Service:
         return {"online": True, "version": version, "build_version": build.get('version'), "update_error": build.get('update_error'), "refmod_project_scope": True, "rife": capability(self.store.root, self.settings.get()), "bundled_runtime": (self.store.root / "bundle-manifest.json").is_file(), "root_hash": hashlib.sha256(str(self.store.root).lower().encode("utf-8")).hexdigest(), "engine_online": renderer["status"] == "ready", "message": renderer["message"],
                 "process_id": os.getpid(), "process_instance": PROCESS_INSTANCE, "desktop_mode": getattr(self, 'desktop_mode', False), "agent_mode": getattr(self, 'agent_mode', False),
                 "renderer": renderer, "storage_label": "Минимакс студия", "recent_jobs":summaries, "startup_warnings": getattr(self, 'startup_warnings', []), 'downloads':downloads,
-                "jobs": [copy.deepcopy(j) for j in self.jobs.values() if j["status"] in ACTIVE]}
+                "jobs": active_jobs}
 
     def checked(self, project_id, payload):
         project = self.store.get(project_id)
@@ -305,6 +329,9 @@ class Service:
         job_id = uid()
         job = {"id": job_id, "project_id": project["id"], "scene_index": index, "kind": kind, "status": "queued", "owned": True,
                "progress": None, "message": "Задание подготовлено", "created_at": now(), **(extra or {})}
+        if kind == 'render' and job.get('preview_token'):
+            job['preview_project_status_before'] = project['status']
+            job['preview_scene_status_before'] = project['scenes'][index]['status']
         from .author_context import external_author, prepared_id, request_id
         if request_id.get():job['agent_request_id']=request_id.get()
         if self.agent_mode or external_author.get():
@@ -329,6 +356,9 @@ class Service:
         self.persist_job(job)
         if not job.get("motion_direction"):
             self.store.save(project, kind + "_queued")
+        if job.get('preview_token'):
+            job['preview_revision'] = project['revision']
+            self.persist_job(job)
         if job.get('prepared_id'):
             job['prepared_revision'] = project['revision']
             self.persist_job(job)
@@ -391,7 +421,11 @@ class Service:
                 job = self.jobs[job_id]
                 if job['status'] in ACTIVE:
                     job.update(status='interrupted', message='Исполнитель завершился. Задание освобождено.')
-                self.events.publish(job)
+                if isinstance(job.get('preview_retake'), dict):
+                    from .render_preview import public_job
+                    self.events.publish(public_job(job))
+                else:
+                    self.events.publish(job)
 
     def release_idle_render_cache(self, job_id, *, finalizing=False):
         """Release only our idle renderer; never interrupt another GPU job."""
@@ -432,13 +466,26 @@ class Service:
                 from .job_attempt_errors import archive
                 archive(job, 'completed')
                 job.update(phase='completed', stage='Завершено', node_id=None, node_title=None, step=None, steps=None)
+            preview_cancelled = (status == 'cancelled' and job.get('preview_cancel_requested') is True
+                                 and job.get('preview', {}).get('state') != 'approved')
+            if preview_cancelled and job.get('preview', {}).get('expired'):
+                message = 'После 10 минут без связи с окном превью расчёт остановлен, видеокарта освобождена. Запустите превью заново.'
             preserve_take = job.get("kind") == "review" or job.get("preserve_completed_take") is True
             if status == 'completed' and job.get('face_notice'):
                 message = job['face_notice'] + ' ' + message
             if status == 'completed' and job.get('save_warning'):
                 message = job['save_warning']
+            if job.get('preview_token'):
+                from .render_preview import cleanup
+                cleanup(self, job)
             job.update(status=status, message=message, progress=1 if status == "completed" else None)
             self.persist_job(job)
+            delivered_preview_cancelled = (status == 'cancelled' and job.get('preview_cancel_requested') is True
+                                           and (job.get('preview_was_ready') is True or job.get('preview', {}).get('step') is not None))
+            if job.get('preview_retake_parent') and status != 'completed' and not delivered_preview_cancelled:
+                from .render_preview import retake_failed
+                retake_failed(self, job['preview_retake_parent'], message, child_id=job['id'],
+                              retryable=job['kind'] == 'rewrite' and status == 'failed')
             project = self.store.get(job["project_id"])
             if job.get("kind") == "continuous_video" and isinstance(project.get("continuous_video"), dict):
                 state = project["continuous_video"]
@@ -454,11 +501,15 @@ class Service:
                 from .results_gallery import sync_job_if_enabled
                 sync_job_if_enabled(self.store, project, job)
             owns_project = project.get("active_job_id") == job["id"]
+            deferred_reply = job.get('preview_retake_parent') and job.get('kind') == 'rewrite' and 'writer_result' in job
+            if deferred_reply and owns_project and project.get('status') == 'planning':
+                project['status'] = 'scenes'
             if project.get("active_job_id") == job["id"]:
                 parent = self.jobs.get(job.get('director_parent'), {})
                 project["active_job_id"] = parent['id'] if parent.get('status') in ACTIVE and parent.get('project_id') == project['id'] else None
             if status != "completed" and owns_project:
-                project["status"] = (job.get("project_status_before", "review") if preserve_take
+                project["status"] = (job.get('preview_project_status_before', 'scenes') if preview_cancelled else
+                                     job.get("project_status_before", "review") if preserve_take
                                      else ("interrupted" if status in ("cancelled", "interrupted") else "error"))
             if job.get('kind') == 'publish' and owns_project:
                 project['status'] = job['project_status_before']
@@ -468,9 +519,12 @@ class Service:
             if index is not None:
                 scene = project["scenes"][index]
                 owns_scene=scene.get('job_id')==job['id']
+                if deferred_reply and owns_scene and scene.get('status') == 'prompting':
+                    scene['status'] = 'accepted' if scene.get('accepted_take_id') else 'draft'
                 if owns_scene:scene["job_id"] = None
                 if status != "completed":
-                    if owns_scene:scene["status"] = ("accepted" if preserve_take and job.get("scene_was_accepted") else
+                    if owns_scene:scene["status"] = (job.get('preview_scene_status_before', 'draft') if preview_cancelled else
+                                       "accepted" if preserve_take and job.get("scene_was_accepted") else
                                        "review" if preserve_take else ("interrupted" if status in ("cancelled", "interrupted") else "error"))
                     for take in scene["takes"]:
                         if take["id"] == job.get("take_id") and not preserve_take:
@@ -500,6 +554,8 @@ class Service:
                 self.persist_job(job)
 
     def plan(self, project_id, payload):
+        from .render_preview import validate
+        validate(payload)
         with self.store.lock:
             project = self.checked(project_id, payload)
             if any(scene.get('accepted_take_id') or any(take.get('status') not in ('failed', 'cancelled', 'interrupted') for take in scene['takes']) for scene in project['scenes']):
@@ -509,9 +565,11 @@ class Service:
             auto_render = payload.get('auto_render') is True
             if auto_render and project['scene_count'] != 1:
                 raise StudioError('Создать видео сразу можно для одной сцены.')
-            return self.launch(project, "plan", self.plan_worker, extra={'auto_render': auto_render})
+            return self.launch(project, "plan", self.plan_worker, extra={'auto_render': auto_render, 'preview_requested': payload.get('preview') is True})
 
     def fresh_plan(self, project_id, payload):
+        from .render_preview import validate
+        validate(payload)
         import shutil
         import json
         with self.store.lock:
@@ -586,7 +644,7 @@ class Service:
                 fresh['reviewed_take'] = {'id': take_id, 'scene_index': index, 'prompt': previous_prompt,
                     'role': 'Previous prompt supplied as the baseline for the latest user correction; the prior project and take remain unchanged.'}
             self.store.save(fresh, "fresh_start")
-            result = self.launch(fresh, "plan", self.plan_worker, extra={'auto_render': auto_render})
+            result = self.launch(fresh, "plan", self.plan_worker, extra={'auto_render': auto_render, 'preview_requested': payload.get('preview') is True})
             return {"project_id": fresh["id"], **result}
 
     def writer_call(self, job, message, action):
@@ -708,13 +766,15 @@ class Service:
                 current = self.store.get(job['project_id'])
                 self.approve(current['id'], {'revision': current['revision']})
                 current = self.store.get(current['id'])
-                self.prepare_prompt(current['id'], index, {'revision': current['revision']}, auto_render=True)
+                self.prepare_prompt(current['id'], index, {'revision': current['revision'], 'preview': job.get('preview_requested') is True}, auto_render=True)
             except StudioError as exc:
                 current = self.store.get(job['project_id'])
                 current['notice'] = 'Сценарий сохранён. Видео не запущено: ' + str(exc)
                 self.store.save(current, 'video_start_deferred')
 
     def prepare_prompt(self, project_id, index, payload, auto_render=False):
+        from .render_preview import validate
+        validate(payload)
         with self.store.lock:
             project = self.checked(project_id, payload)
             project['plan_approved'] = True
@@ -729,7 +789,7 @@ class Service:
                     raise StudioError('Замечание должно быть текстом до 20000 символов.')
                 project = self.store.update(project_id, {'revision': project['revision'],
                     'scenes': [{'index': index, 'continuity_guide': feedback}]})
-            return self.launch(project, "prompt", self.prompt_worker, index, {"auto_render": bool(auto_render), 'reviewed_take_id': take_id, 'reuse_seed': payload.get('reuse_seed') is True})
+            return self.launch(project, "prompt", self.prompt_worker, index, {"auto_render": bool(auto_render), 'preview_requested': payload.get('preview') is True, 'reviewed_take_id': take_id, 'reuse_seed': payload.get('reuse_seed') is True})
 
     @staticmethod
     def feedback_problem(result, feedback, previous_prompt):
@@ -820,7 +880,7 @@ class Service:
             if job.get("auto_render") and not unchanged and not self.cancel_events[job['id']].is_set() and not self.closing.is_set():
                 try:
                     project = self.store.get(job["project_id"])
-                    self.render(job["project_id"], job["scene_index"], {"revision": project["revision"], 'reuse_seed': job.get('reuse_seed') is True})
+                    self.render(job["project_id"], job["scene_index"], {"revision": project["revision"], 'reuse_seed': job.get('reuse_seed') is True, 'preview': job.get('preview_requested') is True})
                 except StudioError as exc:
                     with self.store.lock:
                         project = self.store.get(job["project_id"])
@@ -870,7 +930,9 @@ class Service:
                 'description': 'Запустить со старым промптом, референсами и настройками этого дубля; новые данные останутся в проекте.'}}) from exc
         raise exc
 
-    def render(self, project_id, index, payload):
+    def render(self, project_id, index, payload, *, preview_source=None):
+        from .render_preview import validate
+        validate(payload)
         from .h3_terms import require
         require(self.store.root)
         with self.store.lock:
@@ -890,6 +952,8 @@ class Service:
             if not (fallback or fallback_parent) and scene.get('generation_mode', 'standard') == 'standard':
                 from .long_motion_worker import references, start
                 if references(project, index):
+                    if payload.get('preview') is True:
+                        raise StudioError('Превью для длинного движения пока недоступно. Запустите обычную генерацию или отключите дорожку движения и повторите превью.', 409)
                     return start(self, project_id, dict(payload, scene_index=index))
             previous_prompt = scene["prompt"]
             if not (fallback or fallback_parent or payload.get('motion_boundary_asset_id')):
@@ -915,6 +979,11 @@ class Service:
             else:
                 from .take_dependencies import with_historical_parent
                 render_project = copy.deepcopy(with_historical_parent(project, index, payload.get('motion_target_take_id')))
+            if preview_source is not None:
+                render_project = copy.deepcopy(preview_source['render_snapshot'])
+                render_project['scenes'][index]['prompt'] = scene['prompt']
+                render_project['scenes'][index]['seed'] = scene['seed']
+                render_project['scenes'][index]['seed_mode'] = scene.get('seed_mode', 'fixed')
             render_scene = render_project['scenes'][index]
             if fallback or fallback_parent:
                 from .seed_options import resolve_saved_profile_seed
@@ -953,8 +1022,14 @@ class Service:
             render_project = with_legacy_analysis(self.store, render_project, index, allow_analyze=True)
             render_scene = render_project['scenes'][index]
             render_project['_auto_download_vae'] = True
+            if payload.get('preview') is True:
+                from .render_preview import generation_settings
+                preview_settings = generation_settings(self, render_scene)
             graph, config = (self.engine.graph(render_project, index, take_id) if fallback or fallback_parent else
                              self.graph_with_alternative(render_project, index, take_id))
+            preview_token = None
+            if payload.get('preview') is True and ('204' in graph or (render_scene.get('generation') or {}).get('pipeline') == 'deno_7_1'):
+                raise StudioError('Превью для метода 7+1 пока недоступно. Запустите обычную генерацию или выберите стандартный метод.', 409)
             if render_scene.get('motion_boundary_parent_take_id'):
                 config['boundary_parent_take_id'] = render_scene['motion_boundary_parent_take_id']
             if fallback_parent:
@@ -969,6 +1044,9 @@ class Service:
             spec = config.get('render_spec', {})
             for label in missing_observations(spec.get('input_contract', {}), spec.get('prompt', '')):
                 config['warnings'].append(f'{label}: не удалось извлечь уверенные точки движения. Видео передано в H3, но подробная дорожка движения недоступна.')
+            if payload.get('preview') is True:
+                from .render_preview import prepare
+                preview_token = prepare(self, graph, config)
             folder = self.store.project_dir(project_id) / "takes" / take_id
             atomic_json(folder / "workflow.json", graph)
             from .take_recipe import snapshot
@@ -979,6 +1057,8 @@ class Service:
                                {"take_id": take_id, "prompt_id": str(uuid.uuid4()), "submitted": False,
                                 'generation_mode': __import__('studio.generation_label',fromlist=['describe']).describe(config),
                                 'phase': 'engine_start', "warnings": config['warnings'],
+                                **({'preview_token': preview_token, 'preview_settings': preview_settings,
+                                    'preview': {'state': 'preparing', 'url': None, 'step': None, 'steps': None, 'method': None}} if preview_token else {}),
                                 'render_snapshot': render_project})
 
     def ensure_engine(self, job):
@@ -1184,7 +1264,9 @@ class Service:
             self.persist_job(job)
         self.render_worker(job)
 
-    def rewrite(self, project_id, index, payload):
+    def rewrite(self, project_id, index, payload, *, preview_retake=None):
+        from .render_preview import validate
+        validate(payload)
         with self.store.lock:
             project = self.checked(project_id, payload)
             project['plan_approved'] = True
@@ -1194,7 +1276,9 @@ class Service:
             if not isinstance(feedback, str) or not feedback.strip() or len(feedback) > 20000:
                 raise StudioError("Напишите, что нужно изменить в сцене.")
             reviewed_take_id = payload.get('take_id')
-            if reviewed_take_id and not any(t['id'] == reviewed_take_id and t.get('status') == 'completed' for t in project['scenes'][index]['takes']):
+            preview_parent = self.jobs.get(preview_retake) if preview_retake else None
+            preview_take = bool(preview_parent and preview_parent.get('owned') and preview_parent.get('project_id') == project_id and preview_parent.get('scene_index') == index and preview_parent.get('take_id') == reviewed_take_id and preview_parent.get('status') == 'cancelled' and preview_parent.get('preview_retake', {}).get('state') == 'starting')
+            if reviewed_take_id and not preview_take and not any(t['id'] == reviewed_take_id and t.get('status') == 'completed' for t in project['scenes'][index]['takes']):
                 raise StudioError('Выберите готовый дубль, к которому относится замечание.', 409)
             # API callers receive the same durable instruction history as UI saves.
             from .director_context import current as director_context
@@ -1202,12 +1286,24 @@ class Service:
             project = self.store.update(project_id, {"revision": project["revision"],
                 "scenes": [{"index": index, "continuity_guide": feedback}]},
                 feedback_kind='director_review' if director_parent else 'instruction')
-            return self.launch(project, "rewrite", self.rewrite_worker, index, {"feedback": feedback, 'reviewed_take_id': reviewed_take_id, 'auto_render': payload.get('auto_render') is True,
+            return self.launch(project, "rewrite", self.rewrite_worker, index, {"feedback": feedback, 'reviewed_take_id': reviewed_take_id, 'auto_render': payload.get('auto_render') is True, 'preview_requested': payload.get('preview') is True, **({'preview_retake_parent': preview_retake} if preview_retake else {}),
                 'director_restage_guidance': (payload.get('director_restage_guidance')
                     if director_parent and isinstance(payload.get('director_restage_guidance'), str) else None)})
 
     def rewrite_worker(self, job):
-        project = self.store.get(job["project_id"])
+        from .render_preview import check_revision, retake_failed, retake_started
+        with self.store.lock:
+            project = self.store.get(job["project_id"])
+            parent_id = job.get('preview_retake_parent')
+            parent = self.jobs.get(parent_id) if parent_id else None
+            if parent_id:
+                if not parent:
+                    raise StudioError('Не найден исходный пробник. Запустите превью заново.', 409)
+                try:
+                    check_revision(self, parent, project, writer_id=job['id'])
+                except StudioError as exc:
+                    self.finish(job, 'cancelled', str(exc))
+                    return
         inputs = copy.deepcopy(self.writer_inputs(project))
         if job.get('director_parent'):
             from .auto_director import clean_director_feedback, independent_staging
@@ -1235,7 +1331,18 @@ class Service:
                 self.finish(job, "cancelled", "Новый промпт не применён.")
                 return
             self.record_intent_review(job, result)
-            if self.keep_newer_writer_inputs(job, inputs, result):return
+            if parent:
+                try:
+                    check_revision(self, parent, self.store.get(job['project_id']), writer_id=job['id'])
+                except StudioError as exc:
+                    job['writer_result'] = copy.deepcopy(result)
+                    self.finish(job, 'completed', 'Ответ сценариста сохранён отдельно в журнале задания. Новые правки пользователя оставлены в проекте.')
+                    retake_failed(self, parent_id, str(exc), child_id=job['id'])
+                    return
+            if self.keep_newer_writer_inputs(job, inputs, result):
+                if job.get('preview_retake_parent'):
+                    retake_failed(self, job['preview_retake_parent'], 'Промпт не применён: проект изменился во время работы сценариста.')
+                return
             project = self.store.get(job["project_id"])
             old_description = project['scenes'][job['scene_index']]['description']
             old_card = copy.deepcopy(project['scenes'][job['scene_index']].get('control_card'))
@@ -1284,16 +1391,33 @@ class Service:
                 project['notice'] = problem + (' Новый промпт не получен: повторите исправление сценаристом или вручную запустите прежний.' if unchanged else
                     ' Видео запускается с доступным промптом; проверьте результат.' if job.get('auto_render') else ' Проверьте промпт и при необходимости уточните замечание.')
             self.store.save(project, "prompt_rewritten")
+            if parent:
+                parent['preview_retake']['expected_revision'] = project['revision']
             self.finish(job, "completed", ('Замечание требует проверки; готовые дубли сохранены.' if problem else
                 'Промпт и описание сцены исправлены. Готовые дубли сохранены.'))
+            if job.get('preview_retake_parent') and unchanged:
+                retake_failed(self, parent_id, 'Сценарист не изменил промпт. Уточните замечание и повторите.', retryable=True)
             if job.get('auto_render') and not unchanged and not self.cancel_events[job['id']].is_set():
                 try:
                     current = self.store.get(job['project_id'])
-                    self.render(job['project_id'], job['scene_index'], {'revision': current['revision'], 'retake': True})
-                except StudioError as exc:
+                    options = {'revision': current['revision'], 'retake': True, 'preview': job.get('preview_requested') is True}
+                    if parent:
+                        options['seed'] = parent['preview_retake']['seed']
+                    receipt = (self.render(job['project_id'], job['scene_index'], options, preview_source=parent) if parent else
+                               self.render(job['project_id'], job['scene_index'], options))
+                    if parent:
+                        retake_started(self, parent, receipt['job_id'], 'render')
+                except Exception as exc:
+                    if not parent and not isinstance(exc, StudioError):
+                        raise
+                    message = str(exc) if isinstance(exc, StudioError) else 'Не удалось подготовить задание. Проверьте место на диске и доступ к файлам проекта.'
+                    if parent:
+                        retake_failed(self, parent_id, message, retryable=True, child_id=job['id'])
                     current = self.store.get(job['project_id'])
-                    current['notice'] = 'Исправление сохранено, но новый дубль не запущен: ' + str(exc)
+                    current['notice'] = 'Исправление сохранено, но новый дубль не запущен: ' + message
                     self.store.save(current, 'rewrite_render_deferred')
+                    if not isinstance(exc, StudioError):
+                        raise
 
 
     def render_worker(self, job):
@@ -1318,6 +1442,9 @@ class Service:
             job["engine_log_offset"] = log_path.stat().st_size if log_path.exists() else 0
             self.persist_job(job)
         try:
+            if job.get('preview_token'):
+                from .render_preview import refresh
+                refresh(self, job)
             result = self.engine.call("/prompt", {"prompt": graph, "prompt_id": job["prompt_id"], "client_id": self.client_id}, timeout=30)
             if result.get("node_errors") or result.get("error"):
                 raise StudioError("ComfyUI отклонил workflow: " + str(result.get("error", result.get("node_errors")))[:1000])
@@ -1331,6 +1458,30 @@ class Service:
         self.monitor_render(job)
 
     def monitor_render(self, job):
+        if not job.get('preview_token'):
+            return self._monitor_render(job)
+        from .render_preview import monitor
+        return monitor(self, job, lambda: self._monitor_render(job))
+
+    def _finish_engine_failure(self, job, entry):
+        from .render_preview import expected_cancellation
+        from .user_errors import render_failure
+        with self.store.lock:
+            requested = self.cancel_events[job['id']].is_set()
+            expected = expected_cancellation(job, entry)
+            message, details = render_failure(entry)
+            if job.get('preview_cancel_requested') and (details or job.get('engine_error')):
+                requested = expected
+            job['submitted'] = False
+            if expected:
+                from .job_attempt_errors import archive
+                archive(job, 'preview_cancelled')
+            else:
+                job['error_details'] = details
+            self.finish(job, 'cancelled' if requested else 'failed',
+                        'Генерация остановлена.' if requested else message)
+
+    def _monitor_render(self, job):
         missing_since = None
         timeout_since = None
         cancelling_since = None
@@ -1355,12 +1506,7 @@ class Service:
                             self.persist_job(job)
                         self.complete_take(job)
                     else:
-                        cancelled = self.cancel_events.get(job["id"], threading.Event()).is_set()
-                        from .user_errors import render_failure
-                        message, details = render_failure(entry)
-                        with self.store.lock:
-                            job.update(error_details=details, submitted=False)
-                        self.finish(job, "cancelled" if cancelled else "failed", "Генерация остановлена." if cancelled else message)
+                        self._finish_engine_failure(job, entry)
                     return
                 queue = self.engine.call("/queue")
                 with self.store.lock:
@@ -1371,10 +1517,7 @@ class Service:
                 running = any(row[1] == job["prompt_id"] for row in queue.get("queue_running", []))
                 if not pending and not running:
                     if job.get('engine_error'):
-                        from .user_errors import render_failure
-                        message,details=render_failure({'status':{'messages':[['execution_error',job['engine_error']]]}})
-                        job.update(error_details=details,submitted=False)
-                        self.finish(job,'failed',message)
+                        self._finish_engine_failure(job, {'status':{'messages':[['execution_error',job['engine_error']]]}})
                         return
                     if self.cancel_events.get(job["id"], threading.Event()).is_set():
                         job['submitted'] = False
@@ -1776,6 +1919,8 @@ class Service:
             renderer_url = ((execution or {}).get('renderer_url') or self.settings.get()['comfy_url']) if submitted else None
             prompt_id = job.get('prompt_id')
             kind = job['kind']
+            if job.get('preview_token') and job.get('preview', {}).get('state') in ('preparing', 'ready'):
+                job['preview_cancel_requested'] = True
             needs_history = kind == 'render' and submitted and not job.get('engine_prompt_completed')
             job.update(status='cancelling', message='Запрошена отмена…', cancel_requested_at=now())
             self.cancel_events.setdefault(job_id, threading.Event()).set()
@@ -2261,13 +2406,17 @@ class Service:
         closed_marker = self.store.root / 'runtime/desktop-closed.txt'
         forcibly_closed = closed_marker.is_file()
         for job in list(self.jobs.values()):
+            retake = job.get('preview_retake')
+            if isinstance(retake, dict) and (retake.get('state') in ('stopping', 'starting') or (retake.get('state') == 'started' and not retake.get('render_job_id'))):
+                retake.update(state='failed', error='Studio перезапущена. Правка сохранена; запустите новое превью вручную.')
+                self.persist_job(job)
             if job["status"] not in ACTIVE:
                 continue
             job["recovery_count"] = job.get("recovery_count", 0) + 1
             job["recovered_at"] = now()
             self.persist_job(job)
             self.cancel_events[job["id"]] = threading.Event()
-            if job["status"] == "cancelling":
+            if job["status"] == "cancelling" or job.get('preview_cancel_requested'):
                 self.cancel_events[job["id"]].set()
             if job['kind'] in ('director', 'continuous_video', 'sweep') or job.get('director_parent'):
                 self.cancel_events[job['id']].set()

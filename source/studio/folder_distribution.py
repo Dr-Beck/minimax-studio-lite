@@ -148,7 +148,7 @@ def refresh(root, *, code_only=True, additional_files=(), source_root=None, reso
         # runtime and weights. Never share writable files with a shadow build.
         runtime_dirs = tuple(d for d in directories if d not in CODE_DIRECTORIES)
         current = list(distribution_files(RESOURCE_ROOT, directories=runtime_dirs, include_files=False))
-        current.extend(distribution_files(CODE_ROOT, directories=CODE_DIRECTORIES))
+        current.extend(distribution_files(CODE_ROOT, directories=CODE_DIRECTORIES, resource_root=RESOURCE_ROOT))
     if edition == 'lite':
         from .model_free_bundle import no_weights
         current = [(p, n) for p, n in current if no_weights(n)]

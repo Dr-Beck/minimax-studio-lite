@@ -22,6 +22,13 @@ export class StudioError extends Error {
   constructor(message, details = {}) { super(message); this.name = 'StudioError'; this.details = details; this.status = details.status; }
 }
 
+// A failed revision is a valid receipt. Its error describes the earlier attempt.
+function isPreviewFailure(name,args,value) {
+  if (!Number.isSafeInteger(value.attempt) || value.attempt < 1 || typeof value.retryable !== 'boolean') return false;
+  return (name==='studio_read' && args.kind==='preview_edit' && value.status===undefined) ||
+    (name==='studio_do' && args.action==='preview_revise' && value.status==='failed');
+}
+
 // Every call is a separate CLI process. JSON goes through stdin, never shell arguments.
 export function createCliTransport({root = defaultRoot, python} = {}) {
   root = resolve(root);
@@ -43,7 +50,7 @@ export function createCliTransport({root = defaultRoot, python} = {}) {
       let value;
       try { value = JSON.parse(out.replace(/^\uFEFF/, '')); }
       catch { fail(new StudioError(`Studio CLI returned invalid JSON (exit ${code})`, {stderr:err.slice(0,2000)})); return; }
-      if (code !== 0 || value?.error) { fail(new StudioError(value?.error || `Studio CLI exited with ${code}`, value)); return; }
+      if (code !== 0 || (value?.error && !isPreviewFailure(name,args,value))) { fail(new StudioError(value?.error || `Studio CLI exited with ${code}`, value)); return; }
       settled = true; resolveCall(value);
     });
     try { child.stdin.end(JSON.stringify(args)); } catch (error) { fail(error); child.kill(); }
@@ -98,16 +105,16 @@ export function plan() {
     output(ref) { if (!results.has(ref)) throw new TypeError('result reference belongs to a different plan'); return structuredClone(validatePlan({version:1,source:ref.source,extend:ref.extend})); }
   };
 }
-function unwrap(result) {
+function unwrap(result,name,args) {
   if (result?.isError) throw new StudioError(result.structuredContent?.error || 'MCP tool failed', result.structuredContent || result);
   const value = result?.structuredContent ?? result;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new StudioError('Studio returned an invalid response');
-  if (value.error) throw new StudioError(value.error, value);
+  if (value.error && !isPreviewFailure(name,args,value)) throw new StudioError(value.error, value);
   return value;
 }
 export function createStudio(transport) {
   if (typeof transport !== 'function') throw new TypeError('transport must be a function');
-  const call = async (name, args) => unwrap(await transport(name, args));
+  const call = async (name, args) => unwrap(await transport(name, args),name,args);
   return {
     start: () => call('studio_start', {}),
     open: () => call('studio_open', {}),
@@ -124,6 +131,23 @@ export function createStudio(transport) {
     waitForJob: (jobId, {timeout = 600} = {}) => call('studio_read', {
       kind:'job', job_id:safeId(jobId,'jobId'), wait:true, timeout:positive(timeout,'timeout'), summary:true
     }),
+    previewEdit: (jobId, {projectId} = {}) => call('studio_read', {
+      kind:'preview_edit', job_id:safeId(jobId,'jobId'), ...(projectId === undefined ? {} : {project_id:safeId(projectId,'projectId')})
+    }),
+    previewRevise: (jobId, {requestId, projectId, mode, prompt, feedback, seed, retry, attempt} = {}) => {
+      safeId(jobId,'jobId'); safeId(requestId,'requestId');
+      if (projectId !== undefined) safeId(projectId,'projectId');
+      if (!['prompt','seed'].includes(mode)) throw new TypeError('mode must be prompt or seed; the agent is the external author');
+      if (mode === 'prompt') nonempty(prompt,'prompt');
+      if (feedback !== undefined && typeof feedback !== 'string') throw new TypeError('feedback must be a string');
+      if (seed !== undefined && !Number.isSafeInteger(seed)) throw new TypeError('seed must be a safe integer');
+      if (retry !== undefined && typeof retry !== 'boolean') throw new TypeError('retry must be boolean');
+      if (retry ? !Number.isSafeInteger(attempt) || attempt < 1 : attempt !== undefined)
+        throw new TypeError('retry requires retry=true and a positive failed attempt number');
+      return call('studio_do', {action:'preview_revise',request_id:requestId,...(projectId === undefined ? {} : {project_id:projectId}),
+        payload:{job_id:jobId,mode,...(prompt === undefined ? {} : {prompt}),...(feedback === undefined ? {} : {feedback}),...(seed === undefined ? {} : {seed}),
+          ...(retry ? {retry:true,attempt} : {})}});
+    },
     film: {...createFilmClient(call), prepare:createFilmPreparer(call)},
     plan,
     batch,

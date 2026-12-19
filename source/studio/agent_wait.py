@@ -24,7 +24,7 @@ def compact(kind, value, action=None):
     if kind == 'action' and action not in {'create', 'update', 'approve_plan', 'project_clone', 'film_authorize', 'film_run', 'film_select', 'film_stop', 'film_export', 'film_revise', 'prepare'}:
         return value
     fields = {
-        'job': ('schema', 'job_id', 'project_id', 'status', 'stage', 'message', 'output_path', 'bytes', 'has_engine_prompt', 'take_id', 'result_take_id', 'error_details', 'available_actions', 'timed_out', 'revision', 'next_action', 'generation_review', 'prompt_readiness'),
+        'job': ('schema', 'job_id', 'project_id', 'status', 'stage', 'message', 'output_path', 'bytes', 'has_engine_prompt', 'take_id', 'result_take_id', 'error_details', 'available_actions', 'timed_out', 'revision', 'next_action', 'generation_review', 'prompt_readiness', 'preview', 'preview_retake'),
         'film': ('schema', 'project_id', 'revision', 'authorization_id', 'authorization_template', 'authorized', 'state', 'next', 'next_action', 'job_id', 'job_status', 'export_job_id', 'active_job_id', 'cancel_if_requested', 'eligible_takes', 'problem', 'selected', 'selected_count', 'scene_count', 'next_scene_index', 'output_path', 'export_url', 'generation_review', 'prompt_readiness', 'retake_count'),
         'project': ('schema', 'id', 'project_id', 'title', 'revision', 'status', 'workspace', 'scene_count', 'scene_duration', 'aspect_ratio', 'resolution_mp', 'steps', 'generation_review', 'plan_scenes', 'active_job_id', 'authorization_template', 'eligible_takes', 'next_action'),
         'action': ('schema', 'ok', 'id', 'project_id', 'title', 'revision', 'status', 'state', 'job_id', 'active_job_id', 'take_id', 'authorization_id', 'authorization_template', 'authorized', 'scene_count', 'aspect_ratio', 'resolution_mp', 'scene_steps', 'prompt_states', 'generation_review', 'next', 'next_action', 'eligible_takes', 'cancel_if_requested', 'note', 'wait_note', 'problem', 'timed_out', 'prepared_id', 'effective_config', 'render_started', 'scene_index', 'kind', 'options', 'edit_options', 'consumed'),
@@ -73,7 +73,7 @@ def wait_job(read, job_id, timeout=600, events=None):
     end = time.monotonic() + timeout
     def observe():
         job = read(job_id)
-        if job.get('status') in TERMINAL:
+        if job.get('status') in TERMINAL or (job.get('preview') or {}).get('state') == 'ready':
             return job
         if time.monotonic() >= end:
             return {**job, 'timed_out': True}

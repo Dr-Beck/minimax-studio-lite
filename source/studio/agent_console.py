@@ -141,8 +141,8 @@ ACTION_FIELDS = {
     'restore_take': ('revision take_id', 'Load the saved take prompt, screenplay, references and generation recipe into the editor. Does not generate or invoke a writer. Keeps the CURRENT selected GPU. Follow with render/reroll, or edit_apply for clip_edit.'),
     'lora_sweep': ('title loras prompts steps strength resolution_mp duration aspect_ratio seed seed_mode generation_mode keyframe_model generation source_project_id scene_index model turbo_model', 'Queue LoRA × prompt comparisons without a writer. Prompts: text or {prompt,label,source_project_id,scene_index,generation_mode,keyframe_model}. Source project supplies references/endpoints/RefMods. Plain text gets deterministic H3 sections; full H3 text remains exact. One seed across LoRAs by default. Preserves base model cache between items; failed cells recorded, uncertain submitted jobs pause batch. Read kind=lora_sweep.'),
     'reuse_input': ('revision input_id purpose scene_index description frame_fit video_edit', 'Attach an existing Input original without another upload/copy. Get input_id from studio_read(kind=input_library).'),
-    'render': ('revision scene_index prompt steps generation resolution_mp seed seed_mode duration confirm_prompt approve_plan fallback_take_id fallback_parent_take_id retake reuse_seed', 'One call: save supplied scene controls, keep the exact prompt, confirm it, approve the existing screenplay and queue rendering. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit render remains available. Explicit fallback_take_id runs a saved recipe; fallback_parent_take_id runs the current scene with its accepted predecessor generation profile. Neither changes current project inputs/settings. Starts engine in background. No LLM. Defaults confirm_prompt/approve_plan=true; no automatic second attempt.'),
-    'reroll': ('revision scene_index', 'Render the same saved scene with a new random seed. Same prompt, LoRA, references, resolution and GPU. No LLM. Returns job_id immediately.'),
+    'render': ('revision scene_index prompt steps generation resolution_mp seed seed_mode duration confirm_prompt approve_plan fallback_take_id fallback_parent_take_id retake reuse_seed preview', 'One call: save supplied scene controls, keep the exact prompt, confirm it, approve the existing screenplay and queue rendering. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit render remains available. Explicit fallback_take_id runs a saved recipe; fallback_parent_take_id runs the current scene with its accepted predecessor generation profile. Neither changes current project inputs/settings. Starts engine in background. No LLM. Defaults confirm_prompt/approve_plan=true; no automatic second attempt.'),
+    'reroll': ('revision scene_index preview', 'Render the same saved scene with a new random seed. Same prompt, LoRA, references, resolution and GPU. No LLM. Returns job_id immediately.'),
     'confirm_prompt': ('revision scene_index prompt', 'Fast local binding of exact ready prompt, no LLM, no GPU, no rewrite. Omit prompt to retain current text.'),
     'reassemble': ('revision take_id', 'Reassemble a completed clip edit into a NEW take using saved H3 material. CPU only, no new sampling. Original take and audio preserved; automatic color matching runs during assembly. Returns job.'),
     'analyze': ('revision take_id kind', 'CPU measurements of completed take: kind=all|audio|frames|brightness. Returns job; analysis_path holds full report. Does not prove subjective visual/audio quality.'),
@@ -179,7 +179,7 @@ ACTION_FIELDS = {
     'import_media': ('revision path purpose scene_index description frame_fit', 'Attach a local file ≤256 MiB. reference requires description and no scene_index, and is never cropped. Keyframes require scene_index. frame_fit=source preserves source aspect in an unused project; crop/pad are explicit choices for a fixed output format; reject refuses mismatch. pad is plain black borders, NOT generated expansion.'),
     'remove_media': ('revision asset_id scene_index slot', 'Remove an assignment, keeping files/history. Reference: asset_id. Scene media: scene_index + slot.'),
     'prepare': ('revision scene_index kind options', 'Validate without rendering. Read inputs first: if feedback_needs_review, use user_feedback to author an updated prompt via update. Explicit prepare remains available. kind=scene(default)|edit. Returns prepared_id, exact prompt, input roles, native effective profile/config. For edit options: steps,resolution_mp,face_refine,seed,seed_mode. Color matching and geometric alignment run automatically during assembly. Random seed is drawn at run, not preview.'),
-    'run': ('prepared_id retake reuse_seed', 'Queue exact preparation, auto-start engine in background. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Reusing a submitted preparation returns its existing job, never another render. Failure before submission permits a deliberate new request with this same prepared_id. No LLM.'),
+    'run': ('prepared_id retake reuse_seed preview', 'Queue exact preparation, auto-start engine in background. retake=true requests a fresh seed for a reshoot; reuse_seed=true explicitly reproduces a seed without retake. Reusing a submitted preparation returns its existing job, never another render. Failure before submission permits a deliberate new request with this same prepared_id. No LLM.'),
     'accept': ('revision scene_index take_id user_feedback', 'Only after explicit user acceptance. user_feedback is their acceptance text. Never automatically starts next scene.'),
     'export': ('revision fps interpolation rtx', 'Assemble accepted scenes. Inherits project output_processing unless overridden; fps=24,48,60,72,96; interpolation=none|rife; rtx=true|false.'),
     'append_scenes': ('revision scenes user_feedback', 'Append externally authored scenes after all prior takes are accepted. Each new row: title,description,duration(2..14),control_card(entry_anchor,exit_anchor). Needs user instruction in user_feedback.'),
@@ -214,6 +214,8 @@ ACTION_FIELDS = {
     'reconnect': ('job_id', 'Reattach to an owned render/export or finish an already completed result. For partial Euler with unverified code use studio_read(job_recovery), then explicitly submit the reviewed graph into a separate take.'),
     'save_output': ('job_id', 'Retry publishing a completed take to Output when its save warning is present. No new sampling.'),
     'upscale': ('revision scene_index take_id rtx fps scale', 'Explicit RTX/RIFE derivative of a completed take. Source and acceptance stay unchanged. scale=2 only.'),
+    'preview_revise': ('job_id mode feedback prompt seed retry attempt', 'Revise an owned preview with mode=prompt and an agent-authored prompt, or mode=seed. Read preview_edit first. Poll the original job preview_retake for the new render_job_id. No internal writer is invoked. Replay an uncertain call with the same request_id and payload. Only after a retryable failure, read preview_edit and send retry=true with its failed attempt number and a new request_id.'),
+    'preview_decide': ('job_id decision confirm_stale', 'Approve or cancel a ready preview of an owned render; optionally supply project_id.'),
     'cancel': ('job_id', 'Cancel one known owned Studio job. Never global Comfy interrupt.'),
     'engine_start': ('', 'Start or reuse the configured native Studio engine. Returns job_id; read completed command_result.actual_engine for live verified process and GPU UUID before generation.'),
     'engine_stop': ('', 'Stop idle owned engine in background. Returns job_id; completed command_result confirms offline.'),
@@ -228,7 +230,7 @@ TOOLS = [START_TOOL, CHECK_TOOL,
     {'name': 'studio_catalog', 'description': 'Choose NEW TypeScript SDK or CLASSIC MCP/CLI via topic=start. Use topic=quick for compact call templates; discover recipes, presets and exact action contracts. No images or generation.',
      'inputSchema': {'type': 'object', 'properties': {'topic': {'enum': ['start', 'overview', 'quick', 'program', 'recipe', 'action', 'presets', 'hardware', 'prompt', 'geometry', 'motion', 'generation', 'workflow']}, 'name': {'type': 'string'}}, 'additionalProperties': False}},
     {'name': 'studio_read', 'description': 'Read current text state, exact prompt/roles, job or completed local result. Reading does not itself inspect the media.',
-     'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash', 'workflow']},
+     'inputSchema': {'type': 'object', 'properties': {'kind': {'enum': ['status', 'projects', 'project', 'inputs', 'job', 'preview_edit', 'job_recovery', 'direct_recovery', 'motion', 'motion_list', 'motion_trash', 'motion_config', 'result', 'take_recipe', 'lora_presets', 'audio_library', 'reference_library', 'input_library', 'lora_sweep', 'refmods', 'loras', 'request', 'film', 'trash', 'workflow']},
                       'project_id': {'type': 'string'}, 'scene_index': {'type': 'integer', 'minimum': 0}, 'job_id': {'type': 'string'},
                       'take_id': {'type': 'string'}, 'request_id': {'type': 'string'},'prompt_id':{'type':'string'}, 'summary': {'type':'boolean'}, 'wait': {'type':'boolean'}, 'timeout': {'type':'number','exclusiveMinimum':0}}, 'required': ['kind'], 'additionalProperties': False}},
     {'name': 'studio_do', 'description': 'Explicit native action. Before first video show megapixels, steps and aspect ratio; ask once for missing user choices and wait. Suggest at least 0.6 MP; 0.6 MP/4 steps is draft, offer 1 MP/8 steps for higher quality without guarantee. Honor explicit choices. Read studio_catalog(topic=quick). Every mutation needs a unique request_id; retry identically.',
@@ -249,6 +251,22 @@ def setup(root, enabled):
         'cli': [command, '-B', str(root / 'agent.py')],
         'skill_path': str(root / 'integrations/openclaw/minimax-studio/SKILL.md'),
         'start': start(root), 'instructions': INSTRUCTIONS}
+
+
+def _touch_preview(service, job_id, project_id):
+    # A targeted read counts as presence. Internal job() lookups and status scans do not.
+    job = service.jobs.get(job_id)
+    if not (job and job.get('owned') and job.get('status') == 'running'
+            and (project_id is None or project_id == job.get('project_id'))
+            and (job.get('preview') or {}).get('state') == 'ready'):
+        return
+    from .preview_presence import keepalive
+    try:
+        # keepalive rechecks ownership, status and the decision file under store.lock.
+        keepalive(service, job_id)
+    except StudioError as exc:
+        if exc.status != 409:  # Approval or cancellation may have won the race.
+            raise
 
 
 class AgentConsole:
@@ -614,13 +632,15 @@ class AgentConsole:
                 job = self.service.jobs.get(identifier(jid))
                 if not job:
                     raise StudioError('Задание не найдено.', 404)
-                return {'status': job.get('status')}
+                return {'status': job.get('status'), 'preview': job.get('preview')}
             observed = wait_job(current_status, job_id, timeout, events=self.service.events)
             value = self.job(job_id)
             if observed.get('timed_out') and value.get('status') not in ('completed', 'failed', 'cancelled', 'interrupted'):
                 value['timed_out'] = True
         else:
             value = self._read(kind, project_id, scene_index, job_id, take_id, request_id,prompt_id)
+        if kind in ('job', 'preview_edit') and job_id:
+            _touch_preview(self.service, job_id, project_id)
         value.setdefault('schema', 'studio.' + kind + '.v1')
         # Global libraries have no owning project. Every response says so
         # explicitly; project-scoped reads retain their resolved stable ID.
@@ -663,6 +683,14 @@ class AgentConsole:
         return value
 
     def _read(self, kind, project_id=None, scene_index=0, job_id=None, take_id=None, request_id=None, prompt_id=None):
+        if kind == 'preview_edit':
+            if not job_id:
+                raise StudioError('Для правки превью укажите job_id.', 400)
+            job = self.job(job_id)
+            if not job.get('owned') or (project_id is not None and job.get('project_id') != project_id):
+                raise StudioError('Превью задания не найдено для этого проекта.', 404)
+            from .render_preview import edit_context
+            return edit_context(self.service, job_id)
         if kind in ('motion_list','motion_trash'):
             from .motion_workspace import list_motions
             return {'motions': list_motions(self.service,trashed=kind=='motion_trash')}
@@ -911,6 +939,8 @@ class AgentConsole:
 
     def dispatch(self, action, pid, d):
         s = self.service
+        if action in ('render', 'reroll', 'run', 'render_from_image') and 'preview' in d and type(d['preview']) is not bool:
+            raise StudioError('preview должен быть логическим значением.', 400)
         if action == 'prompt_check':
             return check(self, pid, d)
         if action == 'render_from_image':
@@ -1141,6 +1171,12 @@ class AgentConsole:
             project=self.service.checked(pid, {**prep, 'revision': revision})
             if fingerprint(self.generation_settings(project,prep['scene_index'])) != prep['settings_digest']:
                 raise StudioError('Настройки моделей/GPU изменились. Выполните prepare заново.', 409)
+            if d.get('preview') is True:
+                if prep['kind'] == 'edit' or project.get('workspace') == 'clip_edit':
+                    raise StudioError('Превью правки видео пока недоступно; можно запустить обычную правку.', 409)
+                from .long_motion_worker import references
+                if project['scenes'][prep['scene_index']].get('generation_mode', 'standard') == 'standard' and references(project, prep['scene_index']):
+                    raise StudioError('Превью длинного движения пока недоступно; можно запустить обычную генерацию.', 409)
             from .author_context import prepared_id
             reservation = prepared_id.set(d['prepared_id'])
             try:
@@ -1148,6 +1184,7 @@ class AgentConsole:
                     result = s.clip_editor.apply(pid, {'revision': revision, **prep['options']}, external_author=True)
                 else:
                     result = s.render(pid, prep['scene_index'], {'revision': revision,
+                        **({'preview': True} if d.get('preview') is True else {}),
                         **({'retake': True} if d.get('retake') is True else {}),
                         **({'reuse_seed': True} if d.get('reuse_seed') is True else {}),
                         **({'motion_full_steps': True} if prep.get('motion_full_steps') is True else {}),
@@ -1248,6 +1285,24 @@ class AgentConsole:
         if action == 'upscale':
             from .take_upscale import start
             return start(s, pid, d.pop('scene_index'), d)
+        if action == 'preview_revise':
+            if not d.get('job_id'):
+                raise StudioError('Для правки превью укажите job_id.', 400)
+            job = self.job(d['job_id'])
+            if not job.get('owned') or (pid is not None and job.get('project_id') != pid):
+                raise StudioError('Превью задания не найдено для этого проекта.', 404)
+            if d.get('mode') == 'writer':
+                raise StudioError('Пульт работает с внешним автором: передайте готовый промпт с mode=prompt.', 409, code='external_author_required')
+            from .render_preview import revise
+            return revise(s, d['job_id'], {k: v for k, v in d.items() if k != 'job_id'})
+        if action == 'preview_decide':
+            if 'confirm_stale' in d and type(d['confirm_stale']) is not bool:
+                raise StudioError('confirm_stale должен быть логическим значением.', 400)
+            job = self.job(d['job_id'])
+            if not job.get('owned') or (pid is not None and job.get('project_id') != pid):
+                raise StudioError('Превью задания не найдено для этого проекта.', 404)
+            from .render_preview import decide
+            return decide(s, d['job_id'], d.get('decision'), confirm_stale=d.get('confirm_stale', False))
         if action == 'cancel':
             job = self.job(d['job_id'])
             if not job.get('owned'):

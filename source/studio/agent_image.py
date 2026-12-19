@@ -5,7 +5,7 @@ from .h3_prompt import FIELD_RE, alignment_prefix, validate_h3_prompt
 from .storage import StudioError, uid
 
 IMAGE_FIELDS = ('path frame_fit seconds aspect_ratio resolution_mp steps face_refine prompt '
-                'title description plan seed seed_mode generation prepare_only soundscape music')
+                'title description plan seed seed_mode generation prepare_only soundscape music preview')
 
 
 def render_from_image(console, data):
@@ -67,7 +67,7 @@ def render_from_image(console, data):
         approved = console.dispatch('approve_plan', pid, {'revision': updated['revision']})
         prep = console.prepare(pid, {'scene_index': 0, 'revision': approved['revision']})
         review = prep['generation_review']
-        run = {'prepared_id': prep['prepared_id']}
+        run = {'prepared_id': prep['prepared_id'], **({'preview': True} if data.get('preview') is True else {})}
         result = dict(project_id=pid, revision=prep['revision'], prepared_id=prep['prepared_id'],
                       frame_geometry=attached['asset'].get('frame_geometry'), generation_review=review,
                       render_started=False, writer_called=False)

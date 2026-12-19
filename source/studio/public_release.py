@@ -23,6 +23,8 @@ def sanitize(root, target, source_root):
     ensure_idle(target)
     manifest = json.loads((target/'bundle-manifest.json').read_text('utf-8'))
     records = {x['path']: x for x in manifest['files']}
+    from .preview_decoder import check_release
+    check_release(target, records)
     policy = json.loads((source_root/'integrations/release/model-allowlist.json').read_text('utf-8'))
     allowed_models = {x['path']: x for x in policy['files']}
     from .patch_installer import SMALL_MODELS

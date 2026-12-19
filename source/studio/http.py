@@ -33,6 +33,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
     def __init__(self, address, service):
         super().__init__(address, Handler)
         self.service = service
+        service.studio_http_port = self.server_port
         from .setup_runtime_packages import RuntimePackages
         self.runtime_packages = RuntimePackages(service.store.root, on_changed=lambda: service.prepare_engine_cache(refresh=True))
         self.maxine_packages = RuntimePackages(service.store.root, optional=True)
@@ -56,6 +57,9 @@ class StudioHTTPServer(ThreadingHTTPServer):
         # TCPServer.__init__ calls server_close itself if bind/listen fails,
         # before our service is assigned. Do not close the shared service when
         # the caller will try the next port.
+        if hasattr(self, 'service'):
+            from .writer_servers import search
+            search(self.service).close()
         if hasattr(self, 'automatic_setup'):
             self.automatic_setup.shutdown()
         if hasattr(self, 'service'):
@@ -367,6 +371,14 @@ class Handler(BaseHTTPRequestHandler):
         if raw_attempt and method=='GET':
             from .raw_job_recovery import attempt_status
             return self.send_json(attempt_status(service,raw_attempt[1],raw_attempt[2]))
+        preview_edit = re.fullmatch(r'/api/jobs/([\w-]+)/preview/edit', path)
+        if preview_edit and method == 'GET':
+            from .render_preview import edit_context
+            return self.send_json(edit_context(service, preview_edit[1]))
+        preview = re.fullmatch(r'/api/jobs/([\w-]+)/preview', path)
+        if preview and method == 'GET':
+            from .render_preview import video
+            return self.file(video(service, preview[1]), media=True)
         discard_recovery = re.fullmatch(r"/api/jobs/([\w-]+)/discard-recovery", path)
         if discard_recovery and method == 'POST':
             from .project_recovery_cleanup import discard_recovery as discard
@@ -434,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(service.discovery.scan())
             if path == '/api/setup/servers':
                 from .writer_servers import catalog
-                return self.send_json(catalog(service,force='refresh=1' in urlsplit(self.path).query.split('&')))
+                return self.send_json(catalog(service))
             if path == "/api/generation/options":
                 from .generation_options import inventory
                 return self.send_json(inventory(service.store.root, service.settings.get()))
@@ -538,6 +550,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 raise
         payload = self.json_body()
+        if method == 'POST' and path in ('/api/setup/servers/search', '/api/setup/servers/cancel', '/api/setup/servers/check'):
+            from .writer_servers import search
+            if path.endswith('/search') and set(payload) == {'scope'}:
+                return self.send_json(search(service).start(payload['scope']), 202)
+            if path.endswith('/cancel') and set(payload) == {'id'}:
+                return self.send_json(search(service).cancel(payload['id']))
+            if path.endswith('/check') and not payload:
+                return self.send_json(search(service).check())
+            raise StudioError('Некорректные параметры поиска серверов.')
         extension_match = re.fullmatch(r'/api/clip-edits/([\w-]+)/extend', path)
         if extension_match and method == 'POST':
             from .clip_extension import start
@@ -699,6 +720,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(model, str) or not model.strip() or len(model) > 200:
                 raise StudioError('Укажите точное имя модели на сервере.')
             if payload.get('manual') is not True:
+                if getattr(service, 'disable_writer_discovery', False):
+                    raise StudioError('Поиск серверов отключён.', 409)
                 result = probe(base)
                 if not result or model not in [m['id'] for m in result['models']]:
                     raise StudioError('Сервер или модель больше не доступны. Повторите поиск.')
@@ -808,19 +831,35 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r'/api/projects/([\w-]+)/continuous-video/branch', path)
         if match and method == 'POST':
             from .continuous_video import branch
+            from .render_preview import validate
+            validate(payload)
+            if payload.get('preview') is True:
+                raise StudioError('Превью непрерывного фильма пока недоступно. Можно запустить обычную генерацию.', 409)
             return self.send_json(branch(service, match[1], payload))
         match = re.fullmatch(r'/api/projects/([\w-]+)/continuous-video', path)
         if match and method == 'POST':
             from .continuous_video import start
+            from .render_preview import validate
+            validate(payload)
+            if payload.get('preview') is True:
+                raise StudioError('Превью непрерывного фильма пока недоступно. Можно запустить обычную генерацию.', 409)
             return self.send_json(start(service, match[1], payload), 202)
         match = re.fullmatch(r'/api/projects/([\w-]+)/auto-director', path)
         if match and method == 'POST':
             from .auto_director import start
+            from .render_preview import validate
+            validate(payload)
+            if payload.get('preview') is True:
+                raise StudioError('Превью автоматического фильма пока недоступно. Можно запустить обычную генерацию.', 409)
             return self.send_json(start(service, match[1], payload), 202)
         match = re.fullmatch(r"/api/projects/([\w-]+)/(plan|fresh-plan|approve-plan|export|extend)", path)
         if match and method == "POST":
             if match[2] == "extend":
                 from .film_extension import extend
+                from .render_preview import validate
+                validate(payload)
+                if payload.get('preview') is True:
+                    raise StudioError('Превью продолжения фильма пока недоступно. Можно запустить обычную генерацию.', 409)
                 return self.send_json(extend(service, match[1], payload), 202)
             if match[2] == "fresh-plan":
                 return self.send_json(service.fresh_plan(match[1], payload), 202)
@@ -849,10 +888,16 @@ class Handler(BaseHTTPRequestHandler):
         long_motion = re.fullmatch(r'/api/projects/([\w-]+)/long-motion', path)
         if long_motion and method == 'POST':
             from .long_motion_worker import start
+            from .render_preview import validate
+            validate(payload)
+            if payload.get('preview') is True:
+                raise StudioError('Превью длинного движения пока недоступно. Можно запустить обычную генерацию.', 409)
             return self.send_json(start(service, long_motion[1], payload), 202)
         quick = re.fullmatch(r'/api/projects/([\w-]+)/scenes/(\d+)/(rerender|reroll|confirm-prompt)', path)
         if quick and method == 'POST':
             from .quick_render import dispatch
+            from .render_preview import validate
+            validate(payload)
             return self.send_json(dispatch(self.server.agent_console,
                 {'rerender': 'render', 'reroll': 'reroll', 'confirm-prompt': 'confirm_prompt'}[quick[3]],
                 quick[1], dict(payload, scene_index=int(quick[2]), **({'retake': True} if quick[3] in ('rerender', 'reroll') else {}))), 200 if quick[3] == 'confirm-prompt' else 202)
@@ -876,6 +921,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(service.review(match[1], int(match[2]), payload), 202)
             return self.send_json(service.accept(match[1], int(match[2]), payload))
         match = re.fullmatch(r"/api/jobs/([\w-]+)/cancel", path)
+        preview = re.fullmatch(r'/api/jobs/([\w-]+)/preview', path)
+        if preview and method == 'POST':
+            from .render_preview import decide, revise
+            if payload.get('action') == 'keepalive':
+                from .preview_presence import keepalive
+                return self.send_json(keepalive(service, preview[1]))
+            if payload.get('action') == 'revise':
+                return self.send_json(revise(service, preview[1], payload), 202)
+            return self.send_json(decide(service, preview[1], payload.get('action'), confirm_stale=payload.get('confirm_stale') is True))
         if match and method == "POST":
             return self.send_json(service.cancel(match[1]))
         match = re.fullmatch(r"/api/jobs/([\w-]+)/reconnect", path)

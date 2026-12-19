@@ -17,7 +17,10 @@ PREFIXES = ('studio/', 'frontend/', 'integrations/', 'engine/custom_nodes/',
 DENIED = ('MiniMaxRuntime/ComfyUI/models/', 'engine/models/', 'runtime/face_refine/models/')
 LOCAL_NATIVE_SELFTEST = 'engine/custom_nodes/H3-Optimizations/native/selftest.json'
 WEIGHTS = {'.safetensors', '.ckpt', '.gguf', '.pt', '.pth', '.onnx', '.pkl', '.pickle', '.h5'}
+PREVIEW_ASSET = 'studio/preview_assets/taeh3.zip'
+PREVIEW_LICENSE = 'studio/preview_assets/TAEH3-LICENSE.txt'
 SMALL_MODELS = {
+    PREVIEW_ASSET: '0e8678ab2d6805e4b3314d0aa9f74433cea115207c3bd2b1f469e86bc8d3d8b2',
     'studio/motion_pose_assets/person_detection_mediapipe_2023mar.onnx': '47fd5599d6fa17608f03e0eb0ae230baa6e597d7e8a2c8199fe00abea55a701f',
     'studio/motion_pose_assets/pose_estimation_mediapipe_2023mar.onnx': '9d89c599319a18fb7d2e28451a883476164543182bafca5f09eb2cf767ed2f3f',
     'runtime/face_refine/models/face_yolov8m.pt': '717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f',
@@ -33,6 +36,8 @@ def permitted(name):
         return False
     if name in SMALL_MODELS:
         return True
+    if name.casefold().startswith('studio/preview_assets/'):
+        return name == PREVIEW_LICENSE
     parts = PurePosixPath(name)
     path_hook = name.endswith('.pth') and '/site-packages/' in name
     return bool(parts.parts and not parts.is_absolute() and not PureWindowsPath(name).drive

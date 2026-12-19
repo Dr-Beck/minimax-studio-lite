@@ -98,3 +98,54 @@ test('batch TypeScript example runs through CLI with one submission',async()=>{
     assert.match(stdout,/Started batch_1 queued/);assert.match(stdout,/completed.*C:\/one\.mp4.*C:\/two\.mp4/);
   }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('preview revision exposes original job and exact agent-authored prompt',async()=>{
+  const calls=[], s=createStudio(async(name,args)=>{calls.push({name,args}); return {job_id:'old',status:'revising',revision_job_id:null};});
+  await s.previewEdit('old',{projectId:'p'});
+  await s.previewRevise('old',{requestId:'r',projectId:'p',mode:'prompt',prompt:'exact',feedback:'left'});
+  assert.deepEqual(calls[0],{name:'studio_read',args:{kind:'preview_edit',job_id:'old',project_id:'p'}});
+  assert.deepEqual(calls[1],{name:'studio_do',args:{action:'preview_revise',request_id:'r',project_id:'p',payload:{job_id:'old',mode:'prompt',prompt:'exact',feedback:'left'}}});
+  assert.throws(()=>s.previewRevise('old',{requestId:'r',mode:'writer'}),/external author/);
+});
+
+test('retry an explicitly failed preview attempt with a fresh request id',async()=>{
+  const calls=[];
+  const s=createStudio(async(name,args)=>{
+    calls.push({name,args});
+    return name==='studio_read'?{attempt:2,retryable:true,error:'busy'}:
+      {job_id:'old',status:'revising',revision_job_id:null,attempt:3};
+  });
+  const failure=await s.previewEdit('old');
+  const options={requestId:'retry3',mode:'seed',seed:42,retry:true,attempt:failure.attempt};
+  assert.equal((await s.previewRevise('old',options)).attempt,3);
+  assert.deepEqual(calls[1],{name:'studio_do',args:{action:'preview_revise',request_id:'retry3',
+    payload:{job_id:'old',mode:'seed',seed:42,retry:true,attempt:2}}});
+  for(const invalid of [{attempt:0},{attempt:undefined},{attempt:1.5},{retry:false},{retry:1}])
+    assert.throws(()=>s.previewRevise('old',{...options,...invalid}),/retry/);
+  assert.equal(calls.length,2);
+});
+
+test('preview receipts preserve failure details without swallowing MCP or CLI errors',async()=>{
+  const failed={job_id:'old',status:'failed',error:'busy',attempt:1,retryable:true};
+  const args={mode:'seed',requestId:'first'};
+  const mcp=createStudio(async()=>({isError:false,structuredContent:failed}));
+  assert.deepEqual(await mcp.previewRevise('old',args),failed);
+  const denied=createStudio(async()=>({isError:true,structuredContent:failed}));
+  await assert.rejects(denied.previewRevise('old',args),/busy/);
+  const invalid=createStudio(async()=>({error:'denied',status:403,attempt:1,retryable:false}));
+  await assert.rejects(invalid.previewEdit('old'),e=>e.status===403);
+  const root=await mkdtemp(join(tmpdir(),'studio-sdk-preview-'));
+  try{
+    await writeFile(join(root,'agent.py'),`import json,sys
+data=json.load(sys.stdin)
+receipt={'job_id':'old','error':'busy','attempt':1,'retryable':True}
+if 'action' in data:receipt['status']='failed'
+print(json.dumps(receipt))
+if data.get('request_id')=='denied':sys.exit(1)
+`);
+    const cli=createStudio(createCliTransport({root,python:process.env.STUDIO_TEST_PYTHON}));
+    assert.equal((await cli.previewEdit('old')).attempt,1);
+    assert.deepEqual(await cli.previewRevise('old',args),failed);
+    await assert.rejects(cli.previewRevise('old',{...args,requestId:'denied'}),/busy/);
+  }finally{await rm(root,{recursive:true,force:true});}
+});

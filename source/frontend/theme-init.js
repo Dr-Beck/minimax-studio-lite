@@ -421,6 +421,19 @@
     "Узлы Studio и H3SLA": "Studio and H3SLA nodes",
     "Ускорение на GPU включено: запас видеопамяти проверен.": "GPU acceleration is enabled; available VRAM was checked.",
     "Участок готов к обсуждению.": "The section is ready to discuss.",
+    "Выбранная модель доступна.": "The selected model is available.",
+    "Сервер доступен, выбранной модели нет в списке.": "Server available. The selected model is missing from the list.",
+    "Сервер доступен.": "Server available.",
+    "Не удалось получить список моделей. Проверьте адрес, доступность сервера и ключ.": "Could not read the model list. Check the address, server and key.",
+    "Подходящих физических сетей нет. Укажите адрес сервера вручную.": "No suitable physical network found. Enter the server address manually.",
+    "Проверка прервана. Можно повторить поиск или указать адрес вручную.": "Search interrupted. Try again or enter an address manually.",
+    "Серверы не найдены. Проверьте сервер или укажите его адрес вручную.": "No servers found. Check the server or enter its address manually.",
+    "Этот поиск уже сменился. Обновите список серверов.": "A different search is active. Refresh the server list.",
+    "Предыдущая проверка завершается. Повторите запуск.": "The previous check is finishing. Try again.",
+    "Сначала сохраните адрес локального сервера.": "Save a local server address first.",
+    "Не удалось запустить поиск.": "Could not start the search.",
+    "Поиск серверов отключён.": "Server discovery is disabled.",
+    "Указан адрес самой Studio. Выберите адрес сервера модели.": "This address belongs to Studio. Enter the model server address.",
     "Фильм собран и полностью проверен декодированием.": "Film assembled and verified by decoding the entire file.",
     "Цвет и яркость согласованы с исходником.": "Color and brightness were matched to the source.",
     "Цвет уже близок к исходнику.": "The color is already close to the source.",
@@ -435,6 +448,8 @@
   globalThis.studioMessage = value => {
     if (!globalThis.studioEnglish || typeof value !== 'string') return value;
     if (Object.hasOwn(messages, value)) return messages[value];
+    const servers=/^Найдено серверов: (\d+)\.$/.exec(value);
+    if(servers)return 'Servers found · '+servers[1];
     const processing = 'Обработка: ';
     if (value.startsWith(processing)) return 'Processing · ' + value.slice(processing.length);
     const gpu = 'Движок готов. Подтверждённая карта для загрузки основной модели: ';

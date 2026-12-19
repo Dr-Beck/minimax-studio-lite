@@ -19,6 +19,11 @@ def progress(job):
     measured = isinstance(value, (int, float)) and not isinstance(value, bool)
     stamp = job.get('progress_updated_at') or job.get('submit_started_at') or job.get('created_at')
     quiet = round(age(stamp), 1)
+    if job.get('status') == 'running' and job.get('preview', {}).get('state') == 'ready':
+        return {'state': 'paused', 'fraction': None, 'scope': 'preview', 'stage': 'Ожидается решение по превью',
+                'step': job['preview'].get('step'), 'steps': job['preview'].get('steps'), 'eta_seconds': None,
+                'last_activity_at': stamp, 'seconds_without_progress': quiet, 'stalled': False,
+                'stall_threshold_seconds': 60, 'telemetry': job.get('telemetry', 'waiting'), 'notice': ''}
     terminal = job.get('status') not in ACTIVE
     stage = job.get('stage') or job.get('phase') or job.get('message') or job.get('status', 'unknown')
     return {'state': 'complete' if job.get('status') == 'completed' else 'measured' if measured else 'indeterminate',
@@ -76,8 +81,11 @@ def view(service, job):
               'command command_result intent_review writer_waiting writer_started_at writer_timeout_seconds writer_stage writer_attempt '
               'writer_review_changed analysis_path execution_profile prepared_id sweep_id sweep_index generation_mode seam_result seam_side seam_frames seam_attempt source_take_id '
               'child_job_id target_seconds max_attempts until_accepted attempts reviews needs_review result_url result_project_id export_id user_reviewed '
-              'scene_count part_index total_parts child_project_id long_motion_asset long_motion_child_job').split()
+              'scene_count part_index total_parts child_project_id long_motion_asset long_motion_child_job preview preview_retake preview_requested').split()
     result = {k: copy.deepcopy(job[k]) for k in fields if k in job}
+    if isinstance(result.get('preview_retake'), dict):
+        from .render_preview import public_retake
+        result['preview_retake'] = public_retake(result['preview_retake'])
     result.update(schema='studio.job.v2', job_id=job['id'], project_id=job.get('project_id'), progress=progress(job))
     if job.get('kind') == 'continuous_video' and job.get('status') in ACTIVE:
         child = service.jobs.get(job.get('child_job_id'), {})
@@ -104,6 +112,8 @@ def view(service, job):
                                    ['reconnect'] if job.get('status') in ('failed', 'cancelled') and job.get('submitted') else [])
     if job.get('status') in ('interrupted', 'failed', 'cancelled') and (job.get('engine_prompt_completed') or result['sample_recovery_available'] or result['partial_sampler_recovery']):
         result['available_actions'] = ['reconnect']
+    if job.get('status') == 'cancelled' and job.get('preview_cancel_requested') is True and job.get('preview', {}).get('state') != 'approved':
+        result['available_actions'] = []
     from .seam_smoothing import finalize_available
     if finalize_available(service,job):
         result['available_actions'].append('seam_finalize')

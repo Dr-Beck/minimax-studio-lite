@@ -15,8 +15,13 @@ DIRECTORIES = CODE_DIRECTORIES + FACE_DIRECTORIES + ('runtime/python', 'runtime/
 BLOCKED = {'__pycache__', '.git', 'node_modules', 'codex-home', 'auth.json', 'credentials.json', '.env', 'direct_url.json'}
 
 
-def distribution_files(root, *, directories=DIRECTORIES, include_files=True):
+def distribution_files(root, *, directories=DIRECTORIES, include_files=True, resource_root=None):
     root = Path(root)
+    from .preview_decoder import NODE, PREVIEW_ASSET, PREVIEW_LICENSE, package
+    if 'studio' in directories and (root / NODE).is_file():
+        if not (root / PREVIEW_LICENSE).is_file():
+            raise StudioError('Для сборки нужен файл лицензии TAEH3: ' + PREVIEW_LICENSE)
+        yield package(root, resource_root), PREVIEW_ASSET
     if 'studio' in directories and (root / 'studio/motion_pose_assets/PROVENANCE.md').is_file():
         from .motion_pose_dependencies import prepare_for_distribution
         prepare_for_distribution(root)
@@ -38,7 +43,10 @@ def distribution_files(root, *, directories=DIRECTORIES, include_files=True):
                 p = Path(folder) / file
                 if file in BLOCKED or file.startswith(('.env', 'credentials')) or p.suffix.lower() in ('.pyc', '.log', '.key', '.pem', '.tmp') or p.is_symlink():
                     continue
-                yield p, p.relative_to(root).as_posix()
+                relative = p.relative_to(root).as_posix()
+                if relative.casefold().startswith('studio/preview_assets/') and relative != PREVIEW_LICENSE:
+                    continue  # Only the verified package above and its license.
+                yield p, relative
 
 
 class PortableCopy:

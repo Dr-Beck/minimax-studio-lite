@@ -218,7 +218,11 @@ def _build(full, target, check_cancel=lambda: None, *, strict_tree=False, publis
         row = paths.get(name.casefold())
         if not row or row['path'] != name or row['bytes'] != item['bytes'] or row['sha256'] != item['sha256']:
             raise ValueError('Model registry differs from Full manifest: ' + name)
+    from .preview_decoder import PREVIEW_ASSET, check_release
+    check_release(full, {row['path']: row for row in records})
     for name, sha in SMALL_MODELS.items():
+        if name == PREVIEW_ASSET:
+            continue  # check_release applies the appropriate rules for pre-preview Full.
         row = paths.get(name.casefold())
         if not row or row['path'] != name or row['sha256'] != sha:
             raise ValueError('Support model differs from Full manifest: ' + name)

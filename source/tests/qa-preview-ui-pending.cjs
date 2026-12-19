@@ -1,0 +1,7 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'../frontend/workspace-controls.js'),'utf8');let handler,uploadCalls=0,finalCalls=0,ideas=[];const pendingUpload={preview:false,startWriter:true,continuousSeconds:null};
+const context=vm.createContext({pendingUpload,state:{project:{}},window:{},$:()=>({addEventListener:(name,fn)=>handler=fn}),mutation:fn=>fn(),uploadPending:async()=>{uploadCalls++},submitIdea:async options=>ideas.push(options),submitContinuous:async()=>finalCalls++});
+vm.runInContext(src.slice(src.indexOf('  async function finishSubmission()'),src.indexOf('  resumeButton.onclick=')),context);
+vm.runInContext(src.slice(src.indexOf("  $('idea-form').addEventListener('submit',e=>{"),src.indexOf('  // Persist editable drafts')),context);
+function submit(id){handler({submitter:{id},preventDefault(){},stopImmediatePropagation(){}});}
+(async()=>{submit('idea-preview');await new Promise(r=>setImmediate(r));assert.equal(pendingUpload.preview,true);assert.equal(ideas[0].preview,true);submit('ordinary');await new Promise(r=>setImmediate(r));assert.equal(ideas[1].preview,true);pendingUpload.continuousSeconds=30;await assert.rejects(vm.runInContext('finishSubmission()',context),/непрерывного видео/);assert.equal(uploadCalls,2);assert.equal(finalCalls,0);console.log('PASS: retry preserves explicit preview and never starts continuous final');})().catch(e=>{console.error(e);process.exitCode=1;});

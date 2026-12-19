@@ -9,6 +9,7 @@ import zipfile
 from .distribution_layout import destination, release_version
 from .overlay_update import bases_folder
 from .patch_installer import ROOT_FILES, SMALL_MODELS, digest, permitted
+from .preview_decoder import PREVIEW_ASSET, check_release
 from .storage import atomic_json, read_json
 
 CODE_PREFIXES = ('studio/', 'frontend/', 'integrations/', 'engine/custom_nodes/')
@@ -73,15 +74,19 @@ def publish(root, source_root=None, *, minimum='1.40', output_dir=None):
         target=destination(root,edition);build=read_json(target/'BUILD.json',{})
         if build.get('version')!=version:raise ValueError('Сначала обновите сборку '+edition)
         commits.add(build.get('source_commit'))
-        for row in read_json(target/'bundle-manifest.json',{}).get('files',[]):
+        rows = read_json(target/'bundle-manifest.json',{}).get('files',[])
+        check_release(target, {r['path']: r for r in rows})
+        for row in rows:
             name=row['path']
             if not permitted(name):continue
             if name in current and current[name]['sha256']!=row['sha256']:
                 raise ValueError('Разные управляемые файлы Full/Lite: '+name)
             current[name]=row;source[name]=target/name;editions.setdefault(name,set()).add(edition)
     if len(commits)!=1 or None in commits or not current:raise ValueError('Нужны манифесты Full/Lite из одного коммита.')
+    if PREVIEW_ASSET in editions and editions[PREVIEW_ASSET] != {'full', 'lite'}:
+        raise ValueError('TAEH3 должен входить в обе сборки Full и Lite.')
     # Historical Lite installations were reported without the face detector;
-    # keep the two explicitly approved support models available for repair.
+    # keep explicitly approved support models available for repair.
     # Existing identical files are never rewritten by the installer.
     selected={n for n in current if n in ROOT_FILES or n in SMALL_MODELS or n.startswith(CODE_PREFIXES)}
     known={};versions=set();seen_editions={}

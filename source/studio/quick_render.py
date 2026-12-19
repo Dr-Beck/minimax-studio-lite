@@ -11,9 +11,15 @@ def dispatch(console, action, pid, data):
         index = data.get('scene_index', 0)
         if type(index) is not int or not 0 <= index < len(project['scenes']):
             raise StudioError('Укажите существующую scene_index.')
+        from .long_motion_worker import references, start
+        if data.get('preview') is True and action in ('render', 'reroll'):
+            if project.get('workspace') == 'clip_edit':
+                raise StudioError('Превью правки видео пока недоступно; можно запустить обычную правку.', 409)
+            if project['scenes'][index].get('generation_mode', 'standard') == 'standard' and references(project, index):
+                raise StudioError('Превью длинного движения пока недоступно; можно запустить обычную генерацию.', 409)
         if action == 'render' and (data.get('fallback_take_id') or data.get('fallback_parent_take_id')):
             return service.render(pid, index, {'revision': project['revision'],
-                **{key: data[key] for key in ('fallback_take_id', 'fallback_parent_take_id', 'retake', 'reuse_seed') if key in data}})
+                **{key: data[key] for key in ('fallback_take_id', 'fallback_parent_take_id', 'retake', 'reuse_seed', 'preview') if key in data}})
         if project.get('workspace') == 'clip_edit':
             if action == 'confirm_prompt':
                 editor = project['clip_editor']
@@ -26,7 +32,6 @@ def dispatch(console, action, pid, data):
                 options['seed_mode'] = 'random'
             prep = console.prepare(pid, {'revision': project['revision'], 'kind': 'edit', 'options': options})
             return console.dispatch('run', pid, {'prepared_id': prep['prepared_id']})
-        from .long_motion_worker import references, start
         if action in ('render', 'reroll') and project['scenes'][index].get('generation_mode', 'standard') == 'standard' and references(project, index):
             options = dict(data, scene_index=index)
             if action == 'reroll':
@@ -52,5 +57,5 @@ def dispatch(console, action, pid, data):
                                      **({'motion_full_steps': True} if data.get('motion_full_steps') is True else {}),
                                      **({'motion_target_take_id': data['motion_target_take_id']} if data.get('motion_target_take_id') else {}),
                                      **({'scene_duration_override': data['motion_duration']} if 'motion_duration' in data else {})})
-        return {**console.dispatch('run', pid, {'prepared_id': prep['prepared_id'], **({'retake': True} if data.get('retake') is True else {}), **({'reuse_seed': True} if data.get('reuse_seed') is True else {})}),
+        return {**console.dispatch('run', pid, {'prepared_id': prep['prepared_id'], **({'preview': True} if data.get('preview') is True else {}), **({'retake': True} if data.get('retake') is True else {}), **({'reuse_seed': True} if data.get('reuse_seed') is True else {})}),
                 'prepared_id': prep['prepared_id'], 'writer_called': False}

@@ -34,6 +34,9 @@ def verify(full, lite, *, hash_lite):
                 raise ValueError('Unsafe manifest path: ' + name)
         return result
     fr, lr = rows(fm), rows(lm)
+    from .preview_decoder import check_release
+    check_release(full, fr)
+    check_release(lite, lr)
     registry_name = 'integrations/release/model-allowlist.json'
     registry_file = checked_path(full, registry_name)
     registry_row = fr[registry_name]

@@ -6,6 +6,7 @@
   const finalActions=document.createElement('section');finalActions.id='scene-final-actions';finalActions.hidden=true;finalActions.setAttribute('aria-label',(globalThis.studioEnglish?"Video actions":"Действия с видео"));
   finalActions.innerHTML=("<button type=\"button\" class=\"primary\" id=\"scene-add-scene\">"+(globalThis.studioEnglish?"Continue video":"Продолжить видео")+"</button><button type=\"button\" id=\"scene-new-take\">"+(globalThis.studioEnglish?"New take":"Новый дубль")+"</button><button type=\"button\" id=\"scene-build-film\">"+(globalThis.studioEnglish?"Assemble film":"Собрать фильм")+"</button>");
   document.querySelector('.viewer').after(finalActions);
+  const finalPreview=document.createElement('button');finalPreview.id='scene-final-preview';finalPreview.type='button';finalPreview.textContent=globalThis.studioEnglish?'Generate preview':'Сгенерировать превью';finalPreview.onclick=()=>mutation(()=>renderScene({preview:true}));finalActions.append(finalPreview);
   const repeatActions=$('retry-scene').parentElement;
   function currentSelectionFilm(){
     const p=state.project,scenes=p?.scenes||[];
@@ -78,7 +79,7 @@
   const choose=document.createElement('button');choose.id='film-choose-missing';choose.type='button';$('film-action-hint').after(choose);
   choose.onclick=()=>{const s=state.project?.scenes.find(s=>!StudioTimeline.accepted(s));if(s){state.scene=s.index;state.take=StudioTimeline.reviewTake(s)?.id||null;changeTab('scenes');}};
   const old=window.studioUX.update;window.studioUX.update=()=>{
-    old();const p=state.project,missing=p?.scenes?.find(s=>!StudioTimeline.accepted(s)),s=sceneObject(),take=s?.takes?.find(t=>t.id===state.take),busy=state.busy||!state.online||hasActiveJob();
+    old();finalPreview.disabled=$('scene-preview').disabled;finalPreview.title=$('scene-preview').title;const p=state.project,missing=p?.scenes?.find(s=>!StudioTimeline.accepted(s)),s=sceneObject(),take=s?.takes?.find(t=>t.id===state.take),busy=state.busy||!state.online||hasActiveJob();
     if(p&&state.pendingExtension?.project===p.id){
       const pending=state.pendingExtension,created=p.scenes.find(s=>s.user_request?.job_id===pending.jobId);
       if(created){state.scene=created.index;state.take=null;state.pendingExtension=null;requestAnimationFrame(()=>{render();if(pending.withMotion){const url=new URL('/motion.html',location.origin);url.searchParams.set('from','scene');url.searchParams.set('project_id',p.id);url.searchParams.set('scene_index',String(created.index));url.searchParams.set('scene_id',created.id);url.searchParams.set('project_revision',String(p.revision));location.href=url.href;}});}

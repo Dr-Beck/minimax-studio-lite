@@ -16,6 +16,28 @@
 /* Viewing and selecting a result take precedence over editing its next version. */
 .scene-view .workspace-heading{margin:12px 0}.scene-view .topbar{height:54px}
 .scene-view .viewer video{max-height:max(180px,calc(100dvh - 510px));object-fit:contain}
+#scene-panel .viewer .video-empty {
+  aspect-ratio:auto;
+  height:clamp(84px,calc(100dvh - 520px),400px);
+  box-sizing:border-box;
+  padding:12px;
+}
+#scene-panel .video-empty .frame-symbol {display:none}
+#scene-panel .video-empty :is(h2,p) {margin:0}
+#scene-panel .video-empty p {margin-top:8px}
+#scene-action-dock .row:has(#retry-scene[hidden]) {display:none}
+#job-fallback {flex-wrap:wrap;gap:12px}
+#job-fallback-info {flex:1 1 300px;font-size:13px;overflow-wrap:anywhere}
+#job-fallback #job-alternative {max-width:100%;white-space:normal;border-color:var(--accent)}
+#scene-action-dock.scene-preview-paused .scene-generation-actions,
+#scene-action-dock.scene-preview-paused .row:has(#retry-scene) {opacity:.78}
+@media (max-height:680px) {
+  #scene-panel .video-empty p {display:none}
+  #scene-panel .viewer .video-empty {height:56px}
+  #scene-panel #scene-milestones {padding:6px 0}
+  #scene-panel #quick-generation:not([open]) {padding:4px 12px;margin:4px 0}
+  #scene-panel #scene-action-dock {margin:8px 0;padding:8px}
+}
 .scene-view .viewer-top{min-height:38px;padding:5px 12px;font-size:11px}
 #viewed-take-status{padding:7px 12px;margin:0 0 8px;font-size:14px}
 .review-bar{margin:10px 0;gap:8px}.review-bar button{font-size:13px;padding:9px 12px;white-space:normal}
@@ -176,3 +198,5 @@ body.file-drag::after{content:'Отпустите файл — он добави
 
 html:lang(en) body.file-drag::after {content: "Drop the file to add it as a reference"}
 #clone-dialog{width:min(560px,calc(100vw - 28px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:18px 22px;overflow:auto}#clone-dialog h2{margin:0 0 8px}#clone-dialog p{margin:7px 0;line-height:1.35}#clone-dialog label{margin:8px 0;gap:4px}#clone-dialog input{padding:8px 10px}#clone-dialog .clone-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}#clone-dialog .button-row{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0 18px;margin:6px 0 -18px}#clone-dialog .button-row button{min-height:38px}@media(max-width:420px){#clone-dialog .clone-grid{grid-template-columns:1fr}}
+
+.scene-generation-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}#scene-action-dock .scene-generation-actions button{max-width:100%}@media(max-width:480px){.scene-generation-actions{width:100%;flex-wrap:nowrap}.scene-generation-actions button{flex:1 1 0;min-width:0;font-size:12px;padding:8px 6px;line-height:1.2}#idea-form .form-footer:has(#idea-preview:not([hidden])){display:flex;flex-wrap:nowrap;gap:8px}#idea-form .form-footer:has(#idea-preview:not([hidden])) button{flex:1 1 0;min-width:0;padding:9px 5px;font-size:12px;white-space:normal}}

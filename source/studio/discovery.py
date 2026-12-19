@@ -5,7 +5,6 @@ import concurrent.futures
 import ctypes
 import json
 import os
-import re
 import subprocess
 import threading
 import time
@@ -23,6 +22,10 @@ PORTS = (1234, 11434, 30000, 30020, 8080, 8000, 5000, 5001, 1337)
 
 
 def local_json(url, timeout=0.8):
+    # Keep the guard at the transport boundary: even a direct probe(), an
+    # imported alias or a saved LAN address cannot open a socket under QA.
+    if 'MINIMAX_QA_WORK' in os.environ:
+        raise StudioError('В проверках Studio доступна только имитация сервера.')
     validate_url(url, local_only=True, allow_lan=True)
     # Local probes must bypass proxy environment and cannot follow redirects.
     with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(url, timeout=timeout) as response:
@@ -32,26 +35,79 @@ def local_json(url, timeout=0.8):
         return json.loads(data)
 
 
-def listening_ports():
-    ports = set(PORTS)
-    if os.name == 'nt':
-        try:
-            result = subprocess.run(['netstat', '-an', '-p', 'tcp'], capture_output=True, timeout=3,
-                                    creationflags=subprocess.CREATE_NO_WINDOW)
-            for line in result.stdout.decode('ascii', errors='ignore').splitlines():
-                fields = line.split()
-                if len(fields) >= 4 and fields[0] == 'TCP' and fields[3] == 'LISTENING':
-                    host, _, port = fields[1].rpartition(':')
-                    if host in ('0.0.0.0', '127.0.0.1', '[::]', '[::1]') and port.isdigit() and 1024 <= int(port) <= 65535:
-                        ports.add(int(port))
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    return list(PORTS) + sorted(ports - set(PORTS))
-
-
-def probe(base):
+def _listener_snapshot():
+    """Only explicit PC search reads the socket table. None means unavailable."""
+    if 'MINIMAX_QA_WORK' in os.environ:
+        return ''
+    if os.name != 'nt':
+        return None
     try:
-        value = local_json(base.rstrip('/') + '/models')
+        # Without -p tcp we also see listening IPv6 sockets. -n avoids DNS.
+        result = subprocess.run(['netstat', '-ano'], capture_output=True, timeout=3,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        return result.stdout.decode('ascii', errors='ignore') if result.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _local_bases(extra, exclude_port):
+    from .settings import local_address
+    snapshot = _listener_snapshot()
+    own_ports = {exclude_port} if exclude_port is not None else set()
+    listeners = {}
+    if snapshot is None:
+        # No Windows socket table available. Only try known API ports on loopback.
+        listeners = {('127.0.0.1', port): None for port in PORTS}
+    else:
+        for line in snapshot.splitlines():
+            fields = line.split()
+            if len(fields) < 5 or fields[0] != 'TCP' or fields[3] != 'LISTENING':
+                continue
+            host, _, port = fields[1].rpartition(':')
+            if not port.isdigit() or not 1024 <= int(port) <= 65535:
+                continue
+            port = int(port)
+            if fields[4] == str(os.getpid()):
+                own_ports.add(port)
+                continue
+            host = {'0.0.0.0': '127.0.0.1', '[::]': '::1'}.get(host, host.strip('[]'))
+            if local_address(host):
+                listeners[(host, port)] = fields[4]
+
+    bases = []
+    saved_loopback = None
+    if extra:
+        try:
+            base = validate_url(extra, local_only=True, allow_lan=True)
+            saved = urlsplit(base)
+            if saved.hostname not in ('127.0.0.1', 'localhost', '::1') or saved.port not in own_ports:
+                bases.append(base)
+                if saved.scheme == 'http' and saved.hostname == 'localhost' and saved.path == '/v1':
+                    saved_loopback = saved.port
+        except StudioError:
+            pass
+    for host, port in listeners:
+        if port in own_ports or (host == '127.0.0.1' and port == saved_loopback):
+            continue
+        # Search nonstandard local model endpoints regardless of process
+        # name. Do not query both loopback aliases of a dual-stack listener.
+        if host == '::1' and listeners.get(('127.0.0.1', port)) == listeners[host, port]:
+            continue
+        address = f'[{host}]' if ':' in host else host
+        bases.append(f'http://{address}:{port}/v1')
+    return list(dict.fromkeys(bases))
+
+
+def _never_cancel():
+    return False
+
+
+def probe(base, *, cancelled=_never_cancel, fetch=None):
+    read = fetch or local_json
+    try:
+        if cancelled():
+            return None
+        value = read(base.rstrip('/') + '/models')
         if not isinstance(value, dict) or not isinstance(value.get('data'), list):
             return None
         advertised = {}
@@ -66,7 +122,9 @@ def probe(base):
         # reports capabilities per model and per loaded instance (custom IDs).
         for endpoint in ('/api/v1/models', '/api/v0/models'):
             try:
-                native = local_json(root + endpoint)
+                if cancelled():
+                    return None
+                native = read(root + endpoint)
                 entries = native.get('models' if endpoint == '/api/v1/models' else 'data')
                 if not isinstance(entries, list):
                     continue
@@ -94,7 +152,9 @@ def probe(base):
         # for this unsupported route. Never query it on a recognized LM Studio.
         if not lm_studio:
             try:
-                props = local_json(root + '/props')
+                if cancelled():
+                    return None
+                props = read(root + '/props')
                 if isinstance(props.get('modalities', {}).get('vision'), bool):
                     server_vision = props['modalities']['vision']
             except Exception:
@@ -127,29 +187,40 @@ def probe(base):
         return None
 
 
-def discover_servers(extra=None):
-    bases = [f'http://127.0.0.1:{p}/v1' for p in listening_ports()]
-    if os.name=='nt':
-        try:
-            result=subprocess.run(['netstat','-an','-p','tcp'],capture_output=True,timeout=3,creationflags=subprocess.CREATE_NO_WINDOW)
-            from .settings import local_address
-            for line in result.stdout.decode('ascii',errors='ignore').splitlines():
-                fields=line.split()
-                if len(fields)<4 or fields[0]!='TCP' or fields[3]!='LISTENING':continue
-                host,_,port=fields[1].rpartition(':');host=host.strip('[]')
-                if port.isdigit() and local_address(host) and host not in ('127.0.0.1','localhost'):
-                    bases.append(f'http://[{host}]:{port}/v1' if ':' in host else f'http://{host}:{port}/v1')
-        except (OSError,subprocess.TimeoutExpired):pass
-    if extra:
-        try:
-            validate_url(extra, local_only=True, allow_lan=True)
-            bases.insert(0, extra.rstrip('/'))
-        except StudioError:
-            pass
-    bases = list(dict.fromkeys(bases))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
-        found = [x for x in pool.map(probe, bases) if x]
-    return found
+def discover_servers(extra=None, *, cancelled=_never_cancel, progress=None, exclude_port=None, fetch=None):
+    """Explicit local search, with at most four pending probes and no LAN sweep."""
+    if cancelled():
+        return []
+    bases = _local_bases(extra, exclude_port)
+    if not bases or cancelled():
+        return []
+    remaining = iter(bases)
+    found, pending = {}, {}
+    checked = 0
+    options = {'cancelled': cancelled}
+    if fetch is not None:
+        options['fetch'] = fetch
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        while not cancelled():
+            while len(pending) < 4 and not cancelled():
+                base = next(remaining, None)
+                if base is None:
+                    break
+                pending[pool.submit(probe, base, **options)] = base
+            if not pending:
+                break
+            done, _ = concurrent.futures.wait(pending, return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in done:
+                if cancelled():
+                    break
+                base = pending.pop(future)
+                server = future.result()
+                if server:
+                    found[base] = server
+                checked += 1
+                if progress:
+                    progress(checked, len(bases), server)
+    return [found[base] for base in bases if base in found]
 
 
 def lm_studio_running():
@@ -308,34 +379,28 @@ class Discovery:
         self.service = service
         self.lock = threading.Lock()
         self.cached = None
-        self.cached_at = 0
 
     def servers(self):
-        with self.lock:
-            if self.cached and time.monotonic() - self.cached_at < 3:
-                return self.cached['servers']
-            servers = discover_servers(self.service.settings.get().get('base_url'))
-            if self.cached:
-                self.cached = dict(self.cached, servers=servers)
-                self.cached_at = time.monotonic()
-            return servers
+        # The writer service owns the snapshot. Reading an inventory must
+        # never start discovery, refresh a stale entry or wait for a probe.
+        from .writer_servers import catalog
+        return catalog(self.service)['servers']
 
     def scan(self, supplied=''):
         with self.lock:
             settings = self.service.settings.get()
             root = self.service.store.root
             configured = (root / settings['comfy_path']).resolve()
-            # Refresh files on explicit discovery. A server refresh must never
-            # extend the lifetime of an old selection or a partial inventory.
+            # Refresh files independently of the last manual server search.
             installs = []
             for path in installation_paths(root, settings.get('comfy_path', ''), supplied):
                 selected = path.resolve() == configured
                 item = inspect_installation(root, path, settings.get('python_path', '') if selected else '',
                                             settings.get('text_encoder', ''))
                 installs.append(dict(item, selected=selected))
-            result = {'installations': installs, 'servers': discover_servers(settings.get('base_url')), 'scanned_at': time.time()}
+            result = {'installations': installs, 'servers': self.servers(), 'scanned_at': time.time()}
             if not supplied:
-                self.cached, self.cached_at = result, time.monotonic()
+                self.cached = result
             return result
 
     def auto(self):
@@ -348,8 +413,13 @@ class Discovery:
         installs = [x for x in result['installations'] if x['ready']]
         # Never redirect a live, already configured renderer to another installation.
         chosen = next((x for x in installs if Path(x['path']) == configured), None)
-        if chosen is None and not (configured / 'main.py').is_file() and len(installs) == 1 and self.service.engine.status()['status'] != 'ready':
-            chosen = installs[0]
+        if chosen is None and not (configured / 'main.py').is_file() and len(installs) == 1:
+            # Explicit /auto only: protect a running renderer before switching
+            # installations. This is a single ComfyUI check, never a writer scan.
+            engine = self.service.engine
+            renderer = (getattr(engine, '_status', None) or {}) if 'MINIMAX_QA_WORK' in os.environ else engine.status()
+            if renderer.get('status') != 'ready':
+                chosen = installs[0]
         if chosen and (not (configured / 'main.py').is_file() or not settings.get('text_encoder')):
             patch.update(comfy_path=chosen['comfy_path'], python_path=chosen['python_path'], text_encoder=chosen['encoder'])
             applied.append('MiniMax и энкодер найдены')

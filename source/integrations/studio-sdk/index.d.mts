@@ -71,6 +71,16 @@ export interface Studio {
   renderFromImage(options:ImageRenderOptions):Promise<ImageResult>;
   runPrepared(next:RunPrepared):Promise<{job_id:string}>;
   waitForJob(jobId:string,options?:{timeout?:number}):Promise<{status:string;timed_out?:boolean;[key:string]:unknown}>;
+  previewEdit(jobId:string,options?:{projectId?:string}):Promise<{
+    project_id:string;scene_index:number;take_id:string;prompt:string;seed:number;
+    attempt?:number;retryable?:boolean;error?:string;
+    draft?:{mode:'prompt'|'seed'|'writer';feedback?:string;prompt?:string;seed?:number|null};
+  }>;
+  previewRevise(jobId:string,options:{
+    requestId:string;projectId?:string;mode:'prompt'|'seed';prompt?:string;feedback?:string;seed?:number;
+  } & ({retry:true;attempt:number}|{retry?:false;attempt?:never})):Promise<{
+    job_id:string;revision_job_id:string|null;attempt:number;
+  } & ({status:'revising'}|{status:'failed';error:string;retryable:boolean})>;
   film:FilmClient;
   plan():PlanBuilder;
   batch(items:WorkflowPlan[]):BatchPlan;

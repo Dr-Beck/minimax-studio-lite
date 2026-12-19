@@ -115,6 +115,8 @@
   search.oninput=filterProjects;
   const status=document.createElement('p');status.id='viewed-take-status';status.setAttribute('role','status');document.querySelector('.viewer').before(status);
   const dock=document.createElement('div');dock.id='scene-action-dock';dock.innerHTML='<span></span><button type="button" id="scene-primary-action" class="primary"></button>';document.body.append(dock);
+  const scenePreview=document.createElement('button');scenePreview.id='scene-preview';scenePreview.type='button';scenePreview.textContent=globalThis.studioEnglish?'Generate preview':'Сгенерировать превью';scenePreview.onclick=()=>mutation(()=>renderScene({preview:true}));const sceneActionPair=document.createElement('div');sceneActionPair.className='scene-generation-actions';$('scene-primary-action').before(sceneActionPair);sceneActionPair.append($('scene-primary-action'),scenePreview);
+  const ideaPreview=document.createElement('button');ideaPreview.id='idea-preview';ideaPreview.type='submit';ideaPreview.textContent=globalThis.studioEnglish?'Generate preview':'Сгенерировать превью';$('idea-form').querySelector('[type=submit]').after(ideaPreview);
   const rerenderActions=document.createElement('div');rerenderActions.className='row';rerenderActions.setAttribute('aria-label',(globalThis.studioEnglish?"Retry with current prompt":"Повторить с текущим промптом"));rerenderActions.append($('retry-scene'));dock.append(rerenderActions);
   let dockTarget=null,dockView=null;$('scene-primary-action').onclick=()=>{if($('scene-primary-action').disabled)return;if(dockView){state.take=dockView;renderTakes();controls();window.studioReview?.render();$('video').scrollIntoView({block:'center'});return;}if(dockTarget&&!dockTarget.disabled&&(dockTarget===$('render-scene')||!dockTarget.hidden))dockTarget.click();};
   const history=document.createElement('details');history.id='take-history';history.innerHTML=("<summary>"+(globalThis.studioEnglish?"All takes":"Все дубли")+"</summary>");const historyPanel=document.querySelector('.takes-panel');historyPanel.before(history);history.append(historyPanel);
@@ -174,6 +176,9 @@
     $('scene-primary-action').textContent=dockView?`${(globalThis.studioEnglish?"View take ":"Посмотреть дубль ")}${s.takes.indexOf(matching)+1}`:dockTarget.textContent;$('scene-primary-action').disabled=dockView?state.busy:dockTarget.disabled;
     dock.querySelector(':scope>span').textContent=hasActiveJob()?(globalThis.studioEnglish?"Job in progress":"Задание выполняется"):different?(matching?`${(globalThis.studioEnglish?"The new description corresponds to take ":"Новому описанию соответствует дубль ")}${s.takes.indexOf(matching)+1}${(globalThis.studioEnglish?". You are watching another take.":". Сейчас смотрите другой.")}`:(globalThis.studioEnglish?"The previous video is displayed. The new one still needs to be created.":"Показано прежнее видео. Новое ещё нужно создать.")):`${(globalThis.studioEnglish?"Scene ":"Сцена ")}${state.scene+1}${(globalThis.studioEnglish?" · only one take will be created":" · создаётся только один дубль")}`;
     if(dockTarget===$('accept-only')&&!dockView)dock.querySelector(':scope>span').textContent=(globalThis.studioEnglish?"Select the displayed video for the film. No new generation starts.":"Выберите показанное видео для фильма. Новая генерация не запускается.");
+    const paused=s&&window.studioPausedPreview?.(p.id,s.index);
+    if(paused)dock.querySelector(':scope>span').textContent=window.studioPausedPreviewLabel(paused);
+    dock.classList.toggle('scene-preview-paused',!!paused);
     if(t?.status==='completed'&&!different)$('render-scene').textContent=(globalThis.studioEnglish?"Create another take":"Создать ещё один дубль");
     $('accept-take').classList.toggle('primary',!different);$('accept-take').title=different?(globalThis.studioEnglish?"The displayed previous video will be included in the film, not the new description":"В фильм войдёт показанное прежнее видео, не новое описание"):'';
     history.querySelector('summary').textContent=`${(globalThis.studioEnglish?"All takes · ":"Все дубли · ")}${s?.takes?.length||0}${t?(globalThis.studioEnglish?" · viewing ":" · смотрю ")+(s.takes.indexOf(t)+1):''}`;
@@ -334,7 +339,7 @@
   try{const saved=localStorage.getItem('minimax:new-project-mode');if(['standard','references','intro','outro','keyframes'].includes(saved))state.newProjectMode=saved;}catch{}
   const files=new Map();let stageMode='',stageUrls=[],referenceSequence=0,pendingUpload=null,stageDragDepth=0;
   const resumeBox=document.createElement('section');resumeBox.hidden=true;const resumeInfo=document.createElement('p'),resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.textContent=(globalThis.studioEnglish?"Continue uploading materials":"Продолжить загрузку материалов");resumeBox.append(resumeInfo,resumeButton);document.querySelector('.workspace-heading').after(resumeBox);
-  async function finishSubmission(){const startWriter=pendingUpload?.startWriter,continuousSeconds=pendingUpload?.continuousSeconds,continuousMethod=pendingUpload?.continuousMethod;await uploadPending();if(continuousSeconds){window.studioDuration?.adopt(continuousSeconds,continuousMethod);await submitContinuous(continuousSeconds,false,continuousMethod);}else if(startWriter)await submitIdea();}
+  async function finishSubmission(){const preview=pendingUpload?.preview===true,startWriter=pendingUpload?.startWriter,continuousSeconds=pendingUpload?.continuousSeconds,continuousMethod=pendingUpload?.continuousMethod;if(preview&&continuousSeconds)throw Error(globalThis.studioEnglish?'Preview is not available for continuous video yet.':'Превью для непрерывного видео пока недоступно.');await uploadPending();if(continuousSeconds){window.studioDuration?.adopt(continuousSeconds,continuousMethod);await submitContinuous(continuousSeconds,false,continuousMethod);}else if(startWriter)await submitIdea({preview});}
   resumeButton.onclick=()=>mutation(finishSubmission,{skipSave:true});
   async function uploadPending(){
     if(!pendingUpload)return;
@@ -437,7 +442,7 @@
     if(!state.project){const intro=mode==='intro',outro=mode==='outro';$('idea').closest('label').firstChild.textContent=intro?(globalThis.studioEnglish?"What should happen before your video?":"Что должно произойти перед вашим видео?"):outro?(globalThis.studioEnglish?"What should happen after your video?":"Что должно произойти после вашего видео?"):mode==='keyframes'?(globalThis.studioEnglish?"What happens between the frames?":"Что происходит между кадрами?"):(globalThis.studioEnglish?"What video would you like to create?":"Какое видео хотите получить?");$('idea').placeholder=intro?(globalThis.studioEnglish?"For example: the rabbit approaches the motorcycle and gets on. The source video starts when it is already riding.":"Например: заяц подходит к мотоциклу и садится. Исходное видео начинается, когда он уже едет."):outro?(globalThis.studioEnglish?"For example: the rabbit continues riding, stops at the gate and waves.":"Например: заяц продолжает ехать, останавливается у ворот и машет рукой."):mode==='keyframes'?(globalThis.studioEnglish?"Describe the character’s action between the beginning and the end.":"Опишите действие героя между началом и концом."):(globalThis.studioEnglish?"Describe the character, setting and action.":"Опишите героя, место и действие.");if(!['standard','references'].includes(mode))$('idea-form').querySelector('[type=submit]').textContent=(globalThis.studioEnglish?"Create project with these materials →":"Создать проект с этими материалами →");}
   }
   $('idea-form').addEventListener('submit',e=>{
-    if(pendingUpload){e.preventDefault();e.stopImmediatePropagation();mutation(finishSubmission,{skipSave:true});return;}
+    if(pendingUpload){e.preventDefault();e.stopImmediatePropagation();const requestPreview=e.submitter?.id==='idea-preview';mutation(async()=>{if(requestPreview)pendingUpload.preview=true;await finishSubmission();},{skipSave:true});return;}
     if(state.project||(['standard','references'].includes(state.newProjectMode||'standard')&&!files.size))return;
     e.preventDefault();e.stopImmediatePropagation();
     const mode=state.newProjectMode||'standard';
@@ -447,7 +452,7 @@
       const continuousSeconds=window.studioDuration?.continuous()?window.studioDuration.seconds():null,continuousMethod=window.studioDuration?.method()||'guides';
       const p=await api('/api/projects','POST',{...readIdea(),...(['standard','references'].includes(mode)?{}:{scene_count:1})});state.drafts.delete(draftKey('idea'));state.project=p;state.selected=p.id;state.scene=0;state.take=null;
       try{localStorage.setItem('minimax:last-project',p.id);}catch{}
-      pendingUpload={id:p.id,continuousSeconds,continuousMethod,mode:mode==='references'?'standard':mode,startWriter:['standard','references'].includes(mode),items:[...files].map(([key,file])=>[key,{file,description:file.description?.trim()||'',strictMotion:!!file.strictMotion,strictMotionMp:file.strictMotionMp??.5,prepared:file.prepared,token:crypto.randomUUID(),uploaded:false}])};
+      pendingUpload={id:p.id,continuousSeconds,continuousMethod,preview:e.submitter?.id==='idea-preview',mode:mode==='references'?'standard':mode,startWriter:['standard','references'].includes(mode),items:[...files].map(([key,file])=>[key,{file,description:file.description?.trim()||'',strictMotion:!!file.strictMotion,strictMotionMp:file.strictMotionMp??.5,prepared:file.prepared,token:crypto.randomUUID(),uploaded:false}])};
       await window.studioCharacters?.applyPending();
       await window.studioSceneLora?.applyPending?.();
       await finishSubmission();
@@ -457,6 +462,14 @@
   try{const saved=JSON.parse(localStorage.getItem('minimax:editable-drafts')||'[]');if(Array.isArray(saved))for(const [k,v] of saved)if(typeof k==='string'&&v&&typeof v.values==='object'&&!state.drafts.has(k))state.drafts.set(k,v);}catch{}
   if(state.project)restoreSceneDrafts(state.project);
   let draftSignature='';
+  function syncPreviewButtons(){
+    const scenePreview=$('scene-preview'),ideaPreview=$('idea-preview'),ideaSubmit=$('idea-form').querySelector('[type=submit]');
+    const previewReason=hasLongMotionPreviewInput()?(globalThis.studioEnglish?'Preview is not available for long motion yet.':'Превью для длинного движения пока недоступно.'):'';
+    scenePreview.hidden=state.tab!=='scenes'||!state.project;scenePreview.disabled=$('render-scene').disabled||!!previewReason;scenePreview.title=previewReason;
+    const ideaQuick=Number($('scene-number').value)===1&&!window.studioDuration?.continuous()&&['standard','references'].includes(state.project?mediaMode():state.newProjectMode||'standard');
+    ideaPreview.hidden=!ideaQuick;ideaPreview.disabled=ideaSubmit.disabled||hasLongMotionPreviewInput()||!!window.studioNewMedia?.longMotionSelections?.().length;ideaPreview.title=(hasLongMotionPreviewInput()||!!window.studioNewMedia?.longMotionSelections?.().length)?(globalThis.studioEnglish?'Preview is not available for long motion yet.':'Превью для длинного движения пока недоступно.'):'';
+  }
+  $('idea-form').addEventListener('input',syncPreviewButtons);$('idea-form').addEventListener('change',syncPreviewButtons);$('scene-form').addEventListener('input',syncPreviewButtons);
   function update(){
     const p=state.project,s=sceneObject(),t=currentTake(),ready=s?.prompt_state==='ready',dirty=!!draft('scene');filmSource();
     const correctionId=state.selected+':'+state.scene;if(correctionKey!==correctionId){correctionKey=correctionId;correctionOpen=false;}
@@ -500,6 +513,8 @@
     const ps=JSON.stringify([p?.id,p?.scenes?.map(x=>[x.title,x.description,x.duration]),p?.plan]);if(ps!==planSignature){planSignature=ps;planCards.replaceChildren();for(const x of p?.scenes||[]){if(!x.description)continue;const card=document.createElement('article'),h=document.createElement('h3'),text=document.createElement('p');h.textContent=`${x.index+1}. ${x.title} · ${x.duration}${(globalThis.studioEnglish?" sec":" с")}`;text.textContent=x.description;card.append(h,text);planCards.append(card);}}
     planText.hidden=!p?.plan?.trim();if(!planCards.children.length)planCards.textContent=hasActiveJob()?projectStatus(p):(globalThis.studioEnglish?"The writer will create the script from your idea. You do not need to enter it again.":"Сценарий создаст сценарист по вашей идее. Писать её повторно не нужно.");if(planProject!==p?.id){planProject=p?.id;planText.open=!!draft('plan');}goScenes.hidden=true;$('generate-plan').classList.toggle('primary',!p?.plan_approved);$('generate-plan').textContent=p?.plan?(globalThis.studioEnglish?"New project with this script":"Новый проект с этим сценарием"):(globalThis.studioEnglish?"Create script from idea":"Создать сценарий по идее");$('generate-plan').title=p?.plan?(globalThis.studioEnglish?"Creates a separate project; the current script, takes and film remain.":"Создаст отдельный проект; текущий сценарий, дубли и фильм останутся."):(globalThis.studioEnglish?"The writer will break the idea into scenes.":"Сценарист разобьёт идею на сцены.");
     updateStart();decorateReferences();
+    syncPreviewButtons();
+
     const ds=JSON.stringify([...state.drafts]);if(ds!==draftSignature){draftSignature=ds;try{localStorage.setItem('minimax:editable-drafts',ds);}catch{}}
     for(const b of $('takes').querySelectorAll('button.take')){if(b.querySelector('.take-thumbnail'))continue;const take=s?.takes?.find(item=>item.id===b.dataset.takeId);if(playable(take)){const thumb=document.createElement('video');thumb.className='take-thumbnail';thumb.src=safeMedia(take.video_url);thumb.muted=true;thumb.preload='metadata';thumb.setAttribute('aria-hidden','true');b.prepend(thumb);}}
     updateTransport();
@@ -755,6 +770,8 @@
     const lastWriter=[...jobs].reverse().find(j=>['rewrite','prompt'].includes(j.kind));
     const corrected=lastWriter?.kind==='rewrite'&&lastWriter.status==='completed';
     const items=[{text:writing?(active.kind==='rewrite'?(globalThis.studioEnglish?"Writer is correcting the prompt":"Сценарист исправляет промпт"):(globalThis.studioEnglish?"Writer is preparing the prompt":"Сценарист готовит промпт")):ready?(corrected?(globalThis.studioEnglish?"Prompt corrected":"Промпт исправлен"):(globalThis.studioEnglish?"Prompt ready":"Промпт готов")):(globalThis.studioEnglish?"Prompt waiting for preparation":"Промпт ожидает подготовки"),done:ready&&!writing,current:!!writing},{text:rendering?(globalThis.studioEnglish?"Video is generating":"Видео генерируется"):(globalThis.studioEnglish?"Generation":"Генерация"),done,current:!!rendering},{text:done?(globalThis.studioEnglish?"Take ready to watch":"Дубль готов к просмотру"):(globalThis.studioEnglish?"Take ready":"Дубль готов"),done,current:false}];
+    const paused=window.studioPausedPreview?.(state.project.id,scene.index);
+    if(paused)items[1]={text:window.studioPausedPreviewLabel(paused),current:true};
     stages.replaceChildren();for(const item of items){const li=document.createElement('li');li.textContent=(item.done?'✓ ':item.current?'◉ ':'○ ')+item.text;li.dataset.state=item.done?'done':item.current?'current':'pending';if(item.current)li.setAttribute('aria-current','step');stages.append(li);}
   }
   const previous=window.studioUX.update;window.studioUX.update=()=>{previous();update();};update();

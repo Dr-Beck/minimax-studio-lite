@@ -467,3 +467,6 @@ NODE_CLASS_MAPPINGS.update(_raw_recovery_nodes())
 _install_raw_recovery()
 from .prompt_diagnostics import install as _install_prompt_diagnostics
 _install_prompt_diagnostics(PromptServer.instance, ROOT)
+
+from .preview_node import StudioPreviewSampler
+NODE_CLASS_MAPPINGS.update(StudioPreviewSampler=StudioPreviewSampler)

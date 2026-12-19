@@ -32,10 +32,13 @@ function isPreviousFilmVersion(project, entry) {
 }
 function projectStatus(p) {
   const active=p?.jobs?.find(j=>activeStatuses.includes(j.status));
+  const paused=p&&window.studioPausedPreview?.(p.id);
+  if(paused)return window.studioPausedPreviewLabel(paused);
   if(active)return ({plan:active.extension?(globalThis.studioEnglish?"Preparing continuation":"Готовим продолжение"):(globalThis.studioEnglish?"Writing script":"Составляем сценарий"),prompt:(globalThis.studioEnglish?"Preparing prompt":"Готовим промпт"),rewrite:(globalThis.studioEnglish?"Correcting prompt":"Исправляем промпт"),render:(globalThis.studioEnglish?"Creating video":"Создаём видео"),export:(globalThis.studioEnglish?"Assembling film":"Собираем фильм"),review:(globalThis.studioEnglish?"Checking transition":"Проверяем переход")})[active.kind]||(globalThis.studioEnglish?"Job in progress":"Задание выполняется");
   return !p?(globalThis.studioEnglish?"Idea":"Идея"):p.export_url?(globalThis.studioEnglish?"Film ready":"Есть готовый фильм"):p.scenes?.some(hasMotionVideo)?(globalThis.studioEnglish?"Video ready":"Видео готово"):p.plan_approved?(globalThis.studioEnglish?"Script approved":"Сценарий утверждён"):p.plan?(globalThis.studioEnglish?"Script ready":"Сценарий готов"):(globalThis.studioEnglish?"Idea":"Идея");
 }
 function sceneLabel(scene) {
+  if(window.studioPausedPreview?.(state.project?.id,scene.index))return globalThis.studioEnglish?'Waiting for your decision':'Ждём решения';
   if(state.project?.scenes?.length===1 && ['review','accepted','completed'].includes(scene.status) &&
       scene.takes?.some(t=>isSingleTakeFilm(state.project,t)))return (globalThis.studioEnglish?"Finished film":"Готовый фильм");
   if(!scene.accepted_take_id && hasMotionVideo(scene))return (globalThis.studioEnglish?"Video ready":"Видео готово");
@@ -121,7 +124,10 @@ function navigation() {
   for (const p of state.projects) {
     const row=document.createElement('div');row.className='project-row';row.dataset.projectId=p.id;row.dataset.test=String(/^\[QA/i.test(p.title||''));row.title=p.title+' · '+(p.updated_at?new Date(p.updated_at).toLocaleString(globalThis.studioEnglish ? 'en-US' : 'ru-RU'):'');
     const filmReady=p.single_film_ready && ['review','scenes','completed'].includes(p.status);
-    const open=makeButton(p.title || (globalThis.studioEnglish?"Untitled":"Без названия"), p.motion_film?(globalThis.studioEnglish?"Video ready":"Видео готово"):filmReady?(globalThis.studioEnglish?"Finished film":"Готовый фильм"):label(p.status), () => selectProject(p.id), state.selected === p.id);
+    const paused=window.studioPausedPreview?.(p.id);
+    const subtitle=paused?(globalThis.studioEnglish?'Waiting for your decision':'Ждём решения'):
+      p.motion_film?(globalThis.studioEnglish?"Video ready":"Видео готово"):filmReady?(globalThis.studioEnglish?"Finished film":"Готовый фильм"):label(p.status);
+    const open=makeButton(p.title || (globalThis.studioEnglish?"Untitled":"Без названия"),subtitle,() => selectProject(p.id),state.selected === p.id);
     if(p.updated_at){const time=document.createElement('time');time.className='project-updated';time.dateTime=p.updated_at;time.textContent=(globalThis.studioEnglish?"Modified ":"Изменён ")+new Date(p.updated_at).toLocaleDateString(globalThis.studioEnglish ? 'en-US' : 'ru-RU');open.querySelector('.nav-copy').append(time);}
     const remove=document.createElement('button');remove.type='button';remove.className='project-delete';remove.textContent='×';remove.title=(globalThis.studioEnglish?"Move project to trash":"Удалить проект в корзину");remove.setAttribute('aria-label',(globalThis.studioEnglish?"Move project to trash: ":"Удалить проект ")+p.title);
     remove.onclick=()=>trashProjectInBackground(p);
@@ -191,7 +197,7 @@ function trashProjectInBackground(p) {
   })();
 }
 function changeTab(tab) { if(state.busy)return;state.tab = tab; render(); }
-function pauseMedia() { window.studioReview?.stop(); document.querySelectorAll('video').forEach(video=>video.pause()); }
+function pauseMedia() { window.studioReview?.stop(); document.querySelectorAll('video').forEach(video=>{if(!video.matches('#studio-preview-panel [data-video]'))video.pause();}); }
 document.addEventListener('play',event=>{
   if(event.target.tagName!=='VIDEO')return;
   if(['video','film-video'].includes(event.target.id))window.studioReview?.stop();
@@ -224,14 +230,51 @@ function fillForms() {
   $('context-budget').hidden=!(Number(p.duration)>=15 && s.continuity!=='none');
   renderMediaInputs();
 }
-const jobAlternative=document.createElement('button');jobAlternative.type='button';jobAlternative.id='job-alternative';jobAlternative.hidden=true;$('job-message').after(jobAlternative);
-const jobAlternativeInfo=document.createElement('p');jobAlternativeInfo.className='muted';jobAlternativeInfo.hidden=true;jobAlternative.after(jobAlternativeInfo);
-jobAlternative.onclick=()=>mutation(async()=>{
+// Shared progress hides #job-panel. Keep the project's recovery action outside it.
+const jobFallback=document.createElement('section');
+jobFallback.id='job-fallback';jobFallback.className='job-panel';jobFallback.hidden=true;
+jobFallback.setAttribute('aria-live','polite');
+const jobAlternativeInfo=document.createElement('p');jobAlternativeInfo.id='job-fallback-info';
+const jobAlternative=document.createElement('button');jobAlternative.type='button';jobAlternative.id='job-alternative';
+jobAlternative.setAttribute('aria-describedby',jobAlternativeInfo.id);
+jobFallback.append(jobAlternativeInfo,jobAlternative);
+$('job-panel').after(jobFallback);
+jobAlternative.onclick=()=>{
   const alternative=jobAlternative.alternative;
-  if(!alternative || alternative.project_id!==state.project?.id)throw new Error((globalThis.studioEnglish?"Open the source job project.":"Откройте проект исходного задания."));
-  const fields={retake:true};for(const key of ['fallback_take_id','fallback_parent_take_id'])if(alternative[key])fields[key]=alternative[key];
-  await projectPost(`/scenes/${alternative.scene_index}/render`,fields);
-});
+  return mutation(async()=>{
+    if(!alternative || alternative.project_id!==state.project?.id)throw new Error((globalThis.studioEnglish?"Open the source job project.":"Откройте проект исходного задания."));
+    await projectPost(`/scenes/${alternative.scene_index}/render`,fallbackFields(alternative,alternative.preview));
+  });
+};
+function fallbackFields(alternative,preview){
+  const fields={retake:true};
+  if(preview===true)fields.preview=true;
+  for(const key of ['fallback_take_id','fallback_parent_take_id'])if(alternative[key])fields[key]=alternative[key];
+  return fields;
+}
+function fallbackLabel(alternative){
+  const parent=!!alternative.fallback_parent_take_id;
+  if(alternative.preview)return parent
+    ?(globalThis.studioEnglish?'Start preview with the previous scene profile':'Запустить превью с профилем предыдущей сцены')
+    :(globalThis.studioEnglish?'Start preview with previous settings':'Запустить превью с прежними настройками');
+  return parent
+    ?(globalThis.studioEnglish?'Run with the previous scene profile':'Запустить с профилем предыдущей сцены')
+    :(globalThis.studioEnglish?'Run with previous settings':'Запустить с прежними настройками');
+}
+function showJobAlternative(job){
+  const offered=job?.error_details?.alternative;
+  const alternative=job?.status==='failed'&&(offered?.fallback_take_id||offered?.fallback_parent_take_id)
+    ?{...offered,preview:job.preview_requested===true||!!job.preview}:null;
+  jobFallback.hidden=!alternative;
+  jobAlternative.alternative=alternative;
+  const scene=Number.isInteger(alternative?.scene_index)?(globalThis.studioEnglish?'Scene ':'Сцена ')+(alternative.scene_index+1)+' · ':'';
+  const info=scene+(alternative?.description||'');
+  if(jobAlternativeInfo.textContent!==info)jobAlternativeInfo.textContent=info;
+  if(alternative){
+    const text=fallbackLabel(alternative);
+    if(jobAlternative.textContent!==text)jobAlternative.textContent=text;
+  }
+}
 const jobRecoveries=document.createElement('div');jobRecoveries.id='job-recoveries';$('job-message').after(jobRecoveries);
 function hasSavedRecovery(job){return job?.sample_recovery_available===true||(Array.isArray(job?.partial_sampler_recovery)&&job.partial_sampler_recovery.length>0)||job?.recovery_available===true;}
 function finishedJobTake(job){const id=job?.result_take_id||job?.take_id;return !!id&&(state.project?.scenes||[]).some(s=>(s.takes||[]).some(t=>t.id===id&&t.status==='completed'));}
@@ -260,11 +303,7 @@ function renderJob() {
   const parent=jobs.find(j=>j.id===state.project?.continuous_video?.job_id);
   const activeJob=jobs.find(j=>activeStatuses.includes(j.status));
   const job = (parent&&activeStatuses.includes(parent.status)?parent:null) || activeJob || (parent&&(!latest||latest.id===parent.id||latest.id===parent.child_job_id)&&['failed','interrupted','cancelled','completed'].includes(parent.status)?parent:null) || (latest && (['failed','interrupted','cancelled'].includes(latest.status)||(latest.kind==='continuous_video'&&latest.status==='completed')) ? latest : null);
-  const offered=job?.error_details?.alternative;
-  const alternative=job?.status==='failed'&&(offered?.fallback_take_id||offered?.fallback_parent_take_id)?offered:null;
-  jobAlternative.hidden=!alternative;jobAlternative.alternative=alternative;
-  jobAlternativeInfo.hidden=!alternative;jobAlternativeInfo.textContent=alternative?.description||'';
-  if(alternative){jobAlternative.textContent=alternative.fallback_parent_take_id?(globalThis.studioEnglish?"Run with the previous scene profile":"Запустить с профилем предыдущей сцены"):(globalThis.studioEnglish?"Run with previous settings":"Запустить с прежними настройками");jobAlternative.title=alternative.description;}
+  showJobAlternative(job);
   const savedJobs=jobs.filter(recoveryCandidate);renderRecoveries(jobs);
   $('job-panel').hidden = !job&&!savedJobs.length;
   const continuousResume=job?.kind==='continuous_video'&&['failed','interrupted','cancelled'].includes(job.status);
@@ -340,7 +379,7 @@ function repeatTake(tid){
     state.drafts.delete(draftKey('scene'));state.drafts.delete(draftKey('plan'));state.drafts.delete(draftKey('idea'));
     state.project=result;state.take=tid;state.tab='scenes';state.takesSignature=null;render();
     $('retry-scene').scrollIntoView({block:'center'});$('retry-scene').focus({preventScroll:true});
-    notify((globalThis.studioEnglish?"The take prompt and settings are loaded. Make any changes and click Regenerate. The current GPU will be used.":"Промпт и параметры дубля загружены. Измените нужное и нажмите «Перегенерировать». Используется текущая GPU."),false);
+    notify((globalThis.studioEnglish?"The take prompt and settings are loaded. Make any changes and click Regenerate video. The current GPU will be used.":"Промпт и параметры дубля загружены. Измените нужное и нажмите «Перегенерировать видео». Используется текущая GPU."),false);
   });
 }
 function fullFilm(project, id=null) {
@@ -421,6 +460,7 @@ function controls() {
   const previous=p?.scenes?.find(item=>item.index===state.scene-1);
   const previousReady=mediaMode()!=='standard'||s?.continuity==='none'||state.scene===0||!!previous?.accepted_take_id||!!previous?.takes?.some(t=>t.status==='completed'&&!t.stale);
   $('reconnect-job').disabled=state.busy||!state.online;
+  jobAlternative.disabled=blocked;
   $('idea-form').querySelector('[type="submit"]').disabled=blocked;
   for(const id of ['generate-plan','save-plan']) $(id).disabled=blocked||!p;
   const anyDirty=[...state.drafts.keys()].some(k=>k.startsWith(state.selected+':'));
@@ -437,8 +477,9 @@ function controls() {
   $('confirm-prompt').disabled=blocked||!p?.plan_approved||!previousReady||planDirty||ideaDirty;
   $('prompt-check-hint').hidden=true; // The shared action hint below presents this text once.
   $('prompt-check-hint').textContent=(globalThis.studioEnglish?"Create video will save changes and prepare the required prompt automatically.":"По «Создать видео» изменения сохранятся, а нужный промпт подготовится автоматически.");
-  $('retry-scene').hidden=!s?.prompt?.trim();
-  $('retry-scene').textContent=(globalThis.studioEnglish?"Regenerate":"Перегенерировать");
+  const attempted=s?.takes?.length||p?.jobs?.some(j=>j.kind==='render'&&j.scene_index===s?.index&&['failed','interrupted','cancelled'].includes(j.status));
+  $('retry-scene').hidden=!s?.prompt?.trim()||!attempted;
+  $('retry-scene').textContent=(globalThis.studioEnglish?"Regenerate video":"Перегенерировать видео");
   $('retry-scene').classList.remove('quiet');
   $('retry-scene').title=(globalThis.studioEnglish?"Save settings and start a new take with the current prompt, without the writer.":"Сохранить настройки и запустить новый дубль с текущим промптом. Без сценариста.");
   const take=s?.takes?.find(t=>t.id===state.take);
@@ -474,6 +515,8 @@ function controls() {
   $('film-action-hint').textContent=!p?(globalThis.studioEnglish?"Select a project.":"Выберите проект."):!state.online?(globalThis.studioEnglish?"Cannot reach the server. The completed local file may still be available.":"Нет связи с сервером. Готовый локальный файл может оставаться доступным."):hasActiveJob()?(globalThis.studioEnglish?"Wait for the current job to finish.":"Дождитесь завершения текущего задания."):singleFilmReady?(globalThis.studioEnglish?"The film is ready. Watch it or continue it.":"Фильм готов. Можно посмотреть его или продолжить."):anyDirty?(globalThis.studioEnglish?"Changes will be saved automatically before assembly.":"Правки сохранятся автоматически перед сборкой."):!p.scenes?.length?(globalThis.studioEnglish?"Prepare scenes first.":"Сначала подготовьте сцены."):!filmReady?(globalThis.studioEnglish?"Open unaccepted or outdated scenes and select a current take for each.":"Откройте непринятые или устаревшие сцены и выберите актуальный дубль каждой."):(globalThis.studioEnglish?"You can assemble from accepted takes. Unaccepted alternatives will not be included.":"Можно собирать из принятых дублей. Непринятые альтернативы в фильм не попадут.");
   $('scene-action-hint').textContent=!s?(globalThis.studioEnglish?"Select a scene first.":"Сначала выберите сцену."):!state.online?(globalThis.studioEnglish?"Cannot reach the server. Changes remain in this tab.":"Нет связи с сервером. Правки остаются в этой вкладке."):hasActiveJob()?(globalThis.studioEnglish?"A job is running. You can watch finished videos.":"Задание выполняется. Можно просматривать готовые видео."):ideaDirty||planDirty||!p.plan_approved?(globalThis.studioEnglish?"Create video will save changes and use the current script.":"По «Создать видео» сохраним правки и используем текущий сценарий."):!previousReady?(globalThis.studioEnglish?"First accept a take of the previous scene; it will provide continuation context.":"Сначала примите дубль предыдущей сцены — он станет контекстом продолжения."):!$('prompt').value.trim()?(globalThis.studioEnglish?"Create video will have the writer prepare a prompt and start one take.":"По «Создать видео» сценарист подготовит промпт и запустит один дубль."):sceneDirty?(globalThis.studioEnglish?"The current text and settings will be saved on launch.":"Текущий текст и параметры сохранятся при запуске."):(globalThis.studioEnglish?"The H3 prompt is ready; you can create a take.":"H3-промпт готов — можно создавать дубль.");
   if(s&&p?.plan_approved&&previousReady&&!blocked&&!ideaDirty&&!planDirty&&needsPromptCheck&&s.prompt?.trim())$('scene-action-hint').textContent=$('prompt-check-hint').textContent;
+  const paused=s&&state.online&&window.studioPausedPreview?.(p.id,s.index);
+  if(paused)$('scene-action-hint').textContent=window.studioPausedPreviewLabel(paused);
   $('new-project').disabled=state.busy;
   for(const form of ['idea-form','scene-form']) {
     $(form).inert=false;
@@ -510,6 +553,15 @@ function render() {
   fillForms();renderTakes();renderFilm();renderJob();controls();
   window.studioReview?.render();
 }
+// Preview decisions arrive independently of the project list poll. Refresh only
+// the affected labels and controls, leaving unsaved fields and playback intact.
+window.studioPreviewStatusChanged=()=>{
+  state.navSignature=null;
+  state.chipsSignature=null;
+  navigation();
+  $('project-status').textContent=projectStatus(state.project);
+  globalThis.studioUX?.update();
+};
 function restoreSceneDrafts(project){
   const groups=new Map();
   for(const [key,d] of state.drafts){
@@ -631,15 +683,20 @@ async function save(kind) {
   catch(error){if(isRevisionConflict(error)){state.conflicts.add(key);throw new Error((globalThis.studioEnglish?"The project changed on the server. Your text is saved in this tab. Compare versions and choose an action above the workspace.":"Проект изменился на сервере. Ваш текст сохранён в этой вкладке. Сравните версии и выберите действие над рабочей областью."));}throw error;}
 }
 async function projectPost(suffix,body={},kind) {
+  const projectPath=apiPath();
   const base=kind?draft(kind):null;
   if(kind&&state.conflicts.has(draftKey(kind)))throw new Error((globalThis.studioEnglish?"Resolve the version conflict first.":"Сначала разрешите конфликт версий."));
   let result;
-  try{result=await api(apiPath()+suffix,'POST',{revision:base?.revision ?? state.project.revision,...body});}
+  try{result=await api(projectPath+suffix,'POST',{revision:base?.revision ?? state.project.revision,...body});}
   catch(error){
     if(isRevisionConflict(error)&&kind)state.conflicts.add(draftKey(kind));
     const alternative=error.alternative;
-    if(!alternative?.fallback_take_id||!suffix.endsWith('/render')||!window.confirm(error.message+'\n\n'+alternative.description+(globalThis.studioEnglish?"\n\nStart this take?":"\n\nЗапустить этот дубль?")))throw error;
-    result=await api(apiPath()+suffix,'POST',{revision:state.project.revision,fallback_take_id:alternative.fallback_take_id,retake:true});
+    if(!(alternative?.fallback_take_id||alternative?.fallback_parent_take_id)||!suffix.endsWith('/render')||apiPath()!==projectPath)throw error;
+    if(alternative.project_id&&alternative.project_id!==state.project?.id)throw error;
+    if(alternative.scene_index!=null&&suffix!==`/scenes/${alternative.scene_index}/render`)throw error;
+    const question=body.preview===true?fallbackLabel({...alternative,preview:true})+'?':(globalThis.studioEnglish?'Start this take?':'Запустить этот дубль?');
+    if(!window.confirm(error.message+'\n\n'+alternative.description+'\n\n'+question))throw error;
+    result=await api(projectPath+suffix,'POST',{revision:state.project.revision,...fallbackFields(alternative,body.preview)});
   }
   if(result.id && Array.isArray(result.scenes))state.project=result;
   else state.project=await api(apiPath());
@@ -677,15 +734,17 @@ async function submitContinuous(seconds, resume=false, method=window.studioDurat
   window.studioDuration?.adopt(seconds,method);state.projects=(await api('/api/projects')).projects;state.tab='idea';try{localStorage.setItem('minimax:last-project',state.selected);}catch{}
 }
 async function submitIdea(options={}){
-  if(!options.manual&&window.studioDuration?.continuous())return submitContinuous(window.studioDuration.seconds());
+  if(!options.manual&&window.studioDuration?.continuous()){if(options.preview)throw Error(globalThis.studioEnglish?'Preview is not available for continuous video yet.':'Превью для непрерывного видео пока недоступно.');return submitContinuous(window.studioDuration.seconds());}
   await window.studioGeneration?.ensure();
   if(!$('quick-steps').reportValidity())return;
   if(window.studioSeed&&!window.studioSeed.valid())return;
   const values=readIdea(),changed=changedIdea(),quick=values.scene_count===1&&mediaMode()==='standard';
+  if(options.preview&&!quick)throw Error(globalThis.studioEnglish?'Preview is available for a single scene.':'Превью доступно для одной сцены.');
+  if(options.preview&&hasLongMotionPreviewInput())throw Error(globalThis.studioEnglish?'Preview is not available for long motion yet.':'Превью для длинного движения пока недоступно.');
   await window.localWriter?.ensure();
   if(state.selected&&changed&&hasFinishedVideo()){
     const oldKey=draftKey('idea');
-    const result=await api(apiPath()+'/fresh-plan','POST',{...values,revision:state.project.revision,auto_render:quick});
+    const result=await api(apiPath()+'/fresh-plan','POST',{...values,revision:state.project.revision,auto_render:quick,...(options.preview?{preview:true}:{})});
     state.drafts.delete(oldKey);state.selected=result.project_id;state.project=await api(apiPath());state.scene=0;state.take=null;
     state.tab=quick?'scenes':'plan';localStorage.setItem('minimax:last-project',state.selected);state.projects=(await api('/api/projects')).projects;return;
   }
@@ -694,10 +753,10 @@ async function submitIdea(options={}){
     if(mode!=='standard'){state.project=await api(apiPath(),'PUT',{revision:p.revision,scenes:[{index:0,generation_mode:mode}]});state.tab='idea';return;}}
   await window.studioCharacters?.applyPending();await window.studioSceneLora?.applyPending?.();
   state.tab=quick?'scenes':'plan';
-  if(changed||!state.project.plan?.trim())await projectPost('/plan',quick?{auto_render:true}:{});
-  else if(quick)await renderScene();
+  if(changed||!state.project.plan?.trim())await projectPost('/plan',quick?{auto_render:true,...(options.preview?{preview:true}:{})}:{});
+  else if(quick)await renderScene(options.preview?{preview:true}:{});
 }
-$('idea-form').onsubmit=e=>{e.preventDefault();mutation(submitIdea,{skipSave:true});};
+$('idea-form').onsubmit=e=>{e.preventDefault();mutation(()=>submitIdea({preview:e.submitter?.id==='idea-preview'}),{skipSave:true});};
 $('save-plan').onclick=()=>mutation(async()=>{remember('plan');await save('plan');});
 $('generate-plan').onclick=()=>mutation(async()=>{
   const attempts=state.project?.scenes?.flatMap(s=>s.takes)||[],failedOnly=attempts.length&&attempts.every(t=>['failed','cancelled','interrupted'].includes(t.status))&&!state.project.scenes.some(s=>s.accepted_take_id);
@@ -718,8 +777,9 @@ $('cancel-job').title=(globalThis.studioEnglish?"Request cancellation of your jo
 $('export-film').title=(globalThis.studioEnglish?"Assemble the film from selected scene takes":"Собрать фильм из выбранных дублей сцен");
 async function approveCurrentPlan(){if(!state.project.plan_approved)await projectPost('/approve-plan');}
 function feedbackPending(){const scene=sceneObject(),text=$('continuity').value;return !!text.trim()&&(scene?.feedback_pending===true||text!==(scene?.continuity_guide||''));}
-async function rewriteSceneWithFeedback(auto_render){const feedback=$('continuity').value;if(!feedback.trim())throw new Error((globalThis.studioEnglish?"Describe what to correct.":"Напишите, что исправить."));const scene=state.scene,selected=state.selected,take=sceneObject()?.takes?.find(t=>t.id===state.take&&t.status==='completed');remember('scene');await save('scene');if(selected!==state.selected||scene!==state.scene)throw new Error((globalThis.studioEnglish?"The selected scene changed. Start the action for the current scene.":"Выбор сцены изменился. Запустите действие для текущей сцены."));await projectPost(`/scenes/${scene}/rewrite`,{feedback,...(take?{take_id:take.id}:{}),auto_render});}
-async function renderScene() {if(window.studioSeed&&!window.studioSeed.valid())return;await window.studioGeneration?.ensure();if(!$('scene-form').reportValidity()||!$('quick-steps').reportValidity())return;if(missingMedia())throw new Error(missingMedia());if(feedbackPending()){await rewriteSceneWithFeedback(true);return;}const selected=state.selected,scene=state.scene;remember('scene');const manual=!!$('prompt').value.trim();if(manual)remember('scene',{...readScene(),confirm_prompt:true});await save('scene');if(selected!==state.selected||scene!==state.scene)throw new Error((globalThis.studioEnglish?"The selected scene changed. Start the action for the current scene.":"Выбор сцены изменился. Запустите действие для текущей сцены."));if(!manual)await approveCurrentPlan();const {index,title,...values}=readScene();if(mediaMode()==='standard'&&state.scene>0&&values.continuity!=='none'&&Math.ceil((Math.ceil(sceneObject().duration*24)+values.context_frames-5)/17)*17+5>362)throw new Error((globalThis.studioEnglish?"15 seconds with previous-scene context exceeds the 362-frame limit. Reduce duration or choose No context.":"15 секунд с контекстом предыдущей сцены превышают лимит 362 кадра. Уменьшите длительность или выберите «Без контекста»."));if(!manual){await projectPost(`/scenes/${scene}/prepare-prompt`,{auto_render:true});return;}await projectPost(`/scenes/${scene}/render`,values);state.drafts.delete(draftKey('scene'));}
+async function rewriteSceneWithFeedback(auto_render,options={}){const feedback=$('continuity').value;if(!feedback.trim())throw new Error((globalThis.studioEnglish?"Describe what to correct.":"Напишите, что исправить."));const scene=state.scene,selected=state.selected,take=sceneObject()?.takes?.find(t=>t.id===state.take&&t.status==='completed');remember('scene');await save('scene');if(selected!==state.selected||scene!==state.scene)throw new Error((globalThis.studioEnglish?"The selected scene changed. Start the action for the current scene.":"Выбор сцены изменился. Запустите действие для текущей сцены."));await projectPost(`/scenes/${scene}/rewrite`,{feedback,...(take?{take_id:take.id}:{}),auto_render,...(options.preview?{preview:true}:{})});}
+function hasLongMotionPreviewInput(){if(state.project&&mediaMode()!=='standard')return false;const id=sceneObject()?.id;return (state.project?.references||[]).some(a=>a.kind==='video'&&a.video_reference?.long_motion===true&&(!a.motion_scene_id||a.motion_scene_id===id)&&(!a.reference_scene_id||a.reference_scene_id===id));}
+async function renderScene(options={}) {if(options.preview&&hasLongMotionPreviewInput())throw Error(globalThis.studioEnglish?'Preview is not available for long motion yet.':'Превью для длинного движения пока недоступно.');if(window.studioSeed&&!window.studioSeed.valid())return;await window.studioGeneration?.ensure();if(!$('scene-form').reportValidity()||!$('quick-steps').reportValidity())return;if(missingMedia())throw new Error(missingMedia());if(feedbackPending()){await rewriteSceneWithFeedback(true,options);return;}const selected=state.selected,scene=state.scene;remember('scene');const manual=!!$('prompt').value.trim();if(manual)remember('scene',{...readScene(),confirm_prompt:true});await save('scene');if(selected!==state.selected||scene!==state.scene)throw new Error((globalThis.studioEnglish?"The selected scene changed. Start the action for the current scene.":"Выбор сцены изменился. Запустите действие для текущей сцены."));if(!manual)await approveCurrentPlan();const {index,title,...values}=readScene();if(mediaMode()==='standard'&&state.scene>0&&values.continuity!=='none'&&Math.ceil((Math.ceil(sceneObject().duration*24)+values.context_frames-5)/17)*17+5>362)throw new Error((globalThis.studioEnglish?"15 seconds with previous-scene context exceeds the 362-frame limit. Reduce duration or choose No context.":"15 секунд с контекстом предыдущей сцены превышают лимит 362 кадра. Уменьшите длительность или выберите «Без контекста»."));if(!manual){await projectPost(`/scenes/${scene}/prepare-prompt`,{auto_render:true,...(options.preview?{preview:true}:{})});return;}await projectPost(`/scenes/${scene}/render`,options.preview?{...values,preview:true}:values);state.drafts.delete(draftKey('scene'));}
 $('scene-form').onsubmit=e=>{e.preventDefault();mutation(renderScene);};
 $('retry-scene').onclick=()=>mutation(()=>rerenderScene(false));
 async function rerenderScene(random){
@@ -823,6 +883,7 @@ referenceDrop.onclick=async event=>{
   catch(error){notify(error.message+(globalThis.studioEnglish?" You can choose a file normally.":" Можно выбрать файл обычным способом."));referenceDrop.onclick=null;$('reference-file').click();}
 };
 function projectHasDrafts(){return [...state.drafts.keys()].some(k=>k.startsWith(state.selected+':'));}
+window.studioPreviewHasDraft=projectId=>[...state.drafts.keys()].some(k=>projectId?k.startsWith(projectId+':'):true)||(state.selected===projectId&&changedIdea());
 function mediaMutation(task){return mutation(async()=>{await task();});}
 function assetPreview(asset,purpose='reference'){
   const box=document.createElement('article');box.className='media-asset';
@@ -1197,7 +1258,7 @@ window.addEventListener('DOMContentLoaded',()=>{render();poll();},{once:true});
     if(pairSignature!==pairs){pairSignature=pairs;pair.replaceChildren();for(const s of scenes)if(scenes.some(p=>p.index===s.index-1)){const o=document.createElement('option');o.value=s.index;o.textContent=`${s.index} → ${s.index+1} · ${s.title}`;pair.append(o);}}
     pair.value=String(boundaryIndex);pair.disabled=scenes.length<2||state.busy;
     $('boundary-review').hidden=scenes.length<2;
-    const sig=JSON.stringify([state.selected,state.scene,scenes.map(s=>{const t=viewedTake(s);return [s.index,s.title,s.status,s.accepted_take_id,t?.id,t?.video_url,t?.stale,t?.metadata?.duration];})]);
+    const sig=JSON.stringify([state.selected,state.scene,scenes.map(s=>{const t=viewedTake(s);return [s.index,s.title,s.status,s.accepted_take_id,t?.id,t?.video_url,t?.stale,t?.metadata?.duration,!!window.studioPausedPreview?.(state.selected,s.index)];})]);
     if(signature!==sig){signature=sig;
       const scroll=strip.scrollLeft;strip.replaceChildren();
       for(const scene of scenes){
