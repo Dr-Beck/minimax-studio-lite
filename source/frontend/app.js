@@ -78,7 +78,7 @@ window.studioReferencePicker=async()=>{
   return window.studioInputLibrary.choose();
 };
 function editableScene(s = {}) { return {memory_source:s.memory_source||'auto',location:s.location||'',face_refine:s.face_refine===true,steps:s.steps??null,generation:s.generation||{},keyframe_model:s.keyframe_model||'fl2va',index:state.scene, title:s.title || `Сцена ${state.scene+1}`, prompt:s.prompt || '', seed:s.seed ?? 42, seed_mode:s.seed_mode||'fixed', attention:s.attention || 'sla', quality:s.quality || 'draft', continuity:s.continuity || (state.scene===0?'none':'extender'), context_frames:s.context_frames ?? (s.continuity==='masked_av'?39:22), continuity_guide:s.continuity_guide || ''}; }
-function readIdea() { return {output_processing:window.studioProcessing?.values()||{rtx:false,fps:24},...(!state.project?{...window.studioSeed?.values(),reference_workspace:state.newProjectMode==='references'}:{}),steps:window.studioGeneration?.steps()??null,generation:window.studioGeneration?.values()||{},face_refine:$('face-refine').checked,generation_pipeline:['standard','references'].includes(state.newProjectMode||'standard')?(window.studioGeneration?.newPipeline()||'standard'):'standard',title:$('title').value.trim(), idea:$('idea').value.trim(), scene_count:Number($('scene-number').value), duration:Number($('duration').value), aspect_ratio:$('aspect').value,resolution_mp:Number($('resolution-mp')?.value??state.project?.resolution_mp??0.6),...window.studioDuration?.values()}; }
+function readIdea() { return {output_processing:window.studioProcessing?.values()||{rtx:false,fps:24},...(!state.project?{...window.studioSeed?.values(),reference_workspace:false}:{}),steps:window.studioGeneration?.steps()??null,generation:window.studioGeneration?.values()||{},face_refine:$('face-refine').checked,generation_pipeline:['standard','references'].includes(state.newProjectMode||'standard')?(window.studioGeneration?.newPipeline()||'standard'):'standard',title:$('title').value.trim(), idea:$('idea').value.trim(), scene_count:Number($('scene-number').value), duration:Number($('duration').value), aspect_ratio:$('aspect').value,resolution_mp:Number($('resolution-mp')?.value??state.project?.resolution_mp??0.6),...window.studioDuration?.values()}; }
 function readScene() { return {...editableScene(sceneObject()), ...window.studioSceneMemory?.values(), face_refine:$('face-refine').checked, steps:window.studioGeneration?.steps()??null, generation:window.studioGeneration?.values()||sceneObject()?.generation||{}, prompt:$('prompt').value, ...window.studioSeed?.values(), seed:Number($('seed').value), attention:$('attention').value, quality:'final', continuity:$('continuity-mode').value, context_frames:Number($('context-frames').value), continuity_guide:$('continuity').value}; }
 function remember(kind, values) {
   const key=draftKey(kind),blocked=state.drafts.get(key);
@@ -690,7 +690,7 @@ async function submitIdea(options={}){
     state.tab=quick?'scenes':'plan';localStorage.setItem('minimax:last-project',state.selected);state.projects=(await api('/api/projects')).projects;return;
   }
   if(state.selected){remember('idea',changed?{...values,plan:'',story_bible:''}:values);await save('idea');await save('scene');}
-  else {const mode=state.newProjectMode||'standard';if(mode!=='standard')values.scene_count=1;const p=await api('/api/projects','POST',values);state.drafts.delete(draftKey('idea'));state.project=p;state.selected=p.id;state.scene=0;state.take=null;state.restoreChecked=true;state.projects=(await api('/api/projects')).projects;
+  else {const mode=state.newProjectMode==='references'?'standard':state.newProjectMode||'standard';if(mode!=='standard')values.scene_count=1;const p=await api('/api/projects','POST',values);state.drafts.delete(draftKey('idea'));state.project=p;state.selected=p.id;state.scene=0;state.take=null;state.restoreChecked=true;state.projects=(await api('/api/projects')).projects;
     if(mode!=='standard'){state.project=await api(apiPath(),'PUT',{revision:p.revision,scenes:[{index:0,generation_mode:mode}]});state.tab='idea';return;}}
   await window.studioCharacters?.applyPending();await window.studioSceneLora?.applyPending?.();
   state.tab=quick?'scenes':'plan';
@@ -774,7 +774,9 @@ const referenceControls=document.createElement('section');referenceControls.clas
 referenceControls.innerHTML=("<h3>"+(globalThis.studioEnglish?"References · photos, video and audio":"Референсы · фото, видео и аудио")+"</h3><label class=\"reference-drop\">"+(globalThis.studioEnglish?"Drop photos, video or audio here, or click to choose":"Перетащите сюда фото, видео или аудио — или нажмите для выбора")+"<input id=\"reference-file\" type=\"file\" accept=\"image/*,video/*,audio/*\" multiple></label><p class=\"muted\">"+(globalThis.studioEnglish?"Photos, video and audio can be dropped anywhere in the window. Set each file’s purpose below.":"Фото, видео и звук можно перетащить в любое место окна. Назначение каждого файла задаётся ниже.")+"</p><div id=\"reference-list\" class=\"media-assets\"></div>");
 const enableReferences=document.createElement('button');enableReferences.type='button';enableReferences.textContent=(globalThis.studioEnglish?"+ Add references":"+ Добавить референсы");
 enableReferences.title=(globalThis.studioEnglish?"Open the controls to add photos, video and audio to the project":"Открыть добавление фото, видео и аудио к проекту");
-enableReferences.onclick=()=>mutation(async()=>{state.project=await api(apiPath(),'PUT',{revision:state.project.revision,reference_workspace:true});render();referenceControls.scrollIntoView({block:'start',behavior:'smooth'});});
+let referencePanelProject=null;
+enableReferences.onclick=()=>{referencePanelProject=state.project?.id;referenceControls.hidden=false;enableReferences.hidden=true;closeReferences.hidden=false;referenceControls.scrollIntoView({block:'start',behavior:'smooth'});closeReferences.focus();};
+const closeReferences=document.createElement('button');closeReferences.type='button';closeReferences.textContent=globalThis.studioEnglish?'Close':'Закрыть';closeReferences.onclick=()=>{referencePanelProject=null;referenceControls.hidden=true;enableReferences.hidden=false;enableReferences.focus();};referenceControls.prepend(closeReferences);
 let referenceScope=null;
 $('prompt').closest('label').before(referenceControls);
 referenceControls.before(enableReferences);
@@ -882,7 +884,8 @@ function renderMediaInputs(){
   mediaPanel.querySelectorAll('[name="generation-mode"]').forEach(r=>r.checked=r.value===mode);
   refKeyframeToggle.hidden=!['keyframes','intro','outro'].includes(mode);$('ref-keyframe-model').checked=scene?.keyframe_model==='ref2va'||!!scene?.refmods?.length;
   $('media-mode-hint').textContent=mediaModes[mode]?.[1]||(globalThis.studioEnglish?"Unknown mode":"Неизвестный режим");
-  const referencesEnabled=!!p&&(p.reference_workspace===true||!!p.references?.length);
+  const referencesEnabled=!!p&&(referencePanelProject===p.id||!!p.references?.length);
+  closeReferences.hidden=!!p?.references?.length;
   referenceControls.hidden=mode!=='standard'||!referencesEnabled;
   enableReferences.hidden=mode!=='standard'||!p||referencesEnabled;
   const scope=p?.id+':'+state.scene;if(referenceScope!==scope){referenceScope=scope;referenceControls.open=!!p?.references?.length||state.newProjectMode==='references';}
@@ -925,26 +928,49 @@ function validateMediaFiles(files,purpose,assets=[]){
   for(const file of files){const kind=fileKind(file);if(!kind)throw new Error(`${(globalThis.studioEnglish?"Could not identify file type for “":"Не удалось определить тип файла «")}${file.name}${(globalThis.studioEnglish?"”. Choose an image, video or audio file.":"». Выберите изображение, видео или аудио.")}`);if(purpose==='reference')counts[kind]++;else if(kind!==(purpose==='source_video'?'video':'image'))throw new Error(purpose==='source_video'?(globalThis.studioEnglish?"Choose a video for the source.":"Для исходника выберите видео."):(globalThis.studioEnglish?"Choose an image for the first or last frame.":"Для первого или последнего кадра выберите изображение."));}
   if(purpose==='reference'&&Object.keys(referenceLimits).some(kind=>counts[kind]>referenceLimits[kind]))throw new Error((globalThis.studioEnglish?"Too many references: at most 9 images, 3 videos and 3 audio files per part. Remove excess files from the selection or project.":"Слишком много референсов: максимум 9 изображений, 3 видео и 3 аудио на часть. Уберите лишние файлы из выбора или проекта."));
 }
-async function uploadReferenceFiles(files,purpose='reference'){
-  files=Array.from(files||[]).filter(Boolean);if(!files.length)return;
+let referenceUploadBatch=null;
+function uploadReferenceFiles(files,purpose='reference'){
+  files=Array.from(files||[]).filter(Boolean);
+  if(!files.length){notify(globalThis.studioEnglish?'No files received. Please try dropping them again.':'Файлы не получены. Попробуйте перетащить их ещё раз.',true);return Promise.resolve();}
+  if(purpose!=='reference'){
+    if(state.busy){notify(globalThis.studioEnglish?'Wait for the current operation to finish.':'Дождитесь завершения текущего действия.',true);return Promise.resolve();}
+    return uploadReferenceFilesNow(files,purpose);
+  }
+  if(state.busy&&!referenceUploadBatch){notify(globalThis.studioEnglish?'Wait for the current operation to finish, then add the files again.':'Дождитесь завершения текущего действия и добавьте файлы снова.',true);return Promise.resolve();}
+  let batch=referenceUploadBatch;
+  if(!batch){batch={projectId:state.selected,tail:Promise.resolve(),pending:0};referenceUploadBatch=batch;}
+  else if(state.selected!==batch.projectId){notify(globalThis.studioEnglish?'The project changed. Add these files again in the intended project.':'Проект изменился. Добавьте файлы снова в нужном проекте.',true);return Promise.resolve();}
+  if(batch.pending)notify(globalThis.studioEnglish?'Files queued for upload.':'Файлы добавлены в очередь загрузки.',false);
+  batch.pending++;
+  const operation=batch.tail.then(async()=>{
+    if(state.selected!==batch.projectId){notify(globalThis.studioEnglish?'The project changed. Queued files were not added; add them again in the intended project.':'Проект изменился. Файлы из очереди не добавлены; добавьте их снова в нужном проекте.',true);return;}
+    if(state.busy){notify(globalThis.studioEnglish?'Another operation is running. Add the queued files again after it finishes.':'Идёт другое действие. После его завершения добавьте файлы из очереди снова.',true);return;}
+    await uploadReferenceFilesNow(files,purpose);
+    if(batch.projectId===null&&state.selected)batch.projectId=state.selected;
+  }).finally(()=>{if(--batch.pending===0&&referenceUploadBatch===batch)referenceUploadBatch=null;});
+  batch.tail=operation.catch(error=>notify(error.message));return operation;
+}
+async function uploadReferenceFilesNow(files,purpose='reference'){
+  return mediaMutation(async()=>{
   const ideaMedia=document.getElementById('idea-media-options');if(ideaMedia)ideaMedia.open=true;
   if(!state.project||!state.selected){
     if(purpose!=='reference'){notify((globalThis.studioEnglish?"Create a project before adding a frame or source video.":"Сначала создайте проект, затем добавьте кадр или исходное видео."),true);return;}
     const values=readIdea();
     try{
       const p=await api('/api/projects','POST',values);
+      if(state.selected||state.project){notify(globalThis.studioEnglish?'The project changed. Add the files again in the intended project.':'Проект изменился. Добавьте файлы снова в нужном проекте.',true);return;}
       state.drafts.delete(draftKey('idea'));state.project=p;state.selected=p.id;state.scene=0;state.take=null;state.restoreChecked=true;
+      if(purpose==='reference'&&referenceUploadBatch?.projectId===null)referenceUploadBatch.projectId=p.id;
       state.projects=(await api('/api/projects')).projects;state.navSignature=null;render();
     }catch(error){notify(error.message);return;}
   }
-  return mediaMutation(async()=>{
     // A shared file uses one slot in every scene. Count each scene separately.
     const scenes=state.project?.scenes;
     if(purpose==='reference'&&scenes?.length){
       for(const scene of scenes)validateMediaFiles(files,purpose,visibleReferences(state.project,scene));
     }else validateMediaFiles(files,purpose,visibleReferences(state.project));
-    let uploaded=0;
-    try{for(const file of files){const item=purpose==='reference'&&fileKind(file)==='video'?await prepareReferenceVideo(file):purpose!=='reference'&&fileKind(file)==='image'?await window.studioCrop.open(file,state.project.aspect_ratio):file;if(!item)continue;if(hasFinishedVideo()&&window.studioDuration?.continuous())await ensureContinuousBranch(window.studioDuration.seconds());const form=new FormData();if(item.video_edit)window.studioVideoCrop.append(form,item);else window.studioCrop.append(form,item);form.append('project_id',state.selected);form.append('revision',state.project.revision);form.append('purpose',purpose);if(purpose!=='reference')form.append('scene_index',state.scene);await api('/api/uploads','POST',form);state.project=await api(apiPath());uploaded++;}}
+    let uploaded=0,uploadProject=state.selected;
+    try{for(const file of files){const item=purpose==='reference'&&fileKind(file)==='video'?await prepareReferenceVideo(file):purpose!=='reference'&&fileKind(file)==='image'?await window.studioCrop.open(file,state.project.aspect_ratio):file;if(!item){notify(globalThis.studioEnglish?'File preparation cancelled; this file was not added.':'Подготовка отменена: файл не добавлен.',true);continue;}if(state.selected!==uploadProject)throw Error(globalThis.studioEnglish?'The project changed.':'Проект изменился.');if(hasFinishedVideo()&&window.studioDuration?.continuous()){await ensureContinuousBranch(window.studioDuration.seconds());uploadProject=state.selected;if(purpose==='reference'&&referenceUploadBatch)referenceUploadBatch.projectId=uploadProject;}if(state.selected!==uploadProject)throw Error(globalThis.studioEnglish?'The project changed.':'Проект изменился.');const form=new FormData();if(item.video_edit)window.studioVideoCrop.append(form,item);else window.studioCrop.append(form,item);form.append('project_id',state.selected);form.append('revision',state.project.revision);form.append('purpose',purpose);if(purpose!=='reference')form.append('scene_index',state.scene);await api('/api/uploads','POST',form);uploaded++;if(state.selected!==uploadProject)throw Error(globalThis.studioEnglish?'The project changed.':'Проект изменился.');const refreshed=await api('/api/projects/'+encodeURIComponent(uploadProject));if(state.selected!==uploadProject)throw Error(globalThis.studioEnglish?'The project changed.':'Проект изменился.');state.project=refreshed;}}
     catch(error){throw new Error(`${uploaded?`${(globalThis.studioEnglish?"Files saved: ":"Сохранено файлов: ")}${uploaded}${(globalThis.studioEnglish?" of ":" из ")}${files.length}. `:''}${error.message}${(globalThis.studioEnglish?" Check the materials list before uploading again.":" Проверьте список материалов перед повторной загрузкой.")}`);}
     if(uploaded)notify(`${(globalThis.studioEnglish?"Files added: ":"Добавлено файлов: ")}${uploaded}.`,false);
   });

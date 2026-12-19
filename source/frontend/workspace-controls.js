@@ -332,7 +332,7 @@
 
   const staged=document.createElement('div');staged.className='new-media-inputs';staged.id='new-media-inputs';$('start-tasks').after(staged);
   try{const saved=localStorage.getItem('minimax:new-project-mode');if(['standard','references','intro','outro','keyframes'].includes(saved))state.newProjectMode=saved;}catch{}
-  const files=new Map();let stageMode='',stageUrls=[],referenceSequence=0,pendingUpload=null;
+  const files=new Map();let stageMode='',stageUrls=[],referenceSequence=0,pendingUpload=null,stageDragDepth=0;
   const resumeBox=document.createElement('section');resumeBox.hidden=true;const resumeInfo=document.createElement('p'),resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.textContent=(globalThis.studioEnglish?"Continue uploading materials":"Продолжить загрузку материалов");resumeBox.append(resumeInfo,resumeButton);document.querySelector('.workspace-heading').after(resumeBox);
   async function finishSubmission(){const startWriter=pendingUpload?.startWriter,continuousSeconds=pendingUpload?.continuousSeconds,continuousMethod=pendingUpload?.continuousMethod;await uploadPending();if(continuousSeconds){window.studioDuration?.adopt(continuousSeconds,continuousMethod);await submitContinuous(continuousSeconds,false,continuousMethod);}else if(startWriter)await submitIdea();}
   resumeButton.onclick=()=>mutation(finishSubmission,{skipSave:true});
@@ -363,12 +363,15 @@
   window.addEventListener('drop',event=>{
     if(!fileDrag(event))return;
     const isReferenceMode=!state.project?(state.newProjectMode==='references'):
-      mediaMode()==='standard'&&(state.project.reference_workspace===true||(state.project.references||[]).length>0);
+      mediaMode()==='standard';
     if(!isReferenceMode)return;
-    event.preventDefault();event.stopImmediatePropagation();document.body.classList.remove('file-drag');
+    event.preventDefault();event.stopImmediatePropagation();document.body.classList.remove('file-drag');stageDragDepth=0;document.querySelectorAll('.drag-active').forEach(el=>el.classList.remove('drag-active'));
     const dropped=Array.from(event.dataTransfer.files||[]);
+    if(!dropped.length){notify(globalThis.studioEnglish?'No files received. Please try dropping them again.':'Файлы не получены. Попробуйте перетащить их ещё раз.',true);return;}
     if(!state.project){
-      window.studioNewMedia.addReferences?.(dropped);
+      if(state.busy){notify(globalThis.studioEnglish?'Wait for the current operation to finish, then add the files again.':'Дождитесь завершения текущего действия и добавьте файлы снова.',true);return;}
+      if(!window.studioNewMedia.addReferences){notify(globalThis.studioEnglish?'Materials are not ready yet. Please try again.':'Панель материалов ещё не готова. Попробуйте снова.',true);return;}
+      window.studioNewMedia.addReferences(dropped);
       staged.scrollIntoView({block:'start',behavior:'smooth'});
     }else{
       Promise.resolve(uploadReferenceFiles(dropped,'reference')).then(()=>{
@@ -390,11 +393,11 @@
         const drop=document.createElement('button');drop.type='button';drop.className='reference-drop';drop.textContent=(globalThis.studioEnglish?"Drop photos, video or audio here, or click to choose":"Перетащите сюда фото, видео или аудио — или нажмите для выбора");drop.onclick=async()=>{if(state.busy)return;try{const selected=await window.studioReferencePicker();addReferences(selected);}catch(e){notify(e.message+(globalThis.studioEnglish?" You can choose a file normally.":" Можно выбрать файл обычным способом."));label.hidden=false;drop.onclick=()=>input.click();input.click();}};
         const tabs=document.createElement('div');tabs.className='reference-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',(globalThis.studioEnglish?"Added references":"Добавленные референсы"));let activeReference=null;
         const list=document.createElement('div');list.id='new-reference-list';list.className='media-assets reference-tab-panels';staged.append(heading,hint,drop,label,tabs,list);
-        let dragDepth=0;
-        staged.ondragenter=e=>{e.preventDefault();dragDepth++;drop.classList.add('drag-active');};
+        stageDragDepth=0;
+        staged.ondragenter=e=>{e.preventDefault();stageDragDepth++;drop.classList.add('drag-active');};
         staged.ondragover=e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';};
-        staged.ondragleave=()=>{if(--dragDepth<=0){dragDepth=0;drop.classList.remove('drag-active');}};
-        staged.ondrop=e=>{e.preventDefault();e.stopPropagation();dragDepth=0;drop.classList.remove('drag-active');addReferences(Array.from(e.dataTransfer?.files||[]));};
+        staged.ondragleave=()=>{if(--stageDragDepth<=0){stageDragDepth=0;drop.classList.remove('drag-active');}};
+        staged.ondrop=e=>{e.preventDefault();e.stopPropagation();stageDragDepth=0;drop.classList.remove('drag-active');addReferences(Array.from(e.dataTransfer?.files||[]));};
         function drawReferences(){list.replaceChildren();tabs.replaceChildren();tabs.hidden=true;if(!files.has(activeReference))activeReference=files.keys().next().value;const counts={image:0,video:0,audio:0};for(const [key,item] of files){const kind=fileKind(item.file),number=++counts[kind],card=document.createElement('article');card.className='media-asset';card.id='reference-panel-'+key.replace(':','-');
           const name=document.createElement('strong');name.textContent=(kind==='image'?`${(globalThis.studioEnglish?"Image ":"Картинка ")}${number} · Picture ${number}`:kind==='video'?`${(globalThis.studioEnglish?"Video ":"Видео ")}${number}`:`${(globalThis.studioEnglish?"Audio ":"Аудио ")}${number}`)+' — '+item.originalName;card.append(name);
           const media=document.createElement({image:'img',video:'video',audio:'audio'}[kind]);media.src=item.previewURL;if(kind==='image')media.alt=item.originalName;else{media.controls=true;media.preload='metadata';}card.append(media);
@@ -431,15 +434,15 @@
         input.onchange=async()=>{const f=input.files?.[0];if(!f)return;input.value='';try{validateMediaFiles([f],slot);const item=slot==='source_video'?f:await window.studioCrop.open(f,$('aspect').value);if(!item)return;files.set(slot,item);preview(item);if(!$('title').value.trim())$('title').value=f.name.replace(/\.[^.]+$/,'');remember('idea');}catch(e){notify(e.message);}};
       }
     }
-    if(!state.project){const intro=mode==='intro',outro=mode==='outro';$('idea').closest('label').firstChild.textContent=intro?(globalThis.studioEnglish?"What should happen before your video?":"Что должно произойти перед вашим видео?"):outro?(globalThis.studioEnglish?"What should happen after your video?":"Что должно произойти после вашего видео?"):mode==='keyframes'?(globalThis.studioEnglish?"What happens between the frames?":"Что происходит между кадрами?"):(globalThis.studioEnglish?"What video would you like to create?":"Какое видео хотите получить?");$('idea').placeholder=intro?(globalThis.studioEnglish?"For example: the rabbit approaches the motorcycle and gets on. The source video starts when it is already riding.":"Например: заяц подходит к мотоциклу и садится. Исходное видео начинается, когда он уже едет."):outro?(globalThis.studioEnglish?"For example: the rabbit continues riding, stops at the gate and waves.":"Например: заяц продолжает ехать, останавливается у ворот и машет рукой."):mode==='keyframes'?(globalThis.studioEnglish?"Describe the character’s action between the beginning and the end.":"Опишите действие героя между началом и концом."):(globalThis.studioEnglish?"Describe the character, setting and action.":"Опишите героя, место и действие.");if(mode!=='standard')$('idea-form').querySelector('[type=submit]').textContent=(globalThis.studioEnglish?"Create project with these materials →":"Создать проект с этими материалами →");}
+    if(!state.project){const intro=mode==='intro',outro=mode==='outro';$('idea').closest('label').firstChild.textContent=intro?(globalThis.studioEnglish?"What should happen before your video?":"Что должно произойти перед вашим видео?"):outro?(globalThis.studioEnglish?"What should happen after your video?":"Что должно произойти после вашего видео?"):mode==='keyframes'?(globalThis.studioEnglish?"What happens between the frames?":"Что происходит между кадрами?"):(globalThis.studioEnglish?"What video would you like to create?":"Какое видео хотите получить?");$('idea').placeholder=intro?(globalThis.studioEnglish?"For example: the rabbit approaches the motorcycle and gets on. The source video starts when it is already riding.":"Например: заяц подходит к мотоциклу и садится. Исходное видео начинается, когда он уже едет."):outro?(globalThis.studioEnglish?"For example: the rabbit continues riding, stops at the gate and waves.":"Например: заяц продолжает ехать, останавливается у ворот и машет рукой."):mode==='keyframes'?(globalThis.studioEnglish?"Describe the character’s action between the beginning and the end.":"Опишите действие героя между началом и концом."):(globalThis.studioEnglish?"Describe the character, setting and action.":"Опишите героя, место и действие.");if(!['standard','references'].includes(mode))$('idea-form').querySelector('[type=submit]').textContent=(globalThis.studioEnglish?"Create project with these materials →":"Создать проект с этими материалами →");}
   }
   $('idea-form').addEventListener('submit',e=>{
     if(pendingUpload){e.preventDefault();e.stopImmediatePropagation();mutation(finishSubmission,{skipSave:true});return;}
-    if(state.project||((state.newProjectMode||'standard')==='standard'&&!files.size))return;
+    if(state.project||(['standard','references'].includes(state.newProjectMode||'standard')&&!files.size))return;
     e.preventDefault();e.stopImmediatePropagation();
     const mode=state.newProjectMode||'standard';
     mutation(async()=>{
-      if(!files.size&&mode!=='keyframes')throw new Error(mode==='keyframes'?(globalThis.studioEnglish?"Add at least one frame.":"Добавьте хотя бы один кадр."):mode==='references'?(globalThis.studioEnglish?"Add at least one reference.":"Добавьте хотя бы один референс."):(globalThis.studioEnglish?"Select a source video.":"Выберите исходное видео."));
+      if(!files.size&&mode!=='keyframes')throw new Error(globalThis.studioEnglish?'Select a source video.':'Выберите исходное видео.');
       for(const [slot,item] of files){if(item.crop&&item.crop.aspect_ratio!==$('aspect').value){const next=await window.studioCrop.open(item.original,$('aspect').value,item.crop);if(!next)return;Object.assign(item,next);}}
       const continuousSeconds=window.studioDuration?.continuous()?window.studioDuration.seconds():null,continuousMethod=window.studioDuration?.method()||'guides';
       const p=await api('/api/projects','POST',{...readIdea(),...(['standard','references'].includes(mode)?{}:{scene_count:1})});state.drafts.delete(draftKey('idea'));state.project=p;state.selected=p.id;state.scene=0;state.take=null;

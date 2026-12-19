@@ -41,6 +41,23 @@ class MotionMaterialScopeTest(unittest.TestCase):
             p = store.update(pid, {'revision':p['revision'], 'notes':'New common instructions'})
             self.assertEqual(state(p, 0), 'stale')
 
+    def test_empty_reference_workspace_and_last_removal_use_text_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder))
+            p = store.create({'scene_count': 1, 'scene_duration': 5, 'idea': 'A rabbit'})
+            p = store.update(p['id'], {'revision': p['revision'], 'reference_workspace': True})
+            self.assertEqual(input_contract(store.get(p['id']), 0)['h3_mode'], 't2va')
+            row = {'id':'image-fixture','filename':'image-fixture.png','name':'image.png',
+                   'kind':'image','width':64,'height':64,'duration':0,'size':13,'sha256':'0'*64}
+            with patch('studio.media_inputs.import_asset', return_value=row):
+                asset = upload_asset(store, p['id'], p['revision'], b'image fixture', 'image.png', 'reference')
+            p = store.get(p['id'])
+            self.assertEqual(input_contract(p, 0)['h3_mode'], 'ref2va')
+            p = store.remove_media(p['id'], p['revision'], asset_id=asset['id'])
+            self.assertEqual(input_contract(store.get(p['id']), 0)['h3_mode'], 't2va')
+            with self.assertRaises(StudioError):
+                store.remove_media(p['id'], p['revision'], asset_id=asset['id'])
+
     def test_scoped_materials_do_not_leak_or_replace_motion(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Store(Path(folder)).create({'title': 'Scope', 'scene_count': 2, 'scene_duration': 3, 'idea': 'test'})
